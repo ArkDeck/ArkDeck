@@ -1,6 +1,6 @@
 current_core_baseline: CORE-3.0.0
 candidate_core_baseline: CORE-4.0.0
-declared_target_platforms: [macos, windows, linux]
+declared_target_platforms: [macos]
 current_delivery_platforms: [macos]
 
 context: |

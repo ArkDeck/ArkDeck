@@ -1,9 +1,9 @@
 # 平台交付/conformance 状态的唯一事实源(V2:不再逐文件 hash pin;历史对比用 git)
-lock: PLATFORM-PROFILES-0.5.0
+lock: PLATFORM-PROFILES-0.6.0
 status: current
-updated_at: 2026-09-08
+updated_at: 2026-12-09
 current_delivery_platforms: [macos]
-not_started_platforms: [windows, linux]
+not_started_platforms: []
 
 profiles:
   - id: PLATFORM-MACOS
@@ -14,27 +14,13 @@ profiles:
     case_manifest_path: openspec/platforms/macos/conformance-cases.yaml
     conformance_status: needsReverification
     last_verified: null
-  - id: PLATFORM-WINDOWS
-    platform: windows
-    version: 0.2.0
-    profile_path: openspec/platforms/windows/profile.md
-    case_manifest_path: openspec/platforms/windows/conformance-cases.yaml
-    conformance_status: notStarted
-    last_verified: null
-  - id: PLATFORM-LINUX
-    platform: linux
-    version: 0.1.0
-    profile_path: openspec/platforms/linux/profile.md
-    conformance_status: notStarted
-    last_verified: null
 
 change_rule: >-
   Platform delivery and conformance status change via maintainer-approved PR.
-  A platform may not claim "supported" while notStarted or needsReverification;
-  verified is scoped to the exact OS/arch/build tuples actually evidenced.
-  CHG-2026-074 proposes the shared Rust strategy in all three profiles for
-  maintainer PR review. Windows profile 0.2.0 and its case manifest register
-  W0/XPA-002 preparation only; every required Windows 11 case is NOT_RUN, and no
-  support cell or spike execution is approved by this lock entry. Linux L0
-  remains unstarted. The delivery lists, conformance statuses and last_verified
-  values above are unchanged; compilation and hosted CI do not advance them.
+  A platform may not claim "supported" while needsReverification; verified is
+  scoped to the exact OS/arch/build tuples actually evidenced. CHG-2026-089
+  supersedes CHG-2026-074 and CHG-2026-078, retiring Windows and Linux target
+  platforms and converging ArkDeck exclusively on macOS with a pure Swift
+  Runtime, CLI, and SwiftUI App. macOS remains needsReverification with
+  last_verified: null until real-device acceptance passes on the converged pure
+  Swift Runtime; compilation and hosted CI do not advance conformance status.
