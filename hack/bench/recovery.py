@@ -250,7 +250,7 @@ def assert_quiet_host() -> dict:
         def conflict(stem, arguments):
             # The same rule on Windows spellings: a path may use either
             # separator and a quoted argument ends in a quote.
-            return stem in {"cargo", "rustc", "xcodebuild"} or (
+            return stem in {"swift", "swiftc", "xcodebuild"} or (
                 stem.startswith("python")
                 and re.search(r'(?:^|[ /\\"])plan\.py(?:[\s"]|$)', arguments) is not None)
 
@@ -271,7 +271,7 @@ def assert_quiet_host() -> dict:
             continue
         command = pathlib.Path(fields[0]).name
         arguments = fields[1] if len(fields) > 1 else ""
-        if (command in {"cargo", "rustc", "xcodebuild"}
+        if (command in {"swift", "swiftc", "xcodebuild"}
                 or (command.lower().startswith("python") and re.search(r"(?:^|[ /])plan\.py(?:\s|$)", arguments))):
             raise harness.HostTooBusy(f"performance measurement refused while {command} is running",
                                       facts={"oneMinuteLoad": load, "loadThreshold": min(4, harness.quiet_load_ceiling()),

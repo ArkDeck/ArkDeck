@@ -1,7 +1,7 @@
 """The published Catalog a record is judged against.
 
-The digest and the canonical operation set come from the generated Rust
-constants (`hack/catalog_gen/generate.py` writes them and CI holds them in
+The digest and the canonical operation set come from the generated canonical
+Catalog JSON (`hack/catalog_gen/generate.py` writes it and CI holds it in
 lockstep with `catalog/`), read from a git revision rather than the working
 tree, so an uncommitted Catalog edit can never become the expected digest.
 The digest is recomputed from the canonical JSON as the generator computes it.
@@ -16,10 +16,9 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-GENERATED_RUST = "rust/crates/arkdeck-contract/src/catalog_generated.rs"
-_DIGEST = re.compile(r'^pub const CATALOG_DIGEST: &str = "([0-9a-f]{64})";$', re.M)
-_CANONICAL = re.compile(r'^pub const CATALOG_CANONICAL_JSON: &str = r#"(.*)"#;$', re.M | re.S)
+GENERATED_CATALOG = "catalog/generated/catalog-canonical.json"
 _REVISION = re.compile(r"^[0-9a-f]{40}$")
+_DIGEST = re.compile(r"^[0-9a-f]{64}$")
 
 
 class CatalogError(Exception):
@@ -34,22 +33,28 @@ class Catalog:
 
 
 def parse_generated(text: str) -> tuple[str, tuple[str, ...]]:
-    digest = _DIGEST.search(text)
-    canonical = _CANONICAL.search(text)
-    if not digest or not canonical:
-        raise CatalogError(f"{GENERATED_RUST} has no Catalog digest or canonical JSON")
-    body = canonical.group(1)
-    if hashlib.sha256(body.encode("utf-8")).hexdigest() != digest.group(1):
-        raise CatalogError(f"{GENERATED_RUST}: the canonical JSON does not hash to its digest")
+    try:
+        envelope = json.loads(text)
+    except ValueError as error:
+        raise CatalogError(f"{GENERATED_CATALOG} is not valid JSON: {error}") from error
+    if not isinstance(envelope, dict):
+        raise CatalogError(f"{GENERATED_CATALOG} has no Catalog digest or canonical JSON")
+    digest = envelope.get("catalogDigest")
+    documents = envelope.get("operations")
+    if not isinstance(digest, str) or not _DIGEST.match(digest) or not isinstance(documents, list):
+        raise CatalogError(f"{GENERATED_CATALOG} has no Catalog digest or canonical JSON")
+    canonical = json.dumps(documents, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+    if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != digest:
+        raise CatalogError(f"{GENERATED_CATALOG}: the canonical JSON does not hash to its digest")
     operations = []
-    for document in json.loads(body):
+    for document in documents:
         if document.get("aliasFor") is not None:
             continue
         reference = document["id"]
         if "version" in document:
             reference = f"{reference}@{document['version']}"
         operations.append(reference)
-    return digest.group(1), tuple(sorted(operations))
+    return digest, tuple(sorted(operations))
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -69,7 +74,7 @@ def at_revision(repo: Path, revision: str) -> Catalog:
     full = _git(repo, "rev-parse", "--verify", f"{revision}^{{commit}}").strip()
     if not _REVISION.match(full):
         raise CatalogError(f"{revision} does not name a commit")
-    digest, operations = parse_generated(_git(repo, "show", f"{full}:{GENERATED_RUST}"))
+    digest, operations = parse_generated(_git(repo, "show", f"{full}:{GENERATED_CATALOG}"))
     return Catalog(full, digest, operations)
 
 

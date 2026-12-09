@@ -2,12 +2,12 @@
 """Guard the files `.gitattributes` merges with `merge=union`.
 
 A union merge keeps both sides of a conflicting hunk. For the append-only
-records this repository unions (`openspec/changes/*/tasks.md`,
-`rust/README.md`) that is the right answer for two slices adding lines at the
-same anchor, and the wrong answer exactly when both sides carried the same
-line — a bullet or a heading then appears twice — or when a conflict was
-left unresolved. This check fails on either. It reads the working tree,
-takes no options beyond `--self-test`, and never writes.
+records this repository unions (`openspec/changes/*/tasks.md`) that is the
+right answer for two slices adding lines at the same anchor, and the wrong
+answer exactly when both sides carried the same line — a bullet or a heading
+then appears twice — or when a conflict was left unresolved. This check fails
+on either. It reads the working tree, takes no options beyond `--self-test`,
+and never writes.
 
 Exit code: 0 = clean; 1 = a duplicated bullet, a duplicated heading, or a
 conflict marker.
@@ -23,11 +23,7 @@ CONFLICT_MARKERS = ("<<<<<<< ", "=======", ">>>>>>> ")
 
 
 def unioned_files(root: Path) -> list[Path]:
-    files = sorted(root.glob("openspec/changes/*/tasks.md"))
-    readme = root / "rust" / "README.md"
-    if readme.exists():
-        files.append(readme)
-    return files
+    return sorted(root.glob("openspec/changes/*/tasks.md"))
 
 
 # A union of two hunks that both added a line leaves the two copies next to

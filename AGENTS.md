@@ -89,20 +89,17 @@ Golden Journey 风险最小的解释并说明。旧 E0/E1/E2 或确认流程不�
 
 push 前本地只跑针对性检查（目标 10 分钟内；不拿门锁，不等别的门）：
 
-- `python3 rust/scripts/run-cargo.py fmt --all --check`；改动的 crate 及直接依赖它的 crate：
-  `python3 rust/scripts/run-cargo.py clippy -p <crate> --all-targets -- -D warnings`（本机 target）与
-  `python3 rust/scripts/run-cargo.py test -p <crate>`。runner 固定 `CARGO_BUILD_JOBS=2`，以
-  `ARKDECK_CARGO_OWNER`（默认 `CODEX_THREAD_ID`，普通终端为 `local`）隔离会话；三个会话各自
-  复用固定镜像与 target，换任务、分支、工作树或源码快照时不新建缓存。同一会话共用锁。
-  `ARKDECK_CARGO_CACHE_ROOT` 只用于指定该会话固定的仓库外可写根，不按任务/快照生成新路径；
-- 改了契约输入（`control-protocol.json`、`api/control/methods/**`、ControlFrames、CLI argv 语料）才跑
-  `python rust/scripts/generate-contract.py --check`；改了 `openspec/**`、`docs/**`、`AGENTS.md` 才跑
-  `sh hack/check-sdd.sh`；
-- Swift 只跑受影响的测试类：`sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --filter <类>`；App 改动
-  只对受影响 scheme 做 build-for-testing（`hack/ci/run-xcodebuild.sh`）。
+- Swift 只跑受影响的测试类：`sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --filter <类>`；
+  需要全量包构建或测试时用 `sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh build` / `test --parallel`；
+- App 改动只对受影响 scheme 做 build-for-testing（`sh hack/ci/run-xcodebuild.sh`）；
+- 改了 `catalog/**` 或生成器时跑 `hack/catalog_gen/generate.py --check` 与 `hack/catalog_gen/test_generate.py`；
+  改了控制面协议输入（`control-protocol.json`、`api/control/methods/**`）时跑
+  `python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check` 与
+  `python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py`；
+- 改了 `openspec/**`、`docs/**`、`AGENTS.md` 才跑 `sh hack/check-sdd.sh`。
 
 统一门是 PR 上的 GitHub CI：push 到 `agent/**` 自动开 PR，CI 里的 `hack/ci/plan.py` 按完整 diff
-选择 Swift、App build-for-testing、design-system、Rust 车道（可信 base 不可得时选择全部车道），与本地
+选择 Swift、App build-for-testing、design-system 车道（可信 base 不可得时选择全部车道），与本地
 `--run-local` 是同一套逻辑。
 
 - 本地不跑完整统一门。CI 红且需要本地复现时，只跑红的那一道车道：按 `plan.py` 的 `local_commands`
@@ -112,7 +109,7 @@ push 前本地只跑针对性检查（目标 10 分钟内；不拿门锁，不�
 - 交付说明与 run 记录写两段：「Local targeted checks」（命令、exit、日志路径）与「CI」（PR 号、run id、
   结论）。CI 结果由下一刀或 docs-only 跟进 PR 补记，不 amend 已绿的 head（会与合入撞车）。未执行的检查
   及原因如实写入交付说明。
-- 性能测量要求安静主机：没有 `plan.py`、`cargo test/build`、`xcodebuild` 在跑，1 分钟负载 < 4。
+- 性能测量要求安静主机：没有 `plan.py`、`swift test/build`、`xcodebuild` 在跑，1 分钟负载 < 4。
 
 protected `main` 的 required status checks 是 SDD Guard 的 `guard` 与 Swift CI 的 `swift` 聚合
 job（后者始终上报，被选中的车道任一失败即失败）。这是 GitHub 分支保护设置而非仓内文件，

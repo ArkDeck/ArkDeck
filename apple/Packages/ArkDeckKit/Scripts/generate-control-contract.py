@@ -516,7 +516,7 @@ def derive_method_schemas(source):
             # (`ToolSelectionStoreOracleContractTests`) recorded that projection
             # in every state. Admit those Swift-produced projections too; never
             # manufacture a producer frame.
-            oracle = repository_root / "rust/tests/fixtures/tool-selection-store/projections.json"
+            oracle = repository_root / "test/fixtures/tool-selection-store/projections.json"
             projections = json.loads(oracle.read_text())
             schema["$defs"]["result"] = infer(projections + results, closed=True, path="result", maps=maps)
             schema["x-arkdeck-sampleCounts"]["result"] = len(results) + len(projections)
@@ -529,7 +529,7 @@ def derive_method_schemas(source):
             # runtime.tool.select does, retaining separate closed alternatives
             # for every already-recorded resume shape. No producer frame or
             # approval authority is manufactured here.
-            oracle = repository_root / "rust/tests/fixtures/tool-selection-store/projections.json"
+            oracle = repository_root / "test/fixtures/tool-selection-store/projections.json"
             selection_frames = load_frames(FRAME_CORPUS_DIRECTORY / "runtime.tool.select.jsonl")
             projections = json.loads(oracle.read_text())
             projections += [frame["result"] for frame, _ in selection_frames if frame["ok"]]

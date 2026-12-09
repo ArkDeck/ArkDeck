@@ -75,10 +75,10 @@ final class RuntimeUpdateNetworkHandoffOracleTests: XCTestCase {
     if ProcessInfo.processInfo.environment["ARKDECK_RUST_UPDATE_CONSUMER_RECORD"] != nil {
       try OracleFiles.recordOrCompare(
         ["consumer.json": output], variable: "ARKDECK_RUST_UPDATE_CONSUMER_RECORD",
-        oracle: repository.appending(path: "rust/tests/fixtures/runtime-update-network"))
+        oracle: repository.appending(path: "test/fixtures/runtime-update-network"))
     } else {
       XCTAssertEqual(output, try Data(contentsOf:
-        repository.appending(path: "rust/tests/fixtures/runtime-update-network/consumer.json")))
+        repository.appending(path: "test/fixtures/runtime-update-network/consumer.json")))
     }
   }
 }

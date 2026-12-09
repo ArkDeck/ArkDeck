@@ -113,7 +113,7 @@ python -m gj_record assemble --out D:\gj-20261005 --date 2026-10-05 `
   - `runtime health` or any Job, execution or status answer names another Catalog digest;
   - `operation list` is not that Catalog's canonical operation set.
 
-  The expected digest is read from `rust/crates/arkdeck-contract/src/catalog_generated.rs` at
+  The expected digest is read from `catalog/generated/catalog-canonical.json` at
   the revision, and recomputed from its canonical JSON as `hack/catalog_gen/generate.py`
   computes it.
 - **Redaction:** the record would carry a connect key, a serial, a USB identity, a display name

@@ -1,8 +1,8 @@
 """Minimal control-plane client used only to time round trips.
 
-The daemon speaks newline-delimited JSON over a Unix domain socket, or on
-Windows over its named pipe: one request object per line, one response object
-per line (`rust/crates/arkdeck-client/src/lib.rs`).  A session
+The daemon speaks newline-delimited JSON over a Unix domain socket: one request
+object per line, one response object per line (matching the control protocol in
+`apple/Packages/ArkDeckKit/Contracts/control-protocol.json`).  A session
 verifies the current health contract on the same connection before any measured
 request. Every frame carries the one current version and contract identity.
 

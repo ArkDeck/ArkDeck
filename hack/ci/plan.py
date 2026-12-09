@@ -13,7 +13,6 @@ import dataclasses
 import json
 import os
 import pathlib
-import platform
 import shutil
 import subprocess
 import sys
@@ -23,57 +22,15 @@ from collections.abc import Mapping, Sequence
 ZERO_OID = "0" * 40
 DEFAULT_BRANCH = "main"
 SWIFT_WORKFLOW = ".github/workflows/swift-ci.yml"
-RUST_WORKFLOW = ".github/workflows/rust-ci.yml"
 PLANNER_PREFIX = "hack/ci/"
-RUST_WORKSPACE_DIR = "rust"
-# Both published and candidate contract checks consume these shared inputs.
-# Keep source-only edits visible even when a schema or recorded corpus has not
-# changed yet; test_plan verifies coverage against the generator's actual INPUTS.
-RUST_CONTRACT_INPUT_PREFIXES = (
-    "rust/",
+SWIFT_LANE_INPUT_PREFIXES = (
+    "apple/Packages/ArkDeckKit/",
     "api/",
     "catalog/",
     "hack/catalog_gen/",
-    "apple/Packages/ArkDeckKit/Contracts/",
-    "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/ControlFrames/",
-    "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/HDC/",
-    "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/CLI/",
-)
-# The machine-contract bundle the Rust export renders. Its test holds every
-# product to `rust/tests/fixtures/contracts-bundle/owned.json` or to the
-# committed file, and check-contracts.py holds that table to the committed
-# bundle. A PR can edit products without touching rust/ (the Rust export is the
-# only producer since the Swift CLI's deletion, TASK-XPA-018). Such a PR still
-# runs the Rust lane, so the table and the Rust copies cannot drift into main
-# and fail the next unrelated Rust PR. Swift tests still read some of the
-# bundle's schemas, so such a change runs the Swift lane as well.
-RUST_BUNDLE_PREFIXES = ("api/contracts/",)
-# The Rust helper pair's release layout and the structure check that holds it
-# (G5 slice 20a, #2218) run in the Rust lane's macOS workspace job, over the
-# binaries that job builds. A change to them must run that lane, or it merges
-# unchecked (#2236 did: its fix to the check skipped the lane that runs it).
-RUST_PACKAGING_PREFIXES = (
-    "apple/Packages/ArkDeckKit/Distribution/macOS/",
-    "apple/Packages/ArkDeckKit/Resources/OpenHarmonyNativeCodeSign/",
-    # The release DMG entry and its fixture tests (TASK-XPA-017 S5) run in the
-    # same job, driving build-helpers.sh from this directory.
     "hack/release/",
+    "test/fixtures/",
 )
-RUST_CONTRACT_SOURCE_PREFIXES = (
-    "apple/Packages/ArkDeckKit/Sources/ArkDeckCore/Canonical",
-    "apple/Packages/ArkDeckKit/Sources/ArkDeckCore/Control",
-)
-RUST_CONTRACT_INPUT_FILES = frozenset({
-    "apple/Packages/ArkDeckKit/Sources/ArkDeckCore/PortableCanonicalJSON.swift",
-    "apple/Packages/ArkDeckKit/Scripts/generate-control-contract.py",
-    "api/contracts/runtime-control-plane.schema.json",
-    "api/contracts/cli-canonical-json-vectors.json",
-    "api/contracts/cli-result.schema.json",
-    "api/contracts/cli-error-registry.yaml",
-    "api/contracts/journal-event.schema.json",
-    "api/contracts/workflow-step.schema.json",
-    "openspec/changes/chg-2026-059-arkdeck-arkforge-authority/permit-vectors.md",
-})
 APP_PACKAGE_TARGET_PREFIXES = (
     "apple/Packages/ArkDeckKit/Sources/ArkDeckClientKit/",
     "apple/Packages/ArkDeckKit/Sources/ArkDeckCore/",
@@ -114,74 +71,6 @@ DS_INTERACTION_INPUT_FILES = frozenset({
     "apple/ArkDeck.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
 })
 DS_PACKAGE_DIR = "docs/design/arkdeck-ds"
-# The Windows client (TASK-XPA-007): windows/** plus every input its generators
-# (INPUTS of windows/scripts/generate-clientkit.py, generate-ui-strings.py,
-# generate-xaml-tokens.py and generate-app-icons.py) and its tests read, so a schema, registry, corpus,
-# pattern, shared string, design token or coverage edit cannot skip the Windows
-# checks. test_plan verifies coverage against the generators' actual INPUTS.
-WINDOWS_DIR = "windows"
-WINDOWS_SOLUTION = "windows/ArkDeck.Windows.slnx"
-WINDOWS_INPUT_PREFIXES = (
-    "windows/",
-    "api/control/methods/",
-    "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/ControlFrames/",
-    # The shared UI semantics: bilingual strings and the UIA semantic snapshots.
-    "api/ui-semantics/",
-    # The App's tests read the recorded Trace inspections and the adoption oracle's
-    # Target store (TASK-XPA-020).
-    "rust/tests/fixtures/trace-inspect/",
-    "rust/tests/fixtures/target-adoption/",
-    # The Flash host review is checked against the Swift archive oracle (TASK-XPA-020).
-    "rust/tests/fixtures/flash-archive/",
-    # The Trace probe checks and the UI dump parser are checked against the Swift oracles
-    # (TASK-XPA-020/021).
-    "rust/tests/fixtures/trace-probe/",
-    "rust/tests/fixtures/ui-dump-inspect/",
-    # The App's tests also read the recorded human-action corpus, the Debug probe oracle, the
-    # observe-device Sessions and the Import upload fixture.
-    "rust/tests/fixtures/agent-human-action/",
-    "rust/tests/fixtures/debug-probe/",
-    "rust/tests/fixtures/observe-device/",
-    "rust/tests/fixtures/import-upload-current/",
-    # The Diagnostics readers are checked against the Swift session inspector and HiLog
-    # summary oracles (TASK-XPA-020).
-    "rust/tests/fixtures/diagnostics-inspect/",
-    "rust/tests/fixtures/job-run-hilog/",
-    "rust/tests/fixtures/hilog-summary-analyzer/",
-    # The App's icon and MSIX assets are the macOS AppIcon (generate-app-icons.py).
-    "apple/ArkDeckApp/Resources/Assets.xcassets/AppIcon.appiconset/",
-    "apple/ArkDeckApp/Resources/Assets.xcassets/ArkDeckKeycapIcon.imageset/",
-    "apple/ArkDeckApp/Resources/Assets.xcassets/ArkDeckWaveformIcon.imageset/",
-)
-WINDOWS_INPUT_FILES = frozenset({
-    "apple/Packages/ArkDeckKit/Contracts/control-protocol.json",
-    "api/baselines/swift-single-v1.json",
-    "rust/crates/arkdeck-contract/src/schema_patterns.json",
-    # The end-to-end ClientKit test signs its daemon copy with it.
-    "rust/scripts/windows-dev-identity.ps1",
-    # The App's shared strings are these macOS tables' values (generate-ui-strings.py).
-    "apple/ArkDeckApp/Resources/Localizable.xcstrings",
-    "apple/ArkDeckApp/Resources/DeviceLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/HistoryLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/JobsLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/SettingsLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/DebugLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/FlashLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/TraceLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/TraceViewerLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/UIDumpLocalizable.xcstrings",
-    "apple/ArkDeckApp/Resources/DiagnosticsLocalizable.xcstrings",
-    # The App's theme is generated from the design tokens (generate-xaml-tokens.py).
-    "docs/design/arkdeck-ds/src/tokens.css",
-    # The App's tests read the Job state classes and the CLI coverage commands.
-    "api/recovery/job-state-preflight.json",
-    "api/contracts/cli-feature-coverage.json",
-    # The embedded Flash catalog review is checked against the one macOS compiles in.
-    "apple/Packages/ArkDeckKit/Sources/ArkDeckCore/FlashReviewCatalogGenerated.swift",
-    # The Diagnostics Artifact roles are checked against these operations' Catalog entries.
-    "catalog/operations/capture.diagnostics.v1.json",
-    "catalog/operations/analyzer.summarize-hilog.v1.json",
-})
 
 
 class PlanError(RuntimeError):
@@ -193,12 +82,10 @@ class LaneSelection:
     swift: bool
     app: bool
     ds: bool
-    rust: bool
-    windows: bool = False
 
     @property
     def compiled(self) -> bool:
-        return self.swift or self.app or self.rust or self.windows
+        return self.swift or self.app
 
 
 @dataclasses.dataclass(frozen=True)
@@ -215,8 +102,6 @@ class CIPlan:
             "swift": self.lanes.swift,
             "app": self.lanes.app,
             "ds": self.lanes.ds,
-            "rust": self.lanes.rust,
-            "windows": self.lanes.windows,
             "compiled": self.lanes.compiled,
             "baseRevision": self.base_revision,
             "headRevision": self.head_revision,
@@ -231,8 +116,6 @@ def classify_paths(paths: Sequence[str]) -> LaneSelection:
     swift = False
     app = False
     ds = False
-    rust = False
-    windows = False
     for raw_path in paths:
         if not raw_path or "\x00" in raw_path:
             raise PlanError("changed paths must be non-empty and NUL-free")
@@ -241,37 +124,15 @@ def classify_paths(paths: Sequence[str]) -> LaneSelection:
         # A planner/workflow change validates every branch of the decision it
         # is changing.  This prevents a broken classifier from self-skipping.
         if path in (
-            SWIFT_WORKFLOW, RUST_WORKFLOW, "hack/tests/test_agent_pr_workflow.py"
+            SWIFT_WORKFLOW,
+            "hack/tests/test_agent_pr_workflow.py",
         ) or path.startswith(PLANNER_PREFIX):
             swift = True
             app = True
             ds = True
-            rust = True
-            windows = True
             continue
 
-        # Each view must consume the contract it actually validates. Selecting
-        # only rust/spec misses source, schema, fixture and Catalog-only edits.
-        if (
-            path.startswith(RUST_CONTRACT_INPUT_PREFIXES)
-            or path.startswith(RUST_BUNDLE_PREFIXES)
-            or path.startswith(RUST_PACKAGING_PREFIXES)
-            or path in RUST_CONTRACT_INPUT_FILES
-            or (
-                path.endswith(".swift")
-                and path.startswith(RUST_CONTRACT_SOURCE_PREFIXES)
-            )
-        ):
-            rust = True
-
-        if path.startswith(WINDOWS_INPUT_PREFIXES) or path in WINDOWS_INPUT_FILES:
-            windows = True
-
-        if (
-            path.startswith("apple/Packages/ArkDeckKit/")
-            or path.startswith("Package.")
-            or path.startswith(RUST_BUNDLE_PREFIXES)
-        ):
+        if path.startswith(SWIFT_LANE_INPUT_PREFIXES) or path.startswith("Package."):
             swift = True
 
         if path.startswith(DS_INTERACTION_INPUT_PREFIXES) or path in DS_INTERACTION_INPUT_FILES:
@@ -295,7 +156,7 @@ def classify_paths(paths: Sequence[str]) -> LaneSelection:
         ):
             app = True
 
-    return LaneSelection(swift=swift, app=app, ds=ds, rust=rust, windows=windows)
+    return LaneSelection(swift=swift, app=app, ds=ds)
 
 
 def _git(
@@ -402,7 +263,7 @@ def _all_lanes_plan(
     *, head_revision: str, base_kind: str, reason: str
 ) -> CIPlan:
     return CIPlan(
-        lanes=LaneSelection(swift=True, app=True, ds=True, rust=True, windows=True),
+        lanes=LaneSelection(swift=True, app=True, ds=True),
         base_revision=None,
         head_revision=head_revision,
         base_kind=base_kind,
@@ -529,12 +390,7 @@ def plan_from_event(repo_root: pathlib.Path, event: Mapping[str, object], *,
 def plan_from_dispatch_event(
     repo_root: pathlib.Path, event: Mapping[str, object]
 ) -> CIPlan:
-    """Plan a dispatched run of the exact checkout at the dispatched ref's head.
-
-    GitHub starts no push run for a branch pushed with GITHUB_TOKEN, so the
-    ArkForge pin bump dispatches the required workflows on its agent branch.
-    That plans as the branch's push would; any other ref runs every lane.
-    """
+    """Plan a dispatched run of the exact checkout at the dispatched ref's head."""
     ref = event.get("ref")
     head = _commit_oid(repo_root, "HEAD")
     if head is None:
@@ -590,13 +446,6 @@ def plan_from_push_event(
                 base_kind="push-before",
                 reason="main-before-unavailable-fail-closed",
             )
-        # A main run validates every change since the newest main commit this
-        # workflow passed on, not only its own push. GitHub keeps one pending
-        # run per concurrency group, so a third merge replaces the run still
-        # waiting behind the first, and `before` then names a commit no run
-        # validated: #1903's 99dda729 on 2026-09-14, whose files the next run
-        # never looked at. A red run leaves the same hole, and a docs-only merge
-        # after it would otherwise turn main green over a lane still broken.
         candidate = _full_oid(last_success)
         validated = _commit_oid(repo_root, candidate) if candidate else None
         if validated is None:
@@ -606,7 +455,6 @@ def plan_from_push_event(
                 reason="main-last-success-unavailable-fail-closed",
             )
         if validated == after:
-            # A re-run of a commit main already passed re-checks its own push.
             return plan_between(
                 repo_root,
                 base_revision=before,
@@ -643,8 +491,6 @@ def _append_github_output(path: pathlib.Path, plan: CIPlan) -> None:
         "swift": str(plan.lanes.swift).lower(),
         "app": str(plan.lanes.app).lower(),
         "ds": str(plan.lanes.ds).lower(),
-        "rust": str(plan.lanes.rust).lower(),
-        "windows": str(plan.lanes.windows).lower(),
         "compiled": str(plan.lanes.compiled).lower(),
         "base": plan.base_revision or "unavailable",
         "head": plan.head_revision,
@@ -687,7 +533,7 @@ def local_commands(repo_root: pathlib.Path, plan: CIPlan) -> tuple[tuple[str, ..
     python = _sdd_python(repo_root)
     commands: list[tuple[str, ...]] = [
         (python, "hack/ci/test_plan.py"),
-        (python, "hack/ci/test_linux_runner_pool.py"),
+        (python, "hack/ci/test_cache_scope.py"),
         (python, "hack/tests/test_agent_pr_workflow.py"),
         ("sh", "hack/check-sdd.sh"),
         (
@@ -703,10 +549,6 @@ def local_commands(repo_root: pathlib.Path, plan: CIPlan) -> tuple[tuple[str, ..
         (python, "hack/catalog_gen/generate.py", "--check"),
     ]
     if plan.lanes.ds:
-        # node_modules is not committed and the suite imports esbuild/react
-        # from it.  Without the install, the files with only node: imports
-        # still pass and the rest die on ERR_MODULE_NOT_FOUND — a misleading
-        # partial pass — so the install is part of the lane, not a setup hint.
         commands.extend(
             [
                 ("npm", "--prefix", DS_PACKAGE_DIR, "ci"),
@@ -719,6 +561,7 @@ def local_commands(repo_root: pathlib.Path, plan: CIPlan) -> tuple[tuple[str, ..
                 (python, "apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py", "--check"),
                 (python, "apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py"),
                 (python, "apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py"),
+                (python, "hack/release/test_build_macos_release.py"),
                 ("sh", "apple/Packages/ArkDeckKit/Scripts/run-test-lane.sh", "full"),
             ]
         )
@@ -726,104 +569,16 @@ def local_commands(repo_root: pathlib.Path, plan: CIPlan) -> tuple[tuple[str, ..
         commands.extend(
             [
                 (python, "hack/ci/test_run_xcodebuild.py"),
-                (python, "hack/ci/test_prepare_native_trace.py"),
                 ("sh", "hack/ci/run-xcodebuild.sh"),
-                ("sh", "hack/ci/test-native-trace.sh"),
-            ]
-        )
-    if plan.lanes.rust:
-        commands.extend(
-            [
-                (sys.executable, "rust/scripts/generate-contract.py", "--check"),
-                ("cargo", "fmt", "--all", "--check"),
-                # vet --locked freezes cargo metadata too. Fetch the complete
-                # graph first, including dependencies for other host targets.
-                ("cargo", "fetch", "--locked"),
-                # Every other rust check regenerates from the checkout or
-                # builds its own source views under rust/target, so none of
-                # them compiles the checkout. Clippy and the workspace tests
-                # are the only lane members that do.
-                #
-                # The workspace tests go through a wrapper because two
-                # `corpus_parity` cases assert the checkout equals its
-                # committed manifest. The wrapper names an input that was
-                # edited without regenerating before the tests run; it never
-                # compares the checkout with origin/main. Published-versus-
-                # candidate parity is check-contracts.py, whose published
-                # inputs come from the merge-base with main.
-                ("cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"),
-                (sys.executable, "rust/scripts/workspace-tests.py"),
-                (sys.executable, "rust/scripts/test_contract_checks.py"),
-                (sys.executable, "rust/scripts/test_ci_execution.py"),
-                (sys.executable, "rust/scripts/test_catalog_test_views.py"),
-                (sys.executable, "rust/scripts/test_catalog_execution.py"),
-                (sys.executable, "rust/scripts/test_historical_catalog_views.py"),
-                (sys.executable, "rust/scripts/test_run_cargo.py"),
-                (sys.executable, "rust/scripts/check-contracts.py"),
-                ("cargo", "deny", "--locked", "check"),
-                ("cargo", "vet", "--locked", "--no-registry-suggestions"),
-            ]
-        )
-    if plan.lanes.windows:
-        commands.extend(
-            [
-                (python, "windows/scripts/generate-clientkit.py", "--check"),
-                (python, "windows/scripts/generate-ui-strings.py", "--check"),
-                (python, "windows/scripts/generate-xaml-tokens.py", "--check"),
-                (python, "windows/scripts/generate-app-icons.py", "--check"),
-                ("dotnet", "build", WINDOWS_SOLUTION, "-c", "Release"),
-                ("dotnet", "test", WINDOWS_SOLUTION, "-c", "Release", "--no-build"),
             ]
         )
     return tuple(commands)
 
 
-def windows_lane_runnable() -> bool:
-    """The windows lane builds and tests a Windows-only solution (net10.0-windows,
-    named-pipe P/Invoke); nothing else can stand in for it."""
-    return platform.system() == "Windows"
-
-
-def _is_windows_lane_command(command: Sequence[str]) -> bool:
-    return command[0] == "dotnet" or (
-        len(command) > 1 and command[1].startswith(f"{WINDOWS_DIR}/")
-    )
-
-
 def run_local(repo_root: pathlib.Path, plan: CIPlan) -> None:
-    # A selected windows lane on another host is reported as not runnable and
-    # fails the local gate after the other lanes ran; it never passes silently.
-    skip_windows = plan.lanes.windows and not windows_lane_runnable()
-    if skip_windows:
-        print(
-            "ci-plan: the windows lane is selected but cannot run on this host "
-            f"({platform.system() or 'unknown'}); the other lanes run first",
-            file=sys.stderr,
-            flush=True,
-        )
     for command in local_commands(repo_root, plan):
-        if skip_windows and _is_windows_lane_command(command):
-            continue
-        # Local Cargo and Rust checks use this chat's stable mirror/target,
-        # including the contract views; a new task never gets a new cache.
-        environment = os.environ.copy()
-        runner = str(repo_root / "rust/scripts/run-cargo.py")
-        if command[0] == "cargo":
-            command = (sys.executable, runner, *command[1:])
-            environment["ARKDECK_CARGO_SOURCE_ROOT"] = str(repo_root.resolve())
-        elif len(command) > 1 and command[1].startswith("rust/scripts/"):
-            command = (sys.executable, runner, "exec", "--", *command)
-            environment["ARKDECK_CARGO_SOURCE_ROOT"] = str(repo_root.resolve())
         print("+ " + " ".join(command), flush=True)
-        subprocess.run(command, cwd=repo_root, env=environment, check=True)
-    if skip_windows:
-        raise PlanError(
-            "the windows lane is not runnable on this host "
-            f"({platform.system() or 'unknown'}): it builds and tests "
-            f"{WINDOWS_SOLUTION} with the .NET SDK on Windows 11 x64; run "
-            "`--run-local` on a Windows host (the hosted windows-clientkit job "
-            "runs it in CI)"
-        )
+        subprocess.run(command, cwd=repo_root, check=True)
 
 
 def _parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
@@ -837,9 +592,6 @@ def _parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--include-worktree", action="store_true")
     parser.add_argument("--github-output", type=pathlib.Path)
     parser.add_argument("--run-local", action="store_true")
-    # Hosted runs only: the newest main commit Swift CI passed on. A push to
-    # main plans from it; empty means the workflow could not tell, which
-    # selects every lane on main. Agent branches ignore it.
     parser.add_argument("--main-last-success")
     return parser.parse_args(argv)
 

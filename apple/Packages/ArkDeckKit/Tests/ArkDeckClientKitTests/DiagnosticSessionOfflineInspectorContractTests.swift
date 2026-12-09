@@ -215,7 +215,7 @@ struct DiagnosticSessionOfflineInspectorContractTests {
 
   @Test func runtimeProducedInteractiveSessionReadsWithoutPhantomUIDumpAndPinsItsTrace() throws {
     let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appending(path: "../../../../../rust/tests/fixtures/diagnostic-session/interactive.json").standardizedFileURL
+      .appending(path: "../../../../../test/fixtures/diagnostic-session/interactive.json").standardizedFileURL
     let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
     #expect(fixture["fixtureOnly"] as? Bool == true)
     let rows = try #require(fixture["inventory"] as? [[String: Any]])

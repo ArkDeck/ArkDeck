@@ -106,7 +106,7 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(harness, "assert_host_is_quiet", return_value=4.0):
             with self.assertRaises(harness.HostTooBusy):
                 recovery.assert_quiet_host()
-        for command in ['cargo cargo test -p arkdeck-soak', 'rustc rustc foo', 'xcodebuild xcodebuild build', 'python3 python3 hack/ci/plan.py --run-local']:
+        for command in ['swift swift test', 'swiftc swiftc foo', 'xcodebuild xcodebuild build', 'python3 python3 hack/ci/plan.py --run-local']:
             with patch.object(harness, "assert_host_is_quiet", return_value=1.0), \
                  patch.object(recovery.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, command)):
                 with self.assertRaises(harness.HostTooBusy):

@@ -31,9 +31,8 @@ on:
     branches: [main, "agent/**"]
   merge_group:
     types: [checks_requested]
-  # GITHUB_TOKEN pushes start no push run; the ArkForge pin bump dispatches
-  # this workflow on its agent branch, which plan.py plans as that branch's
-  # push. A dispatched run restores trusted main caches and saves none.
+  # Manual or bot-dispatched runs on agent branches plan as that branch's push.
+  # A dispatched run restores trusted main caches and saves none.
   workflow_dispatch:
 
 permissions:
@@ -66,8 +65,6 @@ jobs:
       swift: ${{ steps.paths.outputs.swift }}
       app: ${{ steps.paths.outputs.app }}
       ds: ${{ steps.paths.outputs.ds }}
-      rust: ${{ steps.paths.outputs.rust }}
-      windows: ${{ steps.paths.outputs.windows }}
       compiled: ${{ steps.paths.outputs.compiled }}
       base: ${{ steps.paths.outputs.base }}
       reason: ${{ steps.paths.outputs.reason }}
@@ -92,14 +89,8 @@ jobs:
       - name: CI planner contract tests
         run: python3 hack/ci/test_plan.py
 
-      - name: Linux runner pool activation tests
-        run: python3 hack/ci/test_linux_runner_pool.py
-
       - name: CI cache scope tests
         run: python3 hack/ci/test_cache_scope.py
-
-      - name: Local Cargo cache runner tests
-        run: python3 rust/scripts/test_run_cargo.py
 
       - name: CI workflow contract tests
         run: python3 hack/tests/test_agent_pr_workflow.py
@@ -146,8 +137,6 @@ jobs:
             echo "- ArkDeckKit full tests: \`${{ steps.paths.outputs.swift }}\`"
             echo "- ArkDeck App build-for-testing: \`${{ steps.paths.outputs.app }}\`"
             echo "- @arkdeck/ds interaction tests: \`${{ steps.paths.outputs.ds }}\`"
-            echo "- Rust workspace and dependency policy: \`${{ steps.paths.outputs.rust }}\`"
-            echo "- Windows ClientKit build and tests: \`${{ steps.paths.outputs.windows }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Reuse the planner's checkout and runner for the selected Linux suite.
@@ -205,6 +194,9 @@ jobs:
 
       - name: SwiftPM stable-workspace contract tests
         run: python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py
+
+      - name: macOS release pipeline contract tests
+        run: python3 hack/release/test_build_macos_release.py
 
       # llbuild re-runs a C compile when any discovered input changed identity,
       # and the SDK modulemaps and headers every C file includes differ between
@@ -303,16 +295,7 @@ jobs:
           swift --version
 
       - name: Xcode stable-workspace contract tests
-        run: |
-          python3 hack/ci/test_run_xcodebuild.py
-          python3 hack/ci/test_prepare_native_trace.py
-
-      - name: Exact ArkTrace Rust SDK toolchain
-        run: |
-          set -eu
-          rustup toolchain install 1.99.0 --profile minimal --no-self-update --component rustfmt
-          rustfmt +1.99.0 --version
-          rustc +1.99.0 --version
+        run: python3 hack/ci/test_run_xcodebuild.py
 
       # Agent cache prefixes include a hash of this exact branch. Main and
       # merge groups restore only trusted main keys; every job still builds/tests.
@@ -335,17 +318,7 @@ jobs:
       - name: Build ArkDeck app and UI-test bundle
         env:
           ARKDECK_XCODE_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode
-          ARKTRACE_CARGO_OWNER: arkdeck-app-ci
-          ARKTRACE_CARGO_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode/ArkTraceCargo
-          ARKTRACE_RUST_SDK_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode/ArkTraceSDK
-          ARKTRACE_NATIVE_APP_INPUT_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode/ArkTraceAppInputs
         run: sh hack/ci/run-xcodebuild.sh
-
-      - name: Native Trace adapter contracts
-        env:
-          ARKDECK_XCODE_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode
-          ARKDECK_SWIFTPM_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode/NativeSwiftPM
-        run: sh hack/ci/test-native-trace.sh
 
       - name: Save successful Xcode build cache
         if: >-
@@ -358,83 +331,13 @@ jobs:
           path: ${{ runner.temp }}/arkdeck-xcode
           key: ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-${{ hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved') }}-${{ github.sha }}
 
-  rust-checks:
-    needs: plan
-    if: needs.plan.outputs.rust == 'true'
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/rust-ci.yml
-    # Only the read-only ArkForge deploy key, for the locked fetch of
-    # ArkForge's pinned crates; never `inherit`.
-    secrets:
-      ARKFORGE_DEPLOY_KEY: ${{ secrets.ARKFORGE_DEPLOY_KEY }}
-
-  # The Windows client (TASK-XPA-007): ArkDeck.ClientKit's generated contract
-  # bindings, the App's generated strings (api/ui-semantics -> .resw, equal to
-  # the macOS .xcstrings) and design tokens, then the build (ClientKit, App.Core,
-  # the WinUI 3 App, the tests) and the MSTest suites on a hosted Windows x64
-  # runner. Git keeps repository bytes (autocrlf off): the generator checks, the
-  # embedded schema digests and the recorded-corpus wire tests compare exact
-  # bytes. The end-to-end test against a development-signed daemon and the UIA
-  # tests of the running App need a built daemon, a host-trusted signer and a
-  # desktop session, so they report themselves skipped here; they run on the
-  # Windows reference host. A hosted run is no Windows device acceptance.
-  windows-clientkit:
-    needs: plan
-    if: needs.plan.outputs.windows == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      DOTNET_NOLOGO: "1"
-    steps:
-      - name: Checkout exact revision with runner Git
-        env:
-          ARKDECK_CI_SHA: ${{ github.sha }}
-        run: |
-          set -eu
-          git init .
-          git config core.autocrlf false
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --prune --depth=1 origin \
-            "+${ARKDECK_CI_SHA}:refs/remotes/origin/ci"
-          git checkout --detach refs/remotes/origin/ci
-          test "$(git rev-parse HEAD)" = "$ARKDECK_CI_SHA"
-
-      - name: Pinned .NET SDK (windows/global.json)
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0 (Node 24)
-        with:
-          global-json-file: windows/global.json
-
-      - name: ClientKit generated contract bindings
-        run: python windows/scripts/generate-clientkit.py --check
-
-      - name: App strings generated from the shared UI semantics
-        run: python windows/scripts/generate-ui-strings.py --check
-
-      - name: App design tokens generated from tokens.css
-        run: python windows/scripts/generate-xaml-tokens.py --check
-
-      - name: App icon and MSIX assets generated from the macOS AppIcon
-        run: python windows/scripts/generate-app-icons.py --check
-
-      - name: Build the Windows client solution
-        run: dotnet build windows/ArkDeck.Windows.slnx -c Release
-
-      - name: Windows client tests
-        run: dotnet test windows/ArkDeck.Windows.slnx -c Release --no-build
-
   # GitHub accepts a job-level skip for a required check. Only a successful
   # plan that explicitly selected no compiled lanes can take that path; failed,
   # cancelled or missing planning facts still run this gate and fail closed.
   # No workflow-level path filter: it would leave the required check pending.
   swift:
     if: always() && (needs.plan.result != 'success' || needs.plan.outputs.compiled != 'false')
-    needs: [plan, swift-tests, app-build, rust-checks, windows-clientkit]
+    needs: [plan, swift-tests, app-build]
     runs-on: ${{ vars.ARKDECK_LINUX_LIGHT_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -445,10 +348,6 @@ jobs:
           SWIFT_RESULT: ${{ needs.swift-tests.result }}
           APP_SELECTED: ${{ needs.plan.outputs.app }}
           APP_RESULT: ${{ needs.app-build.result }}
-          RUST_SELECTED: ${{ needs.plan.outputs.rust }}
-          RUST_RESULT: ${{ needs.rust-checks.result }}
-          WINDOWS_SELECTED: ${{ needs.plan.outputs.windows }}
-          WINDOWS_RESULT: ${{ needs.windows-clientkit.result }}
         run: |
           set -eu
           test "$PLAN_RESULT" = success
@@ -462,16 +361,6 @@ jobs:
           else
             test "$APP_RESULT" = skipped
           fi
-          if [ "$RUST_SELECTED" = true ]; then
-            test "$RUST_RESULT" = success
-          else
-            test "$RUST_RESULT" = skipped
-          fi
-          if [ "$WINDOWS_SELECTED" = true ]; then
-            test "$WINDOWS_RESULT" = success
-          else
-            test "$WINDOWS_RESULT" = skipped
-          fi
 
       - name: Coverage summary
         if: always()
@@ -481,9 +370,6 @@ jobs:
             echo "- ArkDeckKit lane selected: \`${{ needs.plan.outputs.swift }}\`; result: \`${{ needs.swift-tests.result }}\`."
             echo "- ArkDeck App lane selected: \`${{ needs.plan.outputs.app }}\`; result: \`${{ needs.app-build.result }}\`."
             echo "- @arkdeck/ds interaction lane selected: \`${{ needs.plan.outputs.ds }}\`; checked in plan (result: \`${{ needs.plan.result }}\`)."
-            echo "- Rust workspace lane selected: \`${{ needs.plan.outputs.rust }}\`; result: \`${{ needs.rust-checks.result }}\`."
-            echo "- Windows ClientKit lane selected: \`${{ needs.plan.outputs.windows }}\`; result: \`${{ needs.windows-clientkit.result }}\`."
-            echo "- Rust checks run on Windows, macOS and Linux; hosted runners do not constitute Windows device acceptance."
             echo "- ArkDeckKit changes retain the full test suite; test-only changes do not rebuild the App."
             echo "- App/UI-test/project changes compile with build-for-testing; no simulator or device test is claimed."
             echo "- Interaction-suite inputs run @arkdeck/ds tests in plan after an exact npm ci."

@@ -15,13 +15,13 @@
 <p align="center">
   <a href="https://github.com/ArkDeck/ArkDeck/actions/workflows/swift-ci.yml"><img src="https://github.com/ArkDeck/ArkDeck/actions/workflows/swift-ci.yml/badge.svg" alt="Swift CI"></a>
   <img src="https://img.shields.io/badge/platform-macOS%2027%20Apple%20silicon-blue" alt="平台：Apple 芯片上的 macOS 27">
-  <img src="https://img.shields.io/badge/toolchain-Xcode%2027.0%20%7C%20Swift%206.4%20%7C%20Rust%201.99-5f4b8b" alt="工具链：Xcode 27.0、Swift 6.4、Rust 1.99">
+  <img src="https://img.shields.io/badge/toolchain-Xcode%2027.0%20%7C%20Swift%206.4-5f4b8b" alt="工具链：Xcode 27.0、Swift 6.4">
   <img src="https://img.shields.io/badge/status-0.1.0%20preview-orange" alt="状态：0.1.0 预览版">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="协议：MIT"></a>
 </p>
 
-ArkDeck 是一个面向真实 OpenHarmony 开发板的本地优先工作台。macOS 应用、CLI
-和用户级守护进程共用同一个 Rust 运行时：接管一台确定的设备，执行已发布操作目录中的
+ArkDeck 是一个面向真实 OpenHarmony 开发板的本地优先 macOS 工作台。macOS 应用、CLI
+和用户级守护进程共用同一个纯 Swift 运行时：接管一台确定的设备，执行已发布操作目录中的
 版本化操作，持久保存任务历史，并把产物存放在本地。
 
 调用方不能提交任意 `hdc` 或 shell 命令字符串、可执行文件路径、远端路径，也不能提供
@@ -33,10 +33,12 @@ ArkDeck 是 [ArkDeck 组织](https://github.com/ArkDeck)的主仓库，另有两
 提供产品的一部分：
 
 - [ArkForge](https://github.com/ArkDeck/ArkForge)：刷机机械层（`arkforged`，面向
-  DAYU200 / RK3568 的原生 RockUSB），在 [`rust/Cargo.toml`](./rust/Cargo.toml)
+  DAYU200 / RK3568 的原生 RockUSB）及其 Swift 协议包，在
+  [`apple/Packages/ArkDeckKit/Package.swift`](./apple/Packages/ArkDeckKit/Package.swift)
   中按提交固定。
-- [ArkTrace](https://github.com/ArkDeck/ArkTrace)：Trace 工作区使用的 Trace 引擎与
-  查看器支持，在 [`apple/Packages/ArkDeckKit/Package.swift`](./apple/Packages/ArkDeckKit/Package.swift)
+- [ArkTrace](https://github.com/ArkDeck/ArkTrace)：Trace 工作区使用的纯 Swift Trace
+  引擎与查看器支持，在
+  [`apple/Packages/ArkDeckKit/Package.swift`](./apple/Packages/ArkDeckKit/Package.swift)
   中按提交固定。
 
 ## 目录
@@ -58,10 +60,8 @@ ArkDeck 是 [ArkDeck 组织](https://github.com/ArkDeck)的主仓库，另有两
 ArkDeck 是早期预览版（`0.1.0`），仍在积极开发中。没有打过 tag 的发布版本，请从
 源码构建。
 
-- 目前唯一受支持的产品宿主是 Apple 芯片上的 macOS 27。
+- Apple 芯片上的 macOS 27 是唯一受支持的目标平台。
 - 刷机只支持一块开发板：DAYU200（RK3568）。
-- Windows 11 x64 的 WinUI 3 客户端正在 [`windows/`](./windows/) 中开发，还不是受支持的宿主。
-- Linux 没有桌面客户端。CI 会在 Linux 上构建和测试共享的 Rust 工作区；Linux 产品移植尚未开始。
 - 在稳定版之前，接口、操作目录 Schema 和安装步骤都可能变化。
 
 产品进度以必须在实体开发板上跑通的闭环来衡量，Mock 和模拟器不算数。这些闭环的定义保存在
@@ -85,10 +85,9 @@ ArkDeck 是早期预览版（`0.1.0`），仍在积极开发中。没有打过 t
 
 | 入口 | 说明 |
 | --- | --- |
-| macOS 应用 | Overview、Flash、Debug、UI Dump、Trace、Device、Diagnostics 和 History 工作区，以及单台设备的详情视图。应用设置位于标准 Settings 窗口。这是目前受支持的桌面客户端。 |
-| Windows 应用 | [`windows/`](./windows/) 中的 WinUI 3 客户端（Windows 11 x64，开发中）。它通过 ArkDeck.ClientKit 读取本地 Rust 守护进程，自身不持有运行时语义。 |
-| `arkdeck` | CLI：配置守护进程与签名、接管设备、操作与作业、产物、Agent 运行和有界调试任务。 |
-| `arkdeck-agentd` | 用户级守护进程：负责实际执行、故障恢复和私有控制 socket。 |
+| macOS 应用 | Overview、Flash、Debug、UI Dump、Trace、Device、Diagnostics 和 History 工作区，以及单台设备的详情视图。应用设置位于标准 Settings 窗口；通过 `ArkDeckClientKit`、`ArkDeckCore` 和 `ArkDeckTraceAdapter` 经签名 XPC 与 `arkdeck-agentd` 通信。 |
+| `arkdeck` | 纯 Swift CLI：配置守护进程与签名、接管设备、操作与作业、产物、Agent 运行和有界调试任务。 |
+| `arkdeck-agentd` | 纯 Swift 用户级 LaunchAgent 守护进程：负责实际执行、故障恢复和私有 XPC/Unix 控制面。 |
 
 ### 设计原则
 
@@ -105,9 +104,9 @@ ArkDeck 是早期预览版（`0.1.0`），仍在积极开发中。没有打过 t
 
 ```mermaid
 flowchart LR
-    APP["macOS 应用"] --> DAEMON["arkdeck-agentd"]
-    CLIENT["CLI / AI 客户端"] --> DAEMON
-    CATALOG["操作目录"] --> RUNTIME["类型化运行时"]
+    APP["macOS 应用（ArkDeck.app）"] -->|"签名 XPC"| DAEMON["arkdeck-agentd（Swift）"]
+    CLIENT["CLI（arkdeck）/ AI 客户端"] --> DAEMON
+    CATALOG["操作目录"] --> RUNTIME["类型化 Swift 运行时"]
     DAEMON --> RUNTIME
     RUNTIME --> PROVIDERS["HDC Provider"]
     PROVIDERS --> DEVICE["已绑定的 OpenHarmony 设备"]
@@ -116,8 +115,11 @@ flowchart LR
     RUNTIME --> STORE["持久作业、本地产物"]
 ```
 
-运行时、CLI 和 Provider 都在 [`rust/`](./rust/) 的 Rust 工作区中。Swift 不承载运行时
-语义：`apple/Packages/ArkDeckKit` 中的 SwiftPM 包只构建应用侧的库。
+ArkDeck 全部实现收敛为 [`apple/`](./apple/) 下的纯 Swift / macOS 代码。`ArkDeck.app`
+仅链接 `ArkDeckClientKit`、`ArkDeckCore` 与 `ArkDeckTraceAdapter`；运行时、Provider、
+守护进程（`arkdeck-agentd`）和 CLI（`arkdeck`）位于
+[`apple/Packages/ArkDeckKit/`](./apple/Packages/ArkDeckKit/) 对应后端模块中，绝不直接链接进
+GUI 应用。
 
 刷机由 `arkforged` 执行。它从 [ArkForge 仓库](https://github.com/ArkDeck/ArkForge)
 构建，由 `arkdeck-agentd` 启动。ArkDeck 决定谁可以对哪台已绑定设备做什么：它生成计划、
@@ -129,13 +131,11 @@ flowchart LR
 
 ## 环境要求
 
-- Apple 芯片上的 macOS 27，用于桌面应用
-- Xcode 27.0（Swift 6.4），用于应用和 Swift 包
-- Rust stable，1.99.0 或更新（[`rust/rust-toolchain.toml`](./rust/rust-toolchain.toml)），用于运行时和 CLI
-- Python 3，用于构建与检查脚本
+- Apple 芯片上的 macOS 27
+- Xcode 27.0（Swift 6.4）
+- Python 3，用于仓库脚本与契约检查
 - [`just`](https://github.com/casey/just)（可选），用于根目录 [`justfile`](./justfile) 中的快捷命令
 - 一个 OpenHarmony `hdc` 可执行文件，以及已通过首次信任的 USB 设备，用于真机工作
-- .NET SDK 10.0.401（[`windows/global.json`](./windows/global.json)），仅 Windows 客户端需要
 
 ## 从源码构建
 
@@ -148,43 +148,31 @@ cd ArkDeck
 
 | 任务 | `just` 命令 | 实际命令 |
 | --- | --- | --- |
-| 构建 Rust 工作区 | `just build-rust` | `python3 rust/scripts/run-cargo.py build` |
 | 构建 Swift 包 | `just build-swift` | `sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh build` |
 | 构建 macOS 应用 | `just build-app` | `sh hack/ci/run-xcodebuild.sh` |
-| 测试一个 Rust crate（默认 `arkdeck-cli`） | `just test-rust <crate>` | `python3 rust/scripts/run-cargo.py test -p <crate>` |
 | 测试 Swift 包 | `just test-swift` | `sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --parallel` |
-| 格式检查、clippy、SDD 检查 | `just lint` | 见 [`justfile`](./justfile) |
+| 生成物契约与 SDD 检查 | `just lint` | 见 [`justfile`](./justfile) |
 | SDD 与操作目录一致性 | `just sdd` | `sh hack/check-sdd.sh` |
-| 检查 ArkForge 固定版本 | `just pin` | `python3 rust/scripts/check-arkforge-pin.py` |
+| 查看 ArkForge 固定版本 | `just pin` | 读取 `apple/Packages/ArkDeckKit/Package.swift` |
 | 按路径选择的本地 CI 计划 | `just ci` | `python3 hack/ci/plan.py --repo-root . --base-revision origin/main --head-revision HEAD --merge-base --include-worktree --run-local` |
-
-`just build` 和 `just test` 会同时运行 Rust 与 Swift 的入口。
 
 说明：
 
-- `run-cargo.py` 使用工作区工具链、`--locked` 和两个构建并发运行 Cargo，缓存放在检出目录
-  之外（macOS 上位于 `~/Library/Caches/com.arkdeck.ArkDeck/`）。默认位置不可用时，把
-  `ARKDECK_CARGO_CACHE_ROOT` 设为检出目录之外的绝对路径；用 `ARKDECK_CARGO_OWNER`
-  区分并发会话的缓存。
-- ArkForge crate 按 [`rust/Cargo.toml`](./rust/Cargo.toml) 中固定的完整提交从 GitHub
-  获取。`check-arkforge-pin.py --run-vectors` 还会在该提交上重跑 ArkForge 的 wire 与
-  StepPermit 向量。
+- `run-swiftpm.sh` 会把 SwiftPM 工作区镜像到检出目录之外的稳定缓存路径，让不同 worktree
+  复用增量构建图。
 - `just build-app --release` 构建本地签名、优化过的 arm64 应用，不公证也不安装。
   内存紧张的机器可用 `ARKDECK_XCODE_JOBS`（1–64）限制并行构建任务数。
-- 只有暂存了 ArkTrace 原生 SDK（`ARKTRACE_RUST_XCFRAMEWORK`）时才会链接原生 ArkTrace
-  运行时；CI 用 [`hack/ci/prepare-native-trace.py`](./hack/ci/prepare-native-trace.py) 准备它。
-- Windows 客户端用 `dotnet build windows/ArkDeck.Windows.slnx -c Release` 构建，详见
-  [windows/README.md](./windows/README.md)。
 
 开发应用时，也可以在 Xcode 中打开 `apple/ArkDeck.xcodeproj`，运行共享的 `ArkDeck`
 scheme。这足以完成应用开发和宿主侧测试。
 
 ## 安装运行时
 
-后台运行时是 Rust 编写的 `arkdeck-agentd`，打包为签名的 `ArkDeckAgent.app`，位于
-`ArkDeckCLI.app` 内。SwiftPM 不构建它。`runtime service install` 只接受具备预期
-Developer ID、hardened runtime、内嵌 provisioning profile 和共享 Keychain entitlement
-的 helper。构建和签名需要团队授权的签名输入，见
+后台运行时是纯 Swift 编写的 `arkdeck-agentd`，由
+[`apple/Packages/ArkDeckKit/Distribution/macOS/build-helpers.sh`](./apple/Packages/ArkDeckKit/Distribution/macOS/build-helpers.sh)
+打包为签名的 `ArkDeckAgent.app`，内嵌于 `ArkDeckCLI.app`。`runtime service install`
+只接受具备预期 Developer ID、hardened runtime、内嵌 provisioning profile 和共享 Keychain
+entitlement 的 helper。构建和签名需要团队授权的签名输入，见
 [无头运行时指南](./apple/Packages/ArkDeckKit/LaunchAgents/README.md)。刷写 DAYU200
 还需要 ArkForge 中已签名的 `arkforged`。
 
@@ -217,17 +205,15 @@ ARKDECK=/absolute/path/to/ArkDeckCLI.app/Contents/MacOS/arkdeck
 
 | 路径 | 内容 |
 | --- | --- |
-| [`apple/`](./apple/) | Xcode 工程、SwiftUI macOS 应用及其 UI 测试，以及 `ArkDeckKit` Swift 包（应用侧的库） |
-| [`rust/`](./rust/) | Rust 工作区：守护进程、CLI、契约、控制面、宿主存储、平台层，以及 HDC、ArkForge 和工作区 Provider |
-| [`windows/`](./windows/) | Windows 11 x64 的 WinUI 3 客户端、ArkDeck.ClientKit 及其测试（开发中） |
+| [`apple/`](./apple/) | Xcode 工程、SwiftUI macOS 应用及其 UI 测试，以及 `ArkDeckKit` Swift 包（应用侧库、纯 Swift 运行时、Provider、`arkdeck-agentd` 和 `arkdeck` CLI） |
 | [`catalog/`](./catalog/) | 已发布的操作、Profile 与 Schema |
-| [`api/`](./api/) | 语言中立的控制面、恢复和 UI 语义契约 |
+| [`api/`](./api/) | 控制面、恢复和 UI 语义契约 |
 | [`openspec/`](./openspec/) | 产品契约、安全不变量与变更历史 |
 | [`docs/`](./docs/) | 架构规则、ADR、设计笔记、发布设计笔记和归档 |
-| [`hack/`](./hack/) | 仓库检查、CI 规划器与工具脚本 |
-| [`test/fixtures/`](./test/fixtures/) | 宿主侧产品 demo，包括 WaterFlowTraceDemo |
+| [`hack/`](./hack/) | 仓库检查、CI 规划器、发布链路与工具脚本 |
+| [`test/fixtures/`](./test/fixtures/) | 宿主侧产品 demo 与离线契约夹具 |
 | [`tools/experiments/`](./tools/experiments/) | 不属于产品布局的实验；CI 仍会运行 `host_loop` 与 `gj_record` |
-| [`.design-sync/`](./.design-sync/) | `@arkdeck/ds` token 的 design-sync 笔记，CI 规划器和 Windows 组件映射会读取 |
+| [`.design-sync/`](./.design-sync/) | `@arkdeck/ds` token 的 design-sync 笔记 |
 | [`.github/`](./.github/) | 工作流、CODEOWNERS，以及 issue 与 pull request 模板 |
 
 ## 文档
@@ -235,7 +221,6 @@ ARKDECK=/absolute/path/to/ArkDeckCLI.app/Contents/MacOS/arkdeck
 - [Architecture Rules](./docs/ArchitectureRules.md) 与 [ADR](./docs/adr/)
 - [OpenSpec](./openspec/README.md)：产品契约与变更历史
 - [无头运行时指南](./apple/Packages/ArkDeckKit/LaunchAgents/README.md)
-- [Rust 工作区](./rust/README.md)与 [Windows 客户端](./windows/README.md)
 - [设计笔记](./docs/design/)
 - [变更日志](./CHANGELOG.md)
 

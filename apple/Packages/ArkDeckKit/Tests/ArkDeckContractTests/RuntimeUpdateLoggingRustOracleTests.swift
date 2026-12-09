@@ -72,10 +72,10 @@ final class RuntimeUpdateLoggingRustOracleTests: XCTestCase {
     if ProcessInfo.processInfo.environment["ARKDECK_RUST_UPDATE_LOGGING_RECORD"] != nil {
       try OracleFiles.recordOrCompare(
         ["logging.json": output], variable: "ARKDECK_RUST_UPDATE_LOGGING_RECORD",
-        oracle: repository.appending(path: "rust/tests/fixtures/runtime-update"))
+        oracle: repository.appending(path: "test/fixtures/runtime-update"))
     } else {
       XCTAssertEqual(output, try Data(contentsOf:
-        repository.appending(path: "rust/tests/fixtures/runtime-update/logging.json")))
+        repository.appending(path: "test/fixtures/runtime-update/logging.json")))
     }
   }
 }

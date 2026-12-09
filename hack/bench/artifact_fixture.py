@@ -14,7 +14,7 @@ from . import clocks
 MIB = 1024 * 1024
 SIZES = (MIB, 128 * MIB, 1024 * MIB)
 VERSION = 'input-artifact-stored-gzip-v1'
-TEMPLATE = pathlib.Path(__file__).resolve().parents[2] / 'rust/tests/fixtures/flash-archive/archives/complete.tar.gz'
+TEMPLATE = pathlib.Path(__file__).resolve().parents[2] / 'test/fixtures/flash-archive/archives/complete.tar.gz'
 
 
 def generate(path, count, budget_seconds=120):

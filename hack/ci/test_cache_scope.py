@@ -31,7 +31,7 @@ class CacheScopeTests(unittest.TestCase):
                                  {"prefix": "arkdeck-swiftpm-v2", "can-save": "false"})
 
 
-spec = importlib.util.spec_from_file_location("retention", Path(__file__).with_name("retain-rust-caches.py"))
+spec = importlib.util.spec_from_file_location("retention", Path(__file__).with_name("retain-swift-caches.py"))
 retention = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(retention)
 

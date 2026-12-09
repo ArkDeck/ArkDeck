@@ -21,7 +21,7 @@ from gj_record.run import RefusedInput, Run, Step
 from gj_record.test_gj_record import Case, D, HDC, TARGET
 
 ROOT = Path(__file__).resolve().parents[3]
-STORY = ROOT / "rust/tests/fixtures/flash-run/stories/canonical"
+STORY = ROOT / "test/fixtures/flash-run/stories/canonical"
 
 
 def fixture():

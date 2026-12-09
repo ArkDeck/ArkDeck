@@ -24,7 +24,7 @@ final class UpdateFeedSignedRustOracleTests: XCTestCase {
     }
     let recorded: [Recorded.Row] = recording ? [] : try JSONDecoder().decode(
       Recorded.self, from: Data(contentsOf:
-        repository.appending(path: "rust/tests/fixtures/update-feed/signed.json"))).cases
+        repository.appending(path: "test/fixtures/update-feed/signed.json"))).cases
     let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 42, count: 32))
     let keyID = "fixture-key"
     let trust = try UpdateFeedTrust(keyID: keyID, rawPublicKey: key.publicKey.rawRepresentation)
@@ -93,10 +93,10 @@ final class UpdateFeedSignedRustOracleTests: XCTestCase {
     if recording {
       try OracleFiles.recordOrCompare(
         ["signed.json": output], variable: "ARKDECK_RUST_SIGNED_FEED_RECORD",
-        oracle: repository.appending(path: "rust/tests/fixtures/update-feed"))
+        oracle: repository.appending(path: "test/fixtures/update-feed"))
     } else {
       XCTAssertEqual(output, try Data(contentsOf:
-        repository.appending(path: "rust/tests/fixtures/update-feed/signed.json")))
+        repository.appending(path: "test/fixtures/update-feed/signed.json")))
     }
   }
 }

@@ -32,9 +32,9 @@ read-only control methods.  A host result is not hardware evidence
 ```bash
 cd hack
 python3 -m bench capture \
-  --daemon ../rust/target/release/arkdeck-agentd \
-  --soak ../rust/target/release/arkdeck-soak \
-  --runtime-kind rust \
+  --daemon /path/to/arkdeck-agentd \
+  --soak /path/to/arkdeck-soak \
+  --runtime-kind swift \
   --build-configuration release \
   --out-dir /tmp/arkdeck-perf
 ```
@@ -115,7 +115,7 @@ the document records why, stays advisory, and must not be committed.
 | --- | --- |
 | release build | Design section I.2 pins both reference hosts to release builds; a debug build is a different program. |
 | each phase on its own daemon | Cold start, IPC and the resource window each get a fresh process. Sampling resources on the daemon that just answered thousands of requests measures a served-then-quiet footprint, not an idle one. |
-| quiet host (1-minute load < 4 and at most half the CPU count; no cargo/rustc/xcodebuild/plan.py) | Checked before each run, around cold-start samples and IPC, and throughout the idle window. A failure preserves already appended observations and refuses the capture. `--quiet-wait-seconds N` waits only at run entry; `--allow-loaded-host` explicitly waives the checks and always makes the capture advisory. |
+| quiet host (1-minute load < 4 and at most half the CPU count; no swift/xcodebuild/plan.py build tools running) | Checked before each run, around cold-start samples and IPC, and throughout the idle window. A failure preserves already appended observations and refuses the capture. `--quiet-wait-seconds N` waits only at run entry; `--allow-loaded-host` explicitly waives the checks and always makes the capture advisory. |
 | at least three independent runs | Section I.3. |
 | p95 spread at most 30% across those runs | Section I.3's failure criterion: a wider spread means host load is being measured, not the product. |
 
@@ -379,7 +379,7 @@ passes against the old in-process replay budget. A successful health call alone
 never produces a recovery sample; the daemon's current startup order runs
 recovery before serving, and the workload-specific checks prove its effects.
 
-Before seed preparation and immediately before/after each formal sample the harness requires load < 4 and no cargo, rustc,
+Before seed preparation and immediately before/after each formal sample the harness requires load < 4 and no conflicting compiler,
 xcodebuild or Python plan.py process. Coordinate the window with other sessions;
 `--allow-loaded-host` is advisory only. Each attempt is appended immediately to
 `recovery-samples-<unique-id>.jsonl`, including failed attempts, so a later error

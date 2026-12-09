@@ -9,7 +9,7 @@
 #                                                 # was squash-merged), replay
 #                                                 # the rest onto <base>
 #
-# The union merge driver resolves tasks.md / rust/README.md additions on its
+# The union merge driver resolves tasks.md additions on its
 # own; any other conflict stops the rebase here, for you to resolve and
 # `git rebase --continue`. Nothing is pushed: the branch's old head is printed
 # with the exact --force-with-lease refspec so the push cannot clobber a head
