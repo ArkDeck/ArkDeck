@@ -13,10 +13,9 @@ class CanonicalCatalogTests(Case):
     def alias_catalog(self):
         alias = json.loads((REPO / "catalog/operations/flash.dayu200.json").read_text(encoding="utf-8"))
         descriptors = [{"id": operation, "version": 1} for operation in OPERATIONS] + [alias]
-        body = json.dumps(descriptors, separators=(",", ":"))
+        body = json.dumps(descriptors, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
         digest = sha(body.encode())
-        text = (f'pub const CATALOG_DIGEST: &str = "{digest}";\n'
-                f'pub const CATALOG_CANONICAL_JSON: &str = r#"{body}"#;\n')
+        text = f'{{"catalogDigest":"{digest}","operations":{body}}}\n'
         self.repo.digest = self.journal.digest = digest
         self.repo.revision = self.repo.commit(text)
         return alias
@@ -31,9 +30,9 @@ class CanonicalCatalogTests(Case):
         return operations
 
     def test_published_catalog_retains_full_digest_but_counts_only_canonical_operations(self):
-        text = (REPO / catalog.GENERATED_RUST).read_text(encoding="utf-8")
+        text = (REPO / catalog.GENERATED_CATALOG).read_text(encoding="utf-8")
         digest, operations = catalog.parse_generated(text)
-        self.assertEqual(digest, catalog._DIGEST.search(text).group(1))
+        self.assertEqual(digest, json.loads(text)["catalogDigest"])
         self.assertNotIn("flash.dayu200", operations)
         self.assertIn("flash.full-restore@1", operations)
         self.assertIn("flash.recommission@1", operations)

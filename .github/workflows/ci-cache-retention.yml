@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  retain-rust:
+  retain-swift:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
@@ -38,7 +38,7 @@ jobs:
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$ARKDECK_CI_SHA"
 
-      - name: Retain main Rust and budgeted candidate build caches
+      - name: Retain budgeted candidate Swift build caches
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 hack/ci/retain-rust-caches.py --apply
+        run: python3 hack/ci/retain-swift-caches.py --apply

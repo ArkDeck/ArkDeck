@@ -329,7 +329,8 @@ def run_once(out, step, arguments, cli, repository, daemon, *, runner=subprocess
     require(re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", step), "capture step grammar differs")
     sys.path.insert(0, str(repository / "tools/experiments"))
     from gj_record import capture
-    registry = json.loads((repository / "rust/crates/arkdeck-cli/src/command_registry.json").read_text())
+    import yaml
+    registry = yaml.safe_load((repository / "api/contracts/cli-command-registry.yaml").read_text())
     leaf = validate_argv(arguments, registry)
     key = mutation_key(leaf, arguments, step)
     prior_guard(out, key)

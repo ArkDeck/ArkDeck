@@ -8,7 +8,7 @@ Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
 
 ## What you can change
 
-ArkDeck is a local-first workbench for real OpenHarmony boards. Callers submit a
+ArkDeck is a local-first macOS workbench for real OpenHarmony boards. Callers submit a
 published operation and typed inputs. They do not submit raw `hdc` strings, shell
 command lines, executable paths, remote paths, or trusted device facts.
 
@@ -28,8 +28,8 @@ or a release tag. This repository does not cut git tags as part of routine work.
 
 You need the tools listed in [README.md](README.md#building-from-source):
 
-- macOS 27 on Apple silicon and Xcode 27.0 (Swift 6.4) for the desktop app
-- Rust from [`rust/rust-toolchain.toml`](rust/rust-toolchain.toml) for the runtime and CLI
+- macOS 27 on Apple silicon and Xcode 27.0 (Swift 6.4) for the desktop app, Swift runtime, daemon, and CLI
+- Python 3, for the repository scripts and contract checks
 - an OpenHarmony `hdc` executable only when the work talks to a real device
 
 The root [`justfile`](justfile) wraps the existing commands. It does not introduce
@@ -40,23 +40,20 @@ a second build system. Run `just` to list recipes.
 From the repository root:
 
 ```bash
-just build          # Rust workspace and the Swift package
-just test           # Rust CLI tests and Swift package tests
-just lint           # rustfmt, clippy on arkdeck-contract, and the SDD check
+just build          # Swift package (App libraries, Runtime, arkdeck-agentd, arkdeck CLI)
+just test           # Swift package tests
+just lint           # generated contract checks, version lockstep, and SDD guard
 just ci             # the same path-aware plan GitHub CI uses
 ```
 
 Equivalent commands, if `just` is not installed:
 
 ```bash
-python3 rust/scripts/run-cargo.py build
 sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh build
-
-python3 rust/scripts/run-cargo.py test -p arkdeck-cli
 sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --parallel
 
-python3 rust/scripts/run-cargo.py fmt --all --check
-python3 rust/scripts/run-cargo.py clippy -p arkdeck-contract --all-targets -- -D warnings
+python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check
+python3 hack/release/release_version.py check
 sh hack/check-sdd.sh
 
 python3 hack/ci/plan.py \
@@ -70,18 +67,15 @@ python3 hack/ci/plan.py \
 
 Targeted checks before push:
 
-- Rust formatting: `python3 rust/scripts/run-cargo.py fmt --all --check`
-- For each crate you changed, and crates that depend on it directly:
-  `python3 rust/scripts/run-cargo.py clippy -p <crate> --all-targets -- -D warnings`
-  and `python3 rust/scripts/run-cargo.py test -p <crate>`
-- Contract inputs (`control-protocol.json`, `api/control/methods/**`, ControlFrames,
-  CLI argv corpora): `python3 rust/scripts/generate-contract.py --check`
-- `openspec/**`, `docs/**`, or `AGENTS.md`: `sh hack/check-sdd.sh`
 - Swift: `sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --filter <Class>`
 - App changes: `sh hack/ci/run-xcodebuild.sh` for the affected scheme
+- Control contract inputs (`control-protocol.json`, `api/control/methods/**`):
+  `python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check`
+  and `python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py`
+- Catalog inputs (`catalog/**`, `hack/catalog_gen/**`):
+  `python3 hack/catalog_gen/generate.py --check`
+- `openspec/**`, `docs/**`, or `AGENTS.md`: `sh hack/check-sdd.sh`
 
-The Rust runner keeps `CARGO_BUILD_JOBS=2` and isolates caches with
-`ARKDECK_CARGO_OWNER` (default `CODEX_THREAD_ID`, or `local` in a normal terminal).
 Do not run the full CI matrix locally. GitHub CI is the complete gate.
 
 The macOS app build is separate: `just build-app`, or
@@ -91,7 +85,8 @@ The macOS app build is separate: `just build-app`, or
 
 1. Branch from the latest `main`. Use an `agent/<short-topic>` branch for
    agent-drafted work. The name must not be `agent/host-loop/**`.
-2. Keep the branch independent. Do not stack it on another open pull request.
+2. Keep the branch independent, or follow the stacked PR rules in
+   [hack/agent-guides/contributing.md](hack/agent-guides/contributing.md).
    An agent commit that must stay on `main` includes exactly one trailer line:
    `Stack-Base: main`.
 3. Push the branch. [`.github/workflows/agent-pr.yml`](.github/workflows/agent-pr.yml)

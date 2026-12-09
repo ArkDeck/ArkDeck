@@ -1,11 +1,7 @@
 name: Swift slow lanes
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Swift slow lanes ({0})', inputs.job) || 'Swift slow lanes' }}
 
-# The Swift Runtime's durability lanes (run-test-lane.sh slow) and the
-# Swift/Rust host-store shadow lived here until the Swift Runtime was deleted
-# (CHG-2026-074); the Rust Runtime's scale and soak lanes run in rust-perf.yml.
-#
-# The App's XCUITest target is why this workflow remains: the
+# The App's XCUITest target is why this workflow exists: the
 # required gate builds it and never runs it, so a failing assertion is
 # invisible while a compile break is not. Five of its tests had been broken
 # for weeks by unrelated merges — a stale expectation, a list-order
@@ -21,11 +17,7 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Swift slow lan
 # A manual run names its lane, for example
 # `gh workflow run swift-slow-lanes.yml --ref <branch> -f job=ui-tests`, and
 # `all` repeats the nightly run. Each lane holds a macOS runner for 3 to 40
-# minutes and the organisation gets five at once. Before the choice existed a
-# dispatch ran every lane: seven of the eight manual runs up to 2026-09-14
-# were for the UI lane and still ran slow-lanes, and the last one
-# host-store-shadow as well, 56 macOS minutes nobody asked for; on 2026-09-14
-# a main run's Rust job waited two minutes for a runner those extra lanes held.
+# minutes and the organisation gets five at once.
 
 on:
   push:
@@ -105,8 +97,7 @@ jobs:
           set -eu
           test -d "$DEVELOPER_DIR"
           xcodebuild -version
-          rustup toolchain install 1.99.0 --profile minimal --no-self-update --component rustfmt
-          rustfmt +1.99.0 --version
+          swift --version
       - name: Widen the runner display
         run: |
           set -euo pipefail
@@ -130,10 +121,6 @@ jobs:
       - name: Run the App UI tests
         env:
           ARKDECK_UI_TEST_DERIVED_DATA: ${{ runner.temp }}/arkdeck-ui-tests
-          ARKTRACE_CARGO_OWNER: arkdeck-ui-ci
-          ARKTRACE_CARGO_CACHE_ROOT: ${{ runner.temp }}/arkdeck-ui-tests/ArkTraceCargo
-          ARKTRACE_RUST_SDK_CACHE_ROOT: ${{ runner.temp }}/arkdeck-ui-tests/ArkTraceSDK
-          ARKTRACE_NATIVE_APP_INPUT_CACHE_ROOT: ${{ runner.temp }}/arkdeck-ui-tests/ArkTraceAppInputs
           UI_TEST_SCOPE: ${{ inputs.scope || 'all' }}
         run: |
           # pipefail matters here: the run is piped through tee for live

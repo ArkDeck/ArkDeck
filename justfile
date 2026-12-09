@@ -9,11 +9,7 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 default:
     @just --list
 
-# Build the Rust workspace (runtime, CLI, and providers).
-build-rust:
-    python3 rust/scripts/run-cargo.py build
-
-# Build the Swift package. This is the app-side libraries, not the runtime.
+# Build the Swift package (App libraries, Swift Runtime, arkdeck-agentd, and arkdeck CLI).
 build-swift:
     sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh build
 
@@ -21,12 +17,8 @@ build-swift:
 build-app *args:
     sh hack/ci/run-xcodebuild.sh {{args}}
 
-# Build the Rust workspace and the Swift package.
-build: build-rust build-swift
-
-# Test the Rust CLI package. Pass a crate name to test a different package.
-test-rust crate="arkdeck-cli":
-    python3 rust/scripts/run-cargo.py test -p {{crate}}
+# Build the Swift package.
+build: build-swift
 
 # Test the Swift package. Pass a class name to filter.
 test-swift filter="":
@@ -38,13 +30,13 @@ test-swift filter="":
         sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --parallel
     fi
 
-# Run the default Rust and Swift test entry points.
-test: test-rust test-swift
+# Run the default Swift test entry point.
+test: test-swift
 
-# Format-check the Rust workspace, clippy one crate, and run the SDD check.
-lint crate="arkdeck-contract":
-    python3 rust/scripts/run-cargo.py fmt --all --check
-    python3 rust/scripts/run-cargo.py clippy -p {{crate}} --all-targets -- -D warnings
+# Run generated contract checks and the SDD guard.
+lint:
+    python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check
+    python3 hack/release/release_version.py check
     sh hack/check-sdd.sh
 
 # Run the path-aware local CI plan. Missing base facts select every lane.
@@ -61,6 +53,6 @@ ci:
 sdd:
     sh hack/check-sdd.sh
 
-# Check that every arkforge crate is pinned to the same full commit.
+# Print the pinned ArkForge commit from apple/Packages/ArkDeckKit/Package.swift.
 pin:
-    python3 rust/scripts/check-arkforge-pin.py
+    python3 -c 'import sys; sys.path.insert(0, "hack/release"); import build_macos_release; print(build_macos_release.arkforge_pin())'

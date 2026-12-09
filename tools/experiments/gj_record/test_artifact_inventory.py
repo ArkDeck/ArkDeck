@@ -18,7 +18,7 @@ from gj_record.run import Run, Step
 
 class ArtifactInventoryTests(unittest.TestCase):
     def setUp(self):
-        self.fixture = Path(__file__).resolve().parents[3] / "rust/tests/fixtures/capture-diagnostics"
+        self.fixture = Path(__file__).resolve().parents[3] / "test/fixtures/capture-diagnostics"
         exchanges = json.loads((self.fixture / "cases.json").read_text(encoding="utf-8"))["exchanges"]
         result = next(e["answer"]["result"] for e in exchanges if e["method"] == "job.result"
                       and e["answer"].get("ok") is True

@@ -42,7 +42,7 @@
 
 ## TASK-MPS-005 — Remove rust/ and windows/ trees and finalize contracts, CI, and documentation
 
-- Status:ready
+- Status:done
 - Objective: migrate any Swift-referenced fixtures out of `rust/tests/fixtures/**`; consolidate contract checks into `hack/catalog_gen/`, `apple/Packages/ArkDeckKit/Scripts/`, Swift `ArkDeckContractTests`, and `hack/check-sdd.sh`; delete `rust/`, `windows/`, `docs/rust/`, and Rust/Windows/Linux workflows and scripts; update `hack/ci/plan.py`, remaining GitHub workflows (keeping `guard` and `swift` required checks intact), `justfile`, `AGENTS.md`, `CONTRIBUTING.md`, `README*.md`, `.gitignore`, and `.gitattributes`.
 - Scope: repository-wide cleanup excluding `apple/ArkDeckApp/`, `docs/design/arkdeck-ds/`, and `.design-sync/`.
 - Allowed paths: `rust/**`, `windows/**`, `docs/**` (excluding `docs/design/arkdeck-ds/**`), `.github/workflows/**`, `hack/**`, `tools/**`, `api/**`, `openspec/**`, `apple/Packages/ArkDeckKit/**`, root build/docs/git config files.

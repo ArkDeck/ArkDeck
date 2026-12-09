@@ -51,10 +51,10 @@ final class RuntimeUpdateReplayRustOracleTests: XCTestCase {
     if ProcessInfo.processInfo.environment["ARKDECK_RUST_UPDATE_REPLAY_RECORD"] != nil {
       try OracleFiles.recordOrCompare(
         ["replay.json": output], variable: "ARKDECK_RUST_UPDATE_REPLAY_RECORD",
-        oracle: repository.appending(path: "rust/tests/fixtures/runtime-update"))
+        oracle: repository.appending(path: "test/fixtures/runtime-update"))
     } else {
       XCTAssertEqual(output, try Data(contentsOf:
-        repository.appending(path: "rust/tests/fixtures/runtime-update/replay.json")))
+        repository.appending(path: "test/fixtures/runtime-update/replay.json")))
     }
   }
 }

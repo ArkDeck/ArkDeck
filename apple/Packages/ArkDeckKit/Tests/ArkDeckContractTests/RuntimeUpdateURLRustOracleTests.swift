@@ -80,9 +80,9 @@ final class RuntimeUpdateURLRustOracleTests: XCTestCase {
     for _ in 0..<6 { repository.deleteLastPathComponent() }
     if ProcessInfo.processInfo.environment["ARKDECK_RUST_UPDATE_URL_RECORD"] != nil {
       try OracleFiles.recordOrCompare(["urls.json": output], variable: "ARKDECK_RUST_UPDATE_URL_RECORD",
-        oracle: repository.appending(path: "rust/tests/fixtures/runtime-update"))
+        oracle: repository.appending(path: "test/fixtures/runtime-update"))
     } else {
-      XCTAssertEqual(output, try Data(contentsOf: repository.appending(path: "rust/tests/fixtures/runtime-update/urls.json")))
+      XCTAssertEqual(output, try Data(contentsOf: repository.appending(path: "test/fixtures/runtime-update/urls.json")))
     }
   }
 }

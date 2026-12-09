@@ -27,14 +27,12 @@ SPEC.loader.exec_module(PLAN)
 
 class PathClassificationTests(unittest.TestCase):
     def assert_lanes(
-        self, paths, *, swift: bool, app: bool, ds: bool, rust: bool = False, windows: bool = False
+        self, paths, *, swift: bool, app: bool, ds: bool
     ):
         selection = PLAN.classify_paths(paths)
         self.assertEqual(selection.swift, swift)
         self.assertEqual(selection.app, app)
         self.assertEqual(selection.ds, ds)
-        self.assertEqual(selection.rust, rust)
-        self.assertEqual(selection.windows, windows)
 
     def test_docs_outside_interaction_inputs_select_no_lane(self):
         self.assert_lanes(
@@ -44,14 +42,12 @@ class PathClassificationTests(unittest.TestCase):
             ds=False,
         )
 
-    def test_pr_2598_acceptance_records_select_no_lane(self):
+    def test_historical_acceptance_records_select_no_lane(self):
         self.assert_lanes([
             "docs/design/cross-platform/windows-phase-a-runbook.md",
             "docs/design/cross-platform/windows-remaining.md",
             "docs/design/references/v1.6-goal/gj-headless-rerun-2026-10-06-windows.json",
             "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-006/windows-gj1-2026-10-06-run.md",
-            "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-011/windows-workspace-publication-delivery-20261006-run.md",
-            "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-011/windows-workspace-session-publication-20261006-run.md",
             "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/windows-remaining.md",
         ], swift=False, app=False, ds=False)
 
@@ -104,6 +100,8 @@ class PathClassificationTests(unittest.TestCase):
 
     def test_non_app_package_targets_skip_redundant_xcode_lane(self):
         for path in (
+            "apple/Packages/ArkDeckKit/Sources/ArkDeckRuntime/RuntimeJobEngine.swift",
+            "apple/Packages/ArkDeckKit/Sources/ArkDeckCLI/ArkDeckCLI.swift",
             "apple/Packages/ArkDeckKit/Tests/ArkDeckFakeHDCFixture/main.swift",
             "apple/Packages/ArkDeckKit/LaunchAgents/README.md",
         ):
@@ -146,50 +144,28 @@ class PathClassificationTests(unittest.TestCase):
             "hack/ci/test_plan.py",
             "hack/tests/test_agent_pr_workflow.py",
             ".github/workflows/swift-ci.yml",
-            ".github/workflows/rust-ci.yml",
         ):
             with self.subTest(path=path):
-                self.assert_lanes(
-                    [path], swift=True, app=True, ds=True, rust=True, windows=True
-                )
+                self.assert_lanes([path], swift=True, app=True, ds=True)
 
-    def test_rust_and_contract_inputs_select_rust_without_unrelated_lanes(self):
+    def test_catalog_api_fixture_and_generator_changes_select_swift(self):
         for path in (
-            "rust/Cargo.toml",
-            "rust/Cargo.lock",
-            "rust/rust-toolchain.toml",
-            "rust/crates/arkdeck-contract/src/lib.rs",
-            "rust/deny.toml",
-            "rust/supply-chain/imports.lock",
-            r"rust\crates\arkdeck-control\src\lib.rs",
-        ):
-            with self.subTest(path=path):
-                self.assert_lanes([path], swift=False, app=False, ds=False, rust=True)
-        # The method schemas are also ClientKit generator inputs.
-        self.assert_lanes(
-            ["api/control/methods/doctor.json"],
-            swift=False, app=False, ds=False, rust=True, windows=True,
-        )
-
-    def test_contract_schema_catalog_and_generator_only_changes_select_rust(self):
-        # The contract schemas under api/contracts also select Swift:
-        # test_every_bundle_contract_selects_rust_and_swift.
-        for path in (
-            "openspec/changes/chg-2026-059-arkdeck-arkforge-authority/permit-vectors.md",
+            "api/control/methods/doctor.json",
             "catalog/operations/observe.device.json",
             "catalog/profiles/default.json",
             "catalog/generated/effect-authorization-matrix.md",
             "hack/catalog_gen/generate.py",
+            "test/fixtures/runtime-update/states.json",
         ):
             with self.subTest(path=path):
                 self.assert_lanes(
-                    [path], swift=False, app=False,
-                    ds=path.startswith("catalog/operations/"), rust=True,
+                    [path],
+                    swift=True,
+                    app=False,
+                    ds=path.startswith("catalog/operations/"),
                 )
 
-    def test_every_bundle_contract_selects_rust_and_swift(self):
-        # Swift's export can rewrite any of them without touching rust/, the
-        # Rust export's test holds each one, and so do Swift's contract tests.
+    def test_every_bundle_contract_selects_swift(self):
         root = SCRIPT.resolve().parents[2]
         paths = sorted(
             path.relative_to(root).as_posix()
@@ -200,179 +176,35 @@ class PathClassificationTests(unittest.TestCase):
         self.assertIn("api/contracts/cli-feature-coverage.json", paths)
         for path in paths + ["api/contracts/a-future-product.json"]:
             with self.subTest(path=path):
-                # The Windows App's tests also read the CLI coverage commands.
-                self.assert_lanes(
-                    [path], swift=True, app=False, ds=False, rust=True,
-                    windows=path == "api/contracts/cli-feature-coverage.json",
-                )
+                self.assert_lanes([path], swift=True, app=False, ds=False)
 
-    def test_source_only_canonical_control_and_journal_changes_select_rust(self):
-        for name in (
-            "ArkDeckCore/PortableCanonicalJSON.swift",
-            "ArkDeckCore/CanonicalCBOR.swift",
-            "ArkDeckCore/CanonicalDigests.swift",
-            "ArkDeckCore/ControlProtocolGenerated.swift",
-            "ArkDeckCore/ControlProtocolContract.swift",
-            "ArkDeckCore/ControlFrameJSON.swift",
-        ):
-            path = f"apple/Packages/ArkDeckKit/Sources/{name}"
-            with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=True, ds=True, rust=True)
-
-    def test_control_producer_and_fixture_only_changes_select_rust_without_app(self):
+    def test_helper_packaging_changes_select_swift(self):
         for path in (
-            "apple/Packages/ArkDeckKit/Scripts/generate-control-contract.py",
-            "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/HDC/Golden/1.0.0/registry.json",
-            "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/CLI/argv/doctor.json",
-        ):
-            with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=False, ds=True, rust=True)
-        # The registry and the recorded frames are ClientKit inputs as well.
-        for path in (
-            "apple/Packages/ArkDeckKit/Contracts/control-protocol.json",
-            "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/ControlFrames/job.show.jsonl",
-        ):
-            with self.subTest(path=path):
-                self.assert_lanes(
-                    [path], swift=True, app=False, ds=True, rust=True, windows=True
-                )
-
-    def test_windows_client_changes_select_only_the_windows_lane(self):
-        for path in (
-            "windows/ArkDeck.Windows.slnx",
-            "windows/ClientKit/ControlClient.cs",
-            "windows/ClientKit.Tests/ClientTests.cs",
-            "windows/scripts/generate-clientkit.py",
-            "windows/App/ArkDeck.App.csproj",
-            "windows/README.md",
-            r"windows\ClientKit\Json\StrictJson.cs",
-        ):
-            with self.subTest(path=path):
-                self.assert_lanes([path], swift=False, app=False, ds=False, windows=True)
-
-    def test_every_windows_generator_and_test_input_selects_windows(self):
-        root = SCRIPT.resolve().parents[2]
-        declared = []
-        for script in ("generate-clientkit.py", "generate-ui-strings.py", "generate-xaml-tokens.py", "generate-app-icons.py"):
-            spec = importlib.util.spec_from_file_location(
-                "arkdeck_windows_" + script.replace("-", "_")[:-3], root / "windows/scripts" / script
-            )
-            assert spec is not None and spec.loader is not None
-            generator = importlib.util.module_from_spec(spec)
-            sys.modules[spec.name] = generator
-            spec.loader.exec_module(generator)
-            with self.subTest(generator=script):
-                self.assertTrue(generator.INPUTS)
-            declared.extend(generator.INPUTS)
-        # The tests also read the recorded corpus, the UIA semantic snapshots, the
-        # Job state classes and the CLI coverage commands; the end-to-end tests
-        # sign their daemon copy with the development identity script.
-        declared += [
-            "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/ControlFrames",
-            "api/ui-semantics",
-            "api/recovery/job-state-preflight.json",
-            "api/contracts/cli-feature-coverage.json",
-            "rust/scripts/windows-dev-identity.ps1",
-            "rust/tests/fixtures/trace-inspect",
-            "rust/tests/fixtures/target-adoption",
-            "rust/tests/fixtures/flash-archive",
-            "rust/tests/fixtures/trace-probe",
-            "rust/tests/fixtures/ui-dump-inspect",
-            "rust/tests/fixtures/agent-human-action",
-            "rust/tests/fixtures/debug-probe",
-            "rust/tests/fixtures/observe-device",
-            "rust/tests/fixtures/import-upload-current",
-            "rust/tests/fixtures/diagnostics-inspect",
-            "rust/tests/fixtures/job-run-hilog",
-            "rust/tests/fixtures/hilog-summary-analyzer",
-            "catalog/operations/capture.diagnostics.v1.json",
-            "catalog/operations/analyzer.summarize-hilog.v1.json",
-            "apple/Packages/ArkDeckKit/Sources/ArkDeckCore/FlashReviewCatalogGenerated.swift",
-        ]
-        for path in declared:
-            source = root / path
-            if source.is_dir():
-                inputs = [file.relative_to(root).as_posix() for file in source.rglob("*") if file.is_file()]
-                inputs.append(f"{path}/new-contract-input.json")
-            else:
-                self.assertTrue(source.is_file(), path)
-                inputs = [path]
-            for candidate in inputs:
-                with self.subTest(input=path, changed_path=candidate):
-                    self.assertTrue(PLAN.classify_paths([candidate]).windows)
-
-    def test_device_shared_strings_select_the_windows_consumer_lane(self):
-        self.assert_lanes(
-            ["apple/ArkDeckApp/Resources/DeviceLocalizable.xcstrings"],
-            swift=False, app=True, ds=True, windows=True,
-        )
-
-    def test_unrelated_sources_do_not_select_windows(self):
-        for path in (
-            "rust/crates/arkdeck-contract/src/lib.rs",
-            "rust/scripts/check-readonly.py",
-            "api/recovery/README.md",
-            "docs/design/cross-platform/windows-phase-agent-prompt.md",
-            "docs/design/arkdeck-ds/src/styles.css",
-            "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/HDC/Golden/1.0.0/registry.json",
-        ):
-            with self.subTest(path=path):
-                self.assertFalse(PLAN.classify_paths([path]).windows)
-
-    def test_helper_packaging_changes_select_the_rust_lane_that_checks_them(self):
-        # The unsigned structure check of the Rust helper pair runs in the
-        # Rust macOS workspace job; Swift's contract tests pin the release
-        # script, so Swift stays selected as for any package path.
-        for path in (
-            "apple/Packages/ArkDeckKit/Distribution/macOS/check-rust-helpers.py",
             "apple/Packages/ArkDeckKit/Distribution/macOS/build-helpers.sh",
-            "apple/Packages/ArkDeckKit/Distribution/macOS/build-unsigned-rust-helpers.sh",
-            "apple/Packages/ArkDeckKit/Distribution/macOS/package-rust-helpers.sh",
+            "apple/Packages/ArkDeckKit/Distribution/macOS/build-local-helpers.sh",
+            "apple/Packages/ArkDeckKit/Distribution/macOS/package-swift-helpers.sh",
             "apple/Packages/ArkDeckKit/Resources/OpenHarmonyNativeCodeSign/arkdeck-code-sign-enable",
             "apple/Packages/ArkDeckKit/Distribution/macOS/ArkDeckAgent.entitlements",
         ):
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=False, ds=True, rust=True)
+                self.assert_lanes([path], swift=True, app=False, ds=True)
 
-    def test_release_pipeline_changes_select_the_rust_lane_that_tests_them(self):
+    def test_release_pipeline_changes_select_swift(self):
         for path in (
             "hack/release/build_macos_release.py",
             "hack/release/test_build_macos_release.py",
             "hack/release/release-version.json",
         ):
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=False, app=False, ds=False, rust=True)
-
-    def test_every_declared_generator_input_selects_rust(self):
-        root = SCRIPT.resolve().parents[2]
-        spec = importlib.util.spec_from_file_location(
-            "arkdeck_rust_contract_generator", root / "rust/scripts/generate-contract.py"
-        )
-        assert spec is not None and spec.loader is not None
-        generator = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = generator
-        spec.loader.exec_module(generator)
-        self.assertTrue(generator.INPUTS)
-        for path in generator.INPUTS:
-            source = root / path
-            if source.is_dir():
-                inputs = [str(file.relative_to(root)) for file in source.rglob("*") if file.is_file()]
-                # A newly added member of a declared directory must select the
-                # lane too, without waiting for a baseline manifest refresh.
-                inputs.append(f"{path}/new-contract-input.json")
-            else:
-                inputs = [path]
-            for candidate in inputs:
-                with self.subTest(input=path, changed_path=candidate):
-                    self.assertTrue(PLAN.classify_paths([candidate]).rust)
+                self.assert_lanes([path], swift=True, app=False, ds=False)
 
 
 class LightweightGateTests(unittest.TestCase):
     def test_compiled_output_covers_every_lane_combination(self):
-        for flags in itertools.product((False, True), repeat=5):
+        for flags in itertools.product((False, True), repeat=3):
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as directory:
                 lanes = PLAN.LaneSelection(*flags)
-                expected = any((lanes.swift, lanes.app, lanes.rust, lanes.windows))
+                expected = any((lanes.swift, lanes.app))
                 plan = PLAN.CIPlan(lanes, "0" * 40, "1" * 40, "test", "test", ())
                 output = pathlib.Path(directory) / "output"
                 PLAN._append_github_output(output, plan)
@@ -398,13 +230,13 @@ class LightweightGateTests(unittest.TestCase):
         step = workflow.split("      - name: Require every selected lane\n", 1)[1]
         script = textwrap.dedent(step.split("        run: |\n", 1)[1].split("      - name:", 1)[0])
         baseline = {"PLAN_RESULT": "success"}
-        for lane in ("SWIFT", "APP", "RUST", "WINDOWS"):
+        for lane in ("SWIFT", "APP"):
             baseline[f"{lane}_SELECTED"] = "false"
             baseline[f"{lane}_RESULT"] = "skipped"
         cases = [(baseline, True)]
         for result in ("failure", "cancelled", "skipped", ""):
             cases.append((baseline | {"PLAN_RESULT": result}, False))
-        for lane in ("SWIFT", "APP", "RUST", "WINDOWS"):
+        for lane in ("SWIFT", "APP"):
             for selected in ("true", "false"):
                 for result in ("success", "failure", "cancelled", "skipped"):
                     facts = baseline | {f"{lane}_SELECTED": selected, f"{lane}_RESULT": result}
@@ -465,20 +297,20 @@ class GitPlanTests(unittest.TestCase):
 
     def test_merge_group_covers_all_queued_changes_after_main_advances(self):
         lower = self.commit_file("apple/Packages/ArkDeckKit/Tests/Lower.swift", "lower")
-        head = self.commit_file("rust/crates/upper.rs", "upper")
+        head = self.commit_file("apple/ArkDeckApp/Upper.swift", "upper")
         self.git("update-ref", "refs/remotes/origin/main", lower)
         result = PLAN.plan_from_event(self.root, self.queue_event())
         self.assertEqual(result.base_revision, self.base)
         self.assertEqual(result.head_revision, head)
         self.assertTrue(result.lanes.swift)
-        self.assertTrue(result.lanes.rust)
+        self.assertTrue(result.lanes.app)
         self.assertEqual(set(result.changed_files), {
-            "apple/Packages/ArkDeckKit/Tests/Lower.swift", "rust/crates/upper.rs"})
+            "apple/Packages/ArkDeckKit/Tests/Lower.swift", "apple/ArkDeckApp/Upper.swift"})
 
     def test_merge_group_docs_only_selects_no_compiled_lane(self):
         self.commit_file("docs/example.md", "docs")
         result = PLAN.plan_from_event(self.root, self.queue_event(), last_success="f" * 40)
-        self.assertEqual(result.lanes, PLAN.LaneSelection(False, False, False, False, False))
+        self.assertEqual(result.lanes, PLAN.LaneSelection(False, False, False))
 
     def test_merge_group_missing_base_selects_every_lane(self):
         self.commit_file("docs/example.md", "docs")
@@ -487,7 +319,7 @@ class GitPlanTests(unittest.TestCase):
                 event = self.queue_event()
                 event["merge_group"]["base_sha"] = base
                 result = PLAN.plan_from_event(self.root, event)
-                self.assertEqual(result.lanes, PLAN.LaneSelection(True, True, True, True, True))
+                self.assertEqual(result.lanes, PLAN.LaneSelection(True, True, True))
 
     def test_merge_group_rejects_wrong_head_action_or_branch(self):
         self.commit_file("docs/example.md", "docs")
@@ -560,7 +392,6 @@ class GitPlanTests(unittest.TestCase):
         self.assertFalse(plan.lanes.swift)
         self.assertFalse(plan.lanes.app)
         self.assertFalse(plan.lanes.ds)
-        self.assertFalse(plan.lanes.rust)
 
     def test_main_push_covers_every_commit_since_the_last_green_run(self):
         # 2026-09-14: #1903's run waited behind #1904's and GitHub replaced it
@@ -592,7 +423,6 @@ class GitPlanTests(unittest.TestCase):
                 self.assertTrue(plan.lanes.swift)
                 self.assertTrue(plan.lanes.app)
                 self.assertTrue(plan.lanes.ds)
-                self.assertTrue(plan.lanes.rust)
 
     def test_main_last_success_must_precede_the_push(self):
         self.git("switch", "-qc", "side")
@@ -602,19 +432,20 @@ class GitPlanTests(unittest.TestCase):
         plan = self.main_plan(before=self.base, after=head, last_success=elsewhere)
         self.assertEqual(plan.reason, "main-last-success-not-behind-push-fail-closed")
         self.assertTrue(plan.lanes.swift)
-        self.assertTrue(plan.lanes.rust)
+        self.assertTrue(plan.lanes.app)
+        self.assertTrue(plan.lanes.ds)
 
     def test_rerun_of_a_passed_main_commit_rechecks_its_own_push(self):
-        head = self.commit_file("rust/crates/arkdeck-contract/src/lib.rs", "// Rust\n")
+        head = self.commit_file("api/control/methods/doctor.json", "{}\n")
         plan = self.main_plan(before=self.base, after=head, last_success=head)
         self.assertEqual(plan.base_revision, self.base)
         self.assertEqual(plan.base_kind, "push-before")
-        self.assertTrue(plan.lanes.rust)
-        self.assertFalse(plan.lanes.swift)
+        self.assertTrue(plan.lanes.swift)
+        self.assertFalse(plan.lanes.app)
 
     def test_agent_dispatch_plans_as_the_branch_push(self):
         self.git("switch", "-qc", "agent/arkforge-rev")
-        head = self.commit_file("rust/Cargo.lock", "# lock\n")
+        head = self.commit_file("apple/Packages/ArkDeckKit/Package.resolved", "{}\n")
         dispatch = {"ref": "refs/heads/agent/arkforge-rev", "inputs": None,
                     "workflow": ".github/workflows/swift-ci.yml"}
         push = self.event(before=PLAN.ZERO_OID, after=head, ref="refs/heads/agent/arkforge-rev")
@@ -676,7 +507,6 @@ class GitPlanTests(unittest.TestCase):
         self.assertTrue(plan.lanes.app)
         self.assertTrue(plan.lanes.ds)
         self.assertEqual(plan.reason, "main-before-unavailable-fail-closed")
-        self.assertTrue(plan.lanes.rust)
 
     def test_missing_agent_main_runs_every_lane(self):
         self.git("update-ref", "-d", "refs/remotes/origin/main")
@@ -690,52 +520,18 @@ class GitPlanTests(unittest.TestCase):
         self.assertTrue(plan.lanes.app)
         self.assertTrue(plan.lanes.ds)
         self.assertEqual(plan.reason, "base-unavailable-fail-closed")
-        self.assertTrue(plan.lanes.rust)
 
-    def test_rust_only_agent_push_cannot_select_no_compiled_lane(self):
-        self.git("switch", "-qc", "agent/rust")
-        head = self.commit_file("rust/crates/arkdeck-contract/src/lib.rs", "// Rust\n")
-        plan = PLAN.plan_from_push_event(
-            self.root,
-            self.event(before=PLAN.ZERO_OID, after=head, ref="refs/heads/agent/rust"),
-        )
-        self.assertTrue(plan.lanes.rust)
-        self.assertFalse(plan.lanes.swift)
-        self.assertFalse(plan.lanes.app)
-        self.assertFalse(plan.lanes.ds)
-        output = self.root / "github-output"
-        PLAN._append_github_output(output, plan)
-        self.assertIn("rust=true\n", output.read_text(encoding="utf-8"))
-        self.assertIs(plan.as_dict()["rust"], True)
-
-    def test_windows_only_agent_push_selects_the_windows_lane(self):
-        self.git("switch", "-qc", "agent/windows")
-        head = self.commit_file("windows/ClientKit/ControlClient.cs", "// C#\n")
-        plan = PLAN.plan_from_push_event(
-            self.root,
-            self.event(before=PLAN.ZERO_OID, after=head, ref="refs/heads/agent/windows"),
-        )
-        self.assertTrue(plan.lanes.windows)
-        self.assertFalse(plan.lanes.swift)
-        self.assertFalse(plan.lanes.app)
-        self.assertFalse(plan.lanes.ds)
-        self.assertFalse(plan.lanes.rust)
-        output = self.root / "github-output"
-        PLAN._append_github_output(output, plan)
-        self.assertIn("windows=true\n", output.read_text(encoding="utf-8"))
-        self.assertIs(plan.as_dict()["windows"], True)
-
-    def test_removing_rust_source_still_selects_rust(self):
-        self.git("switch", "-qc", "agent/remove-rust")
-        source = "rust/crates/arkdeck-contract/src/lib.rs"
-        base = self.commit_file(source, "// Rust\n")
+    def test_removing_swift_source_still_selects_swift(self):
+        self.git("switch", "-qc", "agent/remove-swift")
+        source = "apple/Packages/ArkDeckKit/Sources/ArkDeckRuntime/Removed.swift"
+        base = self.commit_file(source, "// Swift\n")
         self.git("rm", source)
-        self.git("commit", "-qm", "remove Rust source")
+        self.git("commit", "-qm", "remove Swift source")
         plan = PLAN.plan_between(
             self.root, base_revision=base, head_revision="HEAD", use_merge_base=False
         )
         self.assertIn(source, plan.changed_files)
-        self.assertTrue(plan.lanes.rust)
+        self.assertTrue(plan.lanes.swift)
 
     def test_cross_surface_rename_reports_removed_swift_path(self):
         self.git("switch", "-qc", "agent/rename")
@@ -786,11 +582,9 @@ class GitPlanTests(unittest.TestCase):
 
 
 class CommandSelectionTests(unittest.TestCase):
-    def plan(
-        self, *, swift: bool, app: bool, ds: bool = False, rust: bool = False, windows: bool = False
-    ):
+    def plan(self, *, swift: bool, app: bool, ds: bool = False):
         return PLAN.CIPlan(
-            lanes=PLAN.LaneSelection(swift=swift, app=app, ds=ds, rust=rust, windows=windows),
+            lanes=PLAN.LaneSelection(swift=swift, app=app, ds=ds),
             base_revision="0" * 40,
             head_revision="1" * 40,
             base_kind="test",
@@ -805,16 +599,18 @@ class CommandSelectionTests(unittest.TestCase):
 
     def test_docs_plan_has_no_compiled_or_npm_command(self):
         flattened = "\n".join(self.commands(self.plan(swift=False, app=False)))
+        self.assertIn("hack/check-sdd.sh", flattened)
+        self.assertIn("hack/catalog_gen/generate.py --check", flattened)
         self.assertNotIn("run-test-lane.sh", flattened)
         self.assertNotIn("xcodebuild", flattened)
         self.assertNotIn("npm", flattened)
-        self.assertNotIn("cargo", flattened)
-        self.assertNotIn("dotnet", flattened)
 
     def test_test_only_plan_runs_swift_but_not_app(self):
         flattened = "\n".join(self.commands(self.plan(swift=True, app=False)))
         self.assertIn("generate-clientkit-models.py --check", flattened)
         self.assertIn("test_generate_clientkit_models.py", flattened)
+        self.assertIn("test_run_swiftpm.py", flattened)
+        self.assertIn("test_build_macos_release.py", flattened)
         self.assertIn("run-test-lane.sh full", flattened)
         self.assertNotIn("xcodebuild", flattened)
 
@@ -832,76 +628,12 @@ class CommandSelectionTests(unittest.TestCase):
         self.assertNotIn("run-test-lane.sh", flattened)
         self.assertNotIn("xcodebuild", flattened)
 
-    def test_rust_plan_checks_locked_workspace_and_dependency_policy(self):
-        commands = self.commands(self.plan(swift=False, app=False, rust=True))
-        rust_commands = [command for command in commands if command.startswith("cargo ")]
-        self.assertEqual(rust_commands, [
-            "cargo fmt --all --check",
-            "cargo fetch --locked",
-            # Nothing else in the lane compiles the checkout: the contract
-            # scripts read Git objects at the pinned Swift commit or build
-            # their own candidate view, so a red workspace passed the lane.
-            "cargo clippy --workspace --all-targets -- -D warnings",
-            "cargo deny --locked check",
-            "cargo vet --locked --no-registry-suggestions",
-        ])
-        generator = commands.index(
-            f"{sys.executable} rust/scripts/generate-contract.py --check"
-        )
-        self.assertLess(generator, commands.index("cargo fmt --all --check"))
-        regressions = commands.index(f"{sys.executable} rust/scripts/test_contract_checks.py")
-        execution_regressions = commands.index(f"{sys.executable} rust/scripts/test_ci_execution.py")
-        parity = commands.index(f"{sys.executable} rust/scripts/check-contracts.py")
-        fetch = commands.index("cargo fetch --locked")
-        clippy = commands.index("cargo clippy --workspace --all-targets -- -D warnings")
-        workspace_tests = commands.index(
-            f"{sys.executable} rust/scripts/workspace-tests.py"
-        )
-        self.assertLess(fetch, clippy)
-        self.assertLess(clippy, workspace_tests)
-        self.assertLess(workspace_tests, regressions)
-        self.assertLess(regressions, execution_regressions)
-        view_guards = [commands.index(f"{sys.executable} rust/scripts/{name}") for name in (
-            "test_catalog_test_views.py", "test_catalog_execution.py", "test_historical_catalog_views.py")]
-        self.assertLess(execution_regressions, view_guards[0])
-        self.assertLess(view_guards[0], view_guards[1])
-        self.assertLess(view_guards[1], view_guards[2])
-        self.assertLess(view_guards[2], parity)
-        self.assertLess(parity, commands.index("cargo deny --locked check"))
-        self.assertNotIn(f"{sys.executable} rust/scripts/check-readonly.py", commands)
-        self.assertNotIn("xcodebuild", "\n".join(commands))
-
-    def test_rust_commands_use_the_chat_cache_runner(self):
-        root = pathlib.Path("/example/ArkDeck").resolve()
-        commands = (("python3", "hack/ci/test_plan.py"), ("cargo", "fmt", "--check"),
-                    ("python3", "rust/scripts/check-contracts.py"))
-        with mock.patch.object(PLAN, "local_commands", return_value=commands):
-            with mock.patch.object(PLAN.subprocess, "run") as run:
-                PLAN.run_local(root, self.plan(swift=False, app=False, rust=True))
-        self.assertEqual(
-            [call.kwargs["cwd"] for call in run.call_args_list], [root, root, root]
-        )
-        runner = str(root / "rust/scripts/run-cargo.py")
-        self.assertEqual(run.call_args_list[0].args[0], commands[0])
-        self.assertEqual(run.call_args_list[1].args[0], (sys.executable, runner, "fmt", "--check"))
-        self.assertEqual(run.call_args_list[2].args[0],
-                         (sys.executable, runner, "exec", "--", *commands[2]))
-        for call in run.call_args_list[1:]:
-            self.assertEqual(call.kwargs["env"]["ARKDECK_CARGO_SOURCE_ROOT"], str(root))
-        self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
-
-    def test_contract_or_dependency_policy_failure_cannot_pass_local_gate(self):
+    def test_local_gate_propagates_command_failure(self):
         for command in (
-            (sys.executable, "rust/scripts/test_contract_checks.py"),
-            (sys.executable, "rust/scripts/test_ci_execution.py"),
-            (sys.executable, "rust/scripts/test_catalog_test_views.py"),
-            (sys.executable, "rust/scripts/test_catalog_execution.py"),
-            (sys.executable, "rust/scripts/test_historical_catalog_views.py"),
-            (sys.executable, "rust/scripts/check-contracts.py"),
-            ("cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"),
-            (sys.executable, "rust/scripts/workspace-tests.py"),
-            ("cargo", "deny", "--locked", "check"),
-            ("cargo", "vet", "--locked", "--no-registry-suggestions"),
+            ("sh", "hack/check-sdd.sh"),
+            (sys.executable, "hack/catalog_gen/generate.py", "--check"),
+            ("sh", "apple/Packages/ArkDeckKit/Scripts/run-test-lane.sh", "full"),
+            ("sh", "hack/ci/run-xcodebuild.sh"),
         ):
             with self.subTest(command=command):
                 with mock.patch.object(PLAN, "local_commands", return_value=(command,)):
@@ -913,88 +645,8 @@ class CommandSelectionTests(unittest.TestCase):
                         with self.assertRaises(subprocess.CalledProcessError):
                             PLAN.run_local(
                                 pathlib.Path("/example/ArkDeck"),
-                                self.plan(swift=False, app=False, rust=True),
+                                self.plan(swift=True, app=True),
                             )
-
-
-class WindowsLaneTests(unittest.TestCase):
-    """TASK-XPA-007: the windows lane builds and tests the ClientKit solution, and a
-    host that cannot run it says so and fails instead of passing silently."""
-
-    def plan(self, **lanes):
-        selection = dict(swift=False, app=False, ds=False, rust=False, windows=False)
-        selection.update(lanes)
-        return PLAN.CIPlan(
-            lanes=PLAN.LaneSelection(**selection),
-            base_revision="0" * 40,
-            head_revision="1" * 40,
-            base_kind="test",
-            reason="test",
-            changed_files=(),
-        )
-
-    def test_windows_plan_checks_the_generator_then_builds_and_tests_the_solution(self):
-        with tempfile.TemporaryDirectory() as directory:
-            commands = [" ".join(c) for c in PLAN.local_commands(pathlib.Path(directory), self.plan(windows=True))]
-        build = commands.index("dotnet build windows/ArkDeck.Windows.slnx -c Release")
-        test = commands.index("dotnet test windows/ArkDeck.Windows.slnx -c Release --no-build")
-        for script in ("generate-clientkit.py", "generate-ui-strings.py", "generate-xaml-tokens.py", "generate-app-icons.py"):
-            with self.subTest(generator=script):
-                generator = next(i for i, c in enumerate(commands) if c.endswith(f"windows/scripts/{script} --check"))
-                self.assertLess(generator, build)
-        self.assertLess(build, test)
-        flattened = "\n".join(commands)
-        self.assertNotIn("cargo", flattened)
-        self.assertNotIn("xcodebuild", flattened)
-
-    def test_windows_lane_is_not_runnable_elsewhere_and_fails_after_the_other_lanes(self):
-        root = pathlib.Path("/example/ArkDeck")
-        plan = self.plan(windows=True, rust=True)
-        commands = (
-            ("python3", "hack/ci/test_plan.py"),
-            ("cargo", "fmt", "--check"),
-            ("python3", "windows/scripts/generate-clientkit.py", "--check"),
-            ("dotnet", "build", "windows/ArkDeck.Windows.slnx", "-c", "Release"),
-        )
-        for system in ("Darwin", "Linux"):
-            with self.subTest(system=system):
-                with mock.patch.object(PLAN.platform, "system", return_value=system), \
-                        mock.patch.object(PLAN, "local_commands", return_value=commands), \
-                        mock.patch.object(PLAN.subprocess, "run") as run:
-                    with self.assertRaisesRegex(PLAN.PlanError, "windows lane is not runnable on this host"):
-                        PLAN.run_local(root, plan)
-                ran = [call.args[0] for call in run.call_args_list]
-                self.assertEqual(ran, [commands[0], (sys.executable,
-                    str(root / "rust/scripts/run-cargo.py"), *commands[1][1:])])
-
-    def test_windows_lane_runs_on_windows(self):
-        commands = (
-            ("python3", "windows/scripts/generate-clientkit.py", "--check"),
-            ("dotnet", "test", "windows/ArkDeck.Windows.slnx", "-c", "Release", "--no-build"),
-        )
-        with mock.patch.object(PLAN.platform, "system", return_value="Windows"), \
-                mock.patch.object(PLAN, "local_commands", return_value=commands), \
-                mock.patch.object(PLAN.subprocess, "run") as run:
-            PLAN.run_local(pathlib.Path("/example/ArkDeck"), self.plan(windows=True))
-        self.assertEqual([call.args[0] for call in run.call_args_list], list(commands))
-
-    def test_an_unselected_windows_lane_does_not_fail_other_hosts(self):
-        with mock.patch.object(PLAN.platform, "system", return_value="Darwin"), \
-                mock.patch.object(PLAN, "local_commands", return_value=(("python3", "x.py"),)), \
-                mock.patch.object(PLAN.subprocess, "run") as run:
-            PLAN.run_local(pathlib.Path("/example/ArkDeck"), self.plan(rust=True))
-        self.assertEqual(run.call_count, 1)
-
-    def test_run_local_exits_non_zero_when_the_windows_lane_cannot_run(self):
-        plan = self.plan(windows=True)
-        with mock.patch.object(PLAN.platform, "system", return_value="Darwin"), \
-                mock.patch.object(PLAN, "plan_between", return_value=plan), \
-                mock.patch.object(PLAN, "local_commands", return_value=()), \
-                mock.patch("sys.stdout"), mock.patch("sys.stderr") as stderr:
-            status = PLAN.main(["--base-revision", "HEAD~1", "--run-local"])
-        self.assertEqual(status, 1)
-        written = "".join(call.args[0] for call in stderr.write.call_args_list)
-        self.assertIn("not runnable", written)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ TASK-DEC-001(chg-2026-040)交付的一页索引:`hack/` 下每个一级条目
 | `tests/test_agent_pr_identity.py` | 上述 helper 的离线契约套件(pull-list/identity 矩阵、CLI 读回、commit-task、本 README 覆盖清点) | 无(纯测试) |
 | `check_sdd.py` | SDD 一致性检查器:specs/changes/locks/registry 的 fail-closed 校验 | openspec 布局常量在模块内硬编码(收口不在 DEC-001 范围,台账已记) |
 | `tests/test_check_sdd.py` | 检查器契约套件(TASK-DEC-003 起接入 CI) | 无(纯测试) |
-| `check_union_merge.py` | `.gitattributes` 以 `merge=union` 合并的只追加记录(`openspec/changes/*/tasks.md`、`rust/README.md`)的守卫:重复的记录 bullet/`##` 标题或残留冲突标记即红;`check-sdd.sh` 在 checker 前调用;`--self-test` 自检 | 文件清单在模块内硬编码 |
+| `check_union_merge.py` | `.gitattributes` 以 `merge=union` 合并的只追加记录(`openspec/changes/*/tasks.md`)的守卫:重复的记录 bullet/`##` 标题或残留冲突标记即红;`check-sdd.sh` 在 checker 前调用;`--self-test` 自检 | 文件清单在模块内硬编码 |
 | `rebase-union.sh` | 把当前 `agent/**` 分支重挂到 `origin/main`(或 `--onto <base> <old>` 剥离已 squash 合入的前序),并集驱动自动保两边,随后跑上述守卫并打印带旧 SHA 的 `--force-with-lease` 推送命令;不推送 | 无 |
 | `check-sdd.sh` | check-sdd 只读入口:解释器解析(ARKDECK_PYTHON → 本 checkout venv → 主 checkout 共享 venv → PATH),preflight 失败即 fail closed | 解释器覆盖 = `ARKDECK_PYTHON` |
 | `bootstrap-sdd.sh` | 共享 `.venv-sdd` 的一次性人工初始化(check-sdd.sh 永不调用它) | base 解释器覆盖 = `ARKDECK_BOOTSTRAP_PYTHON` |
@@ -24,7 +24,7 @@ TASK-DEC-001(chg-2026-040)交付的一页索引:`hack/` 下每个一级条目
 | `tests/test_sdd_runtime_entry.py` | TASK-SDR-001 契约套件:共享运行时发现矩阵 | 无(纯测试) |
 | `agent-guides/` | 根 `AGENTS.md` 按任务引用的验收、提交与指令维护指南 | 无；仅拆分读取入口，沿用根文件边界 |
 | `ci/` | 本地与 GitHub 共用的变更分类器、Xcode 稳定镜像入口与手动 UI 测试入口(`run-ui-tests.sh`;不在任何门里):以可信 base/head diff 和 App 实际 target 依赖选择 ArkDeckKit Swift / ArkDeck App 编译车道；`run-xcodebuild.sh` 让不同 worktree 复用同一增量图；base 不可得时 fail closed 跑全部 | 分类、稳定缓存同步规则与契约测试均封闭在目录内；GitHub 消费侧为 `swift-ci.yml` |
-| `release/` | macOS 发布候选版入口(TASK-XPA-017 S5):`build_macos_release.py` 的 `release`(维护者签名、公证、staple 的 DMG)与 `unsigned`(无凭据结构检查);`release_version.py` 维护单一版本源;夹具测试在 Rust CI 的 macOS job 跑 | 版本正本 = `release/release-version.json`;安装说明 = `docs/release/macos-install.md` |
+| `release/` | macOS 发布候选版入口:`build_macos_release.py` 的 `release`(维护者签名、公证、staple 的 DMG)与 `unsigned`(无凭据结构检查);`release_version.py` 维护单一版本源;夹具测试在 Swift CI 的 `swift-tests` job 跑 | 版本正本 = `release/release-version.json`;安装说明 = `docs/release/macos-install.md` |
 | `tests/test_agent_pr_workflow.py` | `.github/workflows/` Agent PR 命名空间分区的封闭契约(禁能力扫描) | 无(纯测试) |
 | `catalog_gen/` | Operation Catalog 校验/生成器(CHG-2026-046 T04):校验 `catalog/` 文档、生成 `RuntimeOperationCatalogGenerated.swift` 与 effect/authorization matrix;check_sdd family 11 调用其零写 drift 检查 | catalog 数据正本 = 仓库顶层 `catalog/`;生成物路径常量在模块内 |
 | `README.md` | 本文件 | — |

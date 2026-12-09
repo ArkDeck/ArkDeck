@@ -56,8 +56,8 @@ final class SessionCleanupContractTests: XCTestCase {
   }
 
   func testCurrentSwiftOwnerReadsActualRustCleanupPreviewRecord() throws {
-    // These bytes were copied directly from the isolated Rust owner by
-    // rust/scripts/check-session-cleanup.py --record-store-copy. The Session
+    // Historical recorded cleanup-preview fixture retained to verify backwards
+    // compatibility of RuntimeSessionCleanupRecordStore decoding. The Session
     // inputs are explicitly simulated fixtures, not hardware evidence.
     let fixture = URL(filePath: #filePath).deletingLastPathComponent()
       .appending(path: "Fixtures/SessionStorage/rust-cleanup-ready.json")

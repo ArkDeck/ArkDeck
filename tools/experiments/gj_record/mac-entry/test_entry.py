@@ -14,7 +14,7 @@ from unittest.mock import patch
 import entry
 
 REPOSITORY = next((p for p in Path(__file__).resolve().parents
-                   if (p / "rust/crates/arkdeck-cli/src/command_registry.json").is_file()), None)
+                   if (p / "api/contracts/cli-command-registry.yaml").is_file()), None)
 if REPOSITORY is None:
     REPOSITORY = Path(os.environ.get("ARKDECK_MAC_ENTRY_TEST_REPO", r"D:/src/ArkDeck"))
 
@@ -23,7 +23,8 @@ class EntryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         sys.path.insert(0, str(REPOSITORY / "tools/experiments"))
-        cls.registry = json.loads((REPOSITORY / "rust/crates/arkdeck-cli/src/command_registry.json").read_text())
+        import yaml
+        cls.registry = yaml.safe_load((REPOSITORY / "api/contracts/cli-command-registry.yaml").read_text())
 
     def test_closed_methods_and_trust_options(self):
         for argv in (["runtime", "signing", "install", "--output", "json"],
