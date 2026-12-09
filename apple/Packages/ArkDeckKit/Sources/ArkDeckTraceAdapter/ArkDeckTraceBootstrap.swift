@@ -11,23 +11,16 @@ package struct ArkDeckTraceRuntimeOwner: Sendable {
 private enum ArkDeckTraceRuntimeFactory {
   @concurrent
   static func create(bundleURL: URL, cachesDirectory: URL?) async throws -> ArkDeckTraceRuntimeOwner {
-#if ARKTRACE_NATIVE_RUNTIME
-    let runtime = try await ArkDeckTraceNativeRuntime.createBundled(
+    let configuration = ArkDeckTraceConfiguration.make(
       bundleURL: bundleURL, cachesDirectory: cachesDirectory)
     return ArkDeckTraceRuntimeOwner(
-      makeController: { runtime.makeDocumentController() },
-      shutdown: { try await runtime.shutdown() })
-#else
-    throw ArkTraceError(
-      code: .traceStreamerUnavailable, stage: .preparing,
-      message: "The Trace runtime is unavailable")
-#endif
+      makeController: { TraceDocumentController(configuration: configuration) },
+      shutdown: {})
   }
 }
 
-/// App-owned startup and Quit barrier for its shared Trace controller. A
-/// staged native build admits its fixed bundle before publishing the Viewer;
-/// startup failure cannot switch it to the Swift engine.
+/// App-owned startup and Quit barrier for its shared pure-Swift Trace
+/// controller.
 @MainActor
 @Observable
 public final class ArkDeckTraceBootstrap {

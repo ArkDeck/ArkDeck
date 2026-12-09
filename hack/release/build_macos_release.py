@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Build the ArkDeck macOS release candidate: one notarized, stapled DMG.
 
-CHG-2026-074 TASK-XPA-017 (stage S, slice S5). The DMG holds, side by side:
+CHG-2026-089 pure macOS + pure Swift release pipeline. The DMG holds, side by
+side:
 
   ArkDeck.app       the sandboxed App, Release archive exported for Developer ID
-  ArkDeckCLI.app    the Rust CLI; Contents/Helpers/ArkDeckAgent.app is the Rust daemon
-  ArkForge.bundle   built at the ArkForge revision rust/Cargo.toml pins
+  ArkDeckCLI.app    the Swift CLI; Contents/Helpers/ArkDeckAgent.app is the Swift daemon
+  ArkForge.bundle   built at the ArkForge revision apple/Packages/ArkDeckKit/Package.swift pins
   INSTALL.md        docs/release/macos-install.md
 
 ArkForge.bundle is its own DMG item and is never nested in an .app: its loader
-refuses any file its manifest does not declare
-(rust/crates/arkdeck-contract/src/arkforge_bundle.rs, reject_undeclared), and
-signing an enclosing bundle would add one (`_CodeSignature`).
+refuses any file its manifest does not declare, and signing an enclosing bundle
+would add one (`_CodeSignature`).
 
 Two modes share one assembly and verification path:
 
@@ -20,7 +20,7 @@ release   (Developer ID identity, provisioning profiles, notary credentials:
           temporary keychain and App Store Connect API key) builds every
           component from a clean checkout, the three at once (they share no
           input; the first failure stops the others and names its component):
-          1. the Rust helper pair through
+          1. the Swift helper pair through
              apple/Packages/ArkDeckKit/Distribution/macOS/build-helpers.sh, which
              signs, notarizes, staples and assesses the pair itself;
           2. ArkForge.bundle through the ArkForge checkout's
@@ -108,7 +108,7 @@ HELPER_BUILDER = DISTRIBUTION / "build-helpers.sh"
 EXPORT_OPTIONS = RELEASE / "ExportOptions.plist"
 INSTALL_GUIDE = REPO / "docs/release/macos-install.md"
 PROJECT = REPO / "apple/ArkDeck.xcodeproj"
-CARGO_MANIFEST = REPO / "rust/Cargo.toml"
+PACKAGE_MANIFEST = REPO / "apple/Packages/ArkDeckKit/Package.swift"
 
 TEAM = "8AQTYW5FKR"
 DEFAULT_IDENTITY = f"Developer ID Application: Hanfeng Fu ({TEAM})"
@@ -130,9 +130,7 @@ ARKFORGE_MANIFEST = "Contents/Resources/arkforge-bundle.json"
 ARKFORGE_SCHEMA = "arkforge.release-bundle/v1"
 ARKFORGE_EXECUTABLES = ("Contents/MacOS/arkforge", "Contents/MacOS/arkforged")
 ARKFORGE_PIN = re.compile(
-    r'^arkforge-[a-z-]+ = \{ git = "https://github\.com/ArkDeck/ArkForge\.git", '
-    r'rev = "([0-9a-f]{40})" \}$',
-    re.MULTILINE,
+    r'url:\s*"https://github\.com/ArkDeck/ArkForge\.git",\s*revision:\s*"([0-9a-f]{40})"'
 )
 NOTARY_TIMEOUT = 3 * 60 * 60
 
@@ -155,7 +153,7 @@ class Cancelled(Exception):
 
 # The three components build concurrently (build_components). Every child runs
 # in its own process group, so the first failure can stop the others' whole
-# trees (build-helpers.sh and its cargo, xcodebuild and its compilers); each
+# trees (build-helpers.sh and swift build, xcodebuild and its compilers); each
 # component thread names its output lines so interleaved logs stay readable.
 _CANCELLED = threading.Event()
 _CHILDREN: set[subprocess.Popen] = set()
@@ -354,8 +352,11 @@ def read_plist(path: Path) -> dict[str, Any]:
 
 
 def arkforge_pin() -> str:
-    pins = set(ARKFORGE_PIN.findall(CARGO_MANIFEST.read_text(encoding="utf-8")))
-    require(len(pins) == 1, f"rust/Cargo.toml must pin ArkForge at exactly one revision, has {sorted(pins)}")
+    pins = set(ARKFORGE_PIN.findall(PACKAGE_MANIFEST.read_text(encoding="utf-8")))
+    require(
+        len(pins) == 1,
+        f"apple/Packages/ArkDeckKit/Package.swift must pin ArkForge at exactly one revision, has {sorted(pins)}",
+    )
     return pins.pop()
 
 
@@ -377,7 +378,7 @@ def checked_arkforge_checkout(checkout: Path) -> str:
     head = git(checkout, "rev-parse", "HEAD")
     require(
         head == pin,
-        f"ArkForge checkout HEAD {head} is not the revision rust/Cargo.toml pins ({pin}); "
+        f"ArkForge checkout HEAD {head} is not the revision apple/Packages/ArkDeckKit/Package.swift pins ({pin}); "
         f"check out {pin} there first",
     )
     require(
@@ -423,7 +424,7 @@ def inspect_helpers(cli: Path, versions: Mapping[str, str]) -> dict[str, Any]:
     daemon_facts = inspect_bundle(daemon, "com.arkdeck.agentd", versions)
     require(
         not (daemon / "Contents/MacOS/arkdeck-facade").exists(),
-        "the daemon helper still carries the Swift facade; the release ships the Rust daemon alone",
+        "the daemon helper still carries a retired facade; the release ships arkdeck-agentd alone",
     )
     facts["daemon"] = daemon_facts
     return facts
@@ -548,10 +549,10 @@ def verify_nested_code(root: Path, environment: Mapping[str, str]) -> None:
 
 
 def verify_arm64_only(root: Path, environment: Mapping[str, str]) -> None:
-    """Every Mach-O under `root` is a thin arm64 slice, as check-rust-helpers.py
-    and package-rust-helpers.sh require of the helpers: the release targets
-    macOS 27 on Apple silicon, and a universal or Intel slice means a build
-    setting stopped reaching some target."""
+    """Every Mach-O under `root` is a thin arm64 slice, as package-swift-helpers.sh
+    requires of the helpers: the release targets macOS 27 on Apple silicon, and
+    a universal or Intel slice means a build setting stopped reaching some
+    target."""
     files = mach_o_files(root)
     require(bool(files), f"{root.name} carries no Mach-O code")
     wrong = []
@@ -718,15 +719,7 @@ def build_app(work: Path, environment: Mapping[str, str]) -> Path:
     work = work.resolve()
     archive = work / "ArkDeck.xcarchive"
     export = work / "export"
-    workspace = work / "workspace"
     packages = Path(environment.get("ARKDECK_XCODE_SOURCE_PACKAGES") or work / "SourcePackages").resolve()
-    prepared = json.loads(run([
-        "python3", REPO / "hack/ci/prepare-native-trace.py", "--repo", REPO,
-        "--workspace", workspace, "--source-packages", packages, "--materialize", "--resolve",
-        "--signing-identity", environment.get("ARKDECK_CODESIGN_IDENTITY") or DEFAULT_IDENTITY,
-        "--require-runtime"], env=environment))
-    require(prepared["runtimeUsable"] is True, "release requires signed native Trace inputs")
-    environment = {**environment, "ARKTRACE_RUST_XCFRAMEWORK": prepared["relativeSDK"]}
     keychain = codesign_keychain(environment)
     # A command-line setting replaces the project's, so the Release
     # configuration's own `--timestamp` is restated beside the keychain.
@@ -737,10 +730,9 @@ def build_app(work: Path, environment: Mapping[str, str]) -> Path:
     # Release default (both slices), so the setting is given at invocation
     # scope, which every target of the build takes. ONLY_ACTIVE_ARCH=NO builds
     # exactly ARCHS for the generic destination.
-    run(["xcodebuild", "-project", workspace / "apple/ArkDeck.xcodeproj", "-scheme", "ArkDeck", "-configuration", "Release",
+    run(["xcodebuild", "-project", PROJECT, "-scheme", "ArkDeck", "-configuration", "Release",
          "-destination", "generic/platform=macOS", "-derivedDataPath", work / "DerivedData",
          "-clonedSourcePackagesDirPath", packages, "-onlyUsePackageVersionsFromResolvedFile",
-         "ARKDECK_TRACE_NATIVE_SOURCE=" + prepared["source"],
          "-archivePath", archive, "ARCHS=arm64", "ONLY_ACTIVE_ARCH=NO", *signing, "archive"],
         env=environment, cwd=REPO, capture=False)
     run(["xcodebuild", "-exportArchive", "-archivePath", archive,

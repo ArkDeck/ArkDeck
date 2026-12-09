@@ -106,17 +106,19 @@ struct ArkDeckTraceBootstrapTests {
     #expect(bootstrap.phase == .stopped)
   }
 #endif
-#if !ARKTRACE_NATIVE_RUNTIME
-  @Test func missingNativeSDKFailsClosed() async throws {
-    let bootstrap = ArkDeckTraceBootstrap(bundleURL: URL(filePath: "/private/tmp/Unavailable.app"))
+  @Test func defaultStartupPublishesPureSwiftController() async throws {
+    let root = URL(filePath: "/private/tmp/arkdeck-pure-swift-bootstrap-" + UUID().uuidString)
+    let bootstrap = ArkDeckTraceBootstrap(
+      bundleURL: root.appending(path: "ArkDeck.app"),
+      cachesDirectory: root.appending(path: "caches"))
     await bootstrap.start()
-    #expect(bootstrap.phase == .failed)
-    #expect(bootstrap.controller == nil)
-    #expect(bootstrap.failure != nil)
+    #expect(bootstrap.phase == .ready)
+    #expect(bootstrap.controller != nil)
+    #expect(bootstrap.failure == nil)
     try await bootstrap.stop()
     #expect(bootstrap.phase == .stopped)
+    #expect(bootstrap.controller == nil)
   }
-#endif
 
   @Test func concurrentStartupPublishesOneControllerAndDrainsOnce() async throws {
     let gate = StartupGate(), controller = ControllerProbe(), shutdown = ShutdownProbe()

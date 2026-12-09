@@ -2,8 +2,8 @@
 """Exercise the real release entry with recording build, signing and notary tools.
 
 Fixture evidence only: no Keychain, no real signature, nothing sent to Apple,
-no launchd. The release script, build-helpers.sh (Rust mode),
-package-rust-helpers.sh and the version tool are the real ones; the tools they
+no launchd. The release script, build-helpers.sh (pure Swift),
+package-swift-helpers.sh and the version tool are the real ones; the tools they
 call record each call and answer as the real ones would. One test also builds
 and mounts an unsigned DMG with the real hdiutil when it is available.
 """
@@ -34,7 +34,10 @@ import build_macos_release as release_builder  # noqa: E402
 IDENTITY = "Developer ID Application: Fixture (8AQTYW5FKR)"
 TEAM = "8AQTYW5FKR"
 SOURCE_HEAD = "f" * 40
-PIN = re.search(r'ArkForge\.git", rev = "([0-9a-f]{40})"', (REPO / "rust/Cargo.toml").read_text()).group(1)
+PIN = re.search(
+    r'url:\s*"https://github\.com/ArkDeck/ArkForge\.git",\s*revision:\s*"([0-9a-f]{40})"',
+    (REPO / "apple/Packages/ArkDeckKit/Package.swift").read_text(),
+).group(1)
 VERSIONS = release_version.load()
 DARWIN = sys.platform == "darwin"
 # A 64-bit little-endian Mach-O magic: the release's nested-code check finds
@@ -162,13 +165,8 @@ def tool(name: str, arguments: list[str]) -> int:
             return 0
         if command[0] == "status":
             dirty = failure == ("forge-dirty" if forge else "source-dirty")
-            print(" M changed.rs" if dirty else "", end="")
+            print(" M changed.swift" if dirty else "", end="")
             return 0
-    elif name == "python3" and arguments[0].endswith("/prepare-native-trace.py"):
-        print(json.dumps({"runtimeUsable": failure != "unsigned-native-trace",
-                          "relativeSDK": ".arktrace-native/fixture/CArkTrace.xcframework",
-                          "source": str(Path(option(arguments, "--source-packages")) / "checkouts/ArkTrace")}))
-        return 0
     elif name == "security":
         if arguments[:4] == ["find-identity", "-v", "-p", "codesigning"] and len(arguments) <= 5:
             print(f'  1) ABCDEF "{IDENTITY}"')
@@ -181,17 +179,18 @@ def tool(name: str, arguments: list[str]) -> int:
         if arguments[:3] == ["cms", "-D", "-i"]:
             sys.stdout.buffer.write(Path(arguments[3]).read_bytes())
             return 0
-    elif name == "cargo":
-        if arguments[0] == "metadata":
-            print(json.dumps({"target_directory": os.environ["CARGO_TARGET_DIR"]}))
+    elif name == "swift":
+        if arguments[0] == "build" and "--show-bin-path" in arguments:
+            print(os.environ["SWIFT_BIN_ROOT"])
             return 0
         if arguments[0] == "build":
-            rendezvous(state, "cargo-build", "xcodebuild-archive")
-            if failure == "cargo-build":
-                print("error: could not compile `arkdeck-cli` (bin \"arkdeck\")", file=sys.stderr)
-                return 101
-            if os.environ.get("FIXTURE_SLOW_CARGO"):
-                time.sleep(float(os.environ["FIXTURE_SLOW_CARGO"]))
+            if "--product" in arguments and option(arguments, "--product") == "arkdeck":
+                rendezvous(state, "swift-build", "xcodebuild-archive")
+            if failure == "swift-build":
+                print("error: could not compile `ArkDeckCLI` (product \"arkdeck\")", file=sys.stderr)
+                return 1
+            if os.environ.get("FIXTURE_SLOW_SWIFT"):
+                time.sleep(float(os.environ["FIXTURE_SLOW_SWIFT"]))
             return 0
     elif name == "lipo":
         universal = failure == "app-universal" and "/ArkDeck.app/Contents/MacOS/" in arguments[-1]
@@ -214,7 +213,7 @@ def tool(name: str, arguments: list[str]) -> int:
         return 0
     elif name == "xcodebuild":
         if arguments[-1] == "archive":
-            rendezvous(state, "xcodebuild-archive", "cargo-build")
+            rendezvous(state, "xcodebuild-archive", "swift-build")
             if failure == "app-archive":
                 print("error: fixture compile failure\n** ARCHIVE FAILED **")
                 return 65
@@ -292,12 +291,16 @@ class Fixture(unittest.TestCase):
         (self.root / "state").mkdir()
         self.log = self.root / "calls.jsonl"
         self.output = self.root / "release output"
-        self.target = self.root / "cargo target"
-        binaries = self.target / "aarch64-apple-darwin/release"
+        self.target = self.root / "swift-bin"
+        binaries = self.target / "arm64-apple-macosx/release"
         binaries.mkdir(parents=True)
         for program in ("arkdeck", "arkdeck-agentd"):
-            (binaries / program).write_bytes(MACH_O + f"fixture Rust {program}\n".encode())
+            (binaries / program).write_bytes(MACH_O + f"fixture Swift {program}\n".encode())
             (binaries / program).chmod(0o700)
+        for bundle_name in ("ArkDeckKit_ArkDeckWorkflows.bundle", "ArkDeckKit_ArkDeckLaunchAgent.bundle"):
+            bundle = binaries / bundle_name
+            bundle.mkdir(parents=True)
+            (bundle / "placeholder.txt").write_text(f"{bundle_name}\n")
         self.forge = self.root / "ArkForge checkout"
         packaging = self.forge / "packaging/macos"
         packaging.mkdir(parents=True)
@@ -309,7 +312,7 @@ class Fixture(unittest.TestCase):
         self.env = {
             "PATH": f"{self.bin}:/usr/bin:/bin",
             "TMPDIR": str(self.tmp),
-            "CARGO_TARGET_DIR": str(self.target),
+            "SWIFT_BIN_ROOT": str(binaries),
             "FIXTURE_LOG": str(self.log),
             "FIXTURE_STATE": str(self.root / "state"),
             "FIXTURE_ARKFORGE_CHECKOUT": str(self.forge),
@@ -345,7 +348,7 @@ class Fixture(unittest.TestCase):
         if expected:
             self.assertFalse(self.output.exists(), "a failed build published an output")
         self.calls = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
-        self.assertFalse(any(call[0] in ("launchctl", "swift") for call in self.calls))
+        self.assertFalse(any(call[0] in ("launchctl", "cargo") for call in self.calls))
         attaches = sum(1 for call in self.calls if call[:2] == ["hdiutil", "attach"])
         detaches = sum(1 for call in self.calls if call[:2] == ["hdiutil", "detach"])
         self.assertEqual(attaches, detaches, "a mounted DMG was left attached")
@@ -386,17 +389,20 @@ class Release(Fixture):
         cli = receipt["components"]["ArkDeckCLI.app"]
         self.assertEqual(cli["daemon"]["bundleIdentifier"], "com.arkdeck.agentd")
         self.assertEqual(cli["daemon"]["executableSHA256"], hashlib.sha256(
-            (self.target / "aarch64-apple-darwin/release/arkdeck-agentd").read_bytes()).hexdigest())
+            (self.target / "arm64-apple-macosx/release/arkdeck-agentd").read_bytes()).hexdigest())
 
         # Credentials and identity are checked before anything is built.
-        first_build = min(index for index, call in enumerate(self.calls) if call[0] in ("cargo", "xcodebuild"))
+        first_build = min(index for index, call in enumerate(self.calls) if call[0] in ("swift", "xcodebuild"))
         for preflight in (["security", "find-identity"], ["xcrun", "notarytool", "history"]):
             self.assertLess(self.calls.index(next(call for call in self.calls
                                                   if call[:len(preflight)] == preflight)), first_build)
-        # The helper pair is the Rust release of build-helpers.sh, retaining no Swift helper.
-        self.assertEqual(self.called("cargo", "build"), [[
-            "cargo", "build", "--locked", "--release", "--target", "aarch64-apple-darwin",
-            "-p", "arkdeck-cli", "-p", "arkdeck-agentd", "--bins"]])
+        # The helper pair is built with SwiftPM (release, thin arm64), never Cargo.
+        package_root = str(REPO / "apple/Packages/ArkDeckKit")
+        self.assertEqual(self.called("swift", "build"), [
+            ["swift", "build", "--package-path", package_root, "--arch", "arm64", "-c", "release", "--product", "arkdeck"],
+            ["swift", "build", "--package-path", package_root, "--arch", "arm64", "-c", "release", "--product", "arkdeck-agentd"],
+            ["swift", "build", "--package-path", package_root, "--arch", "arm64", "-c", "release", "--show-bin-path"],
+        ])
         # Three notarizations: the helper pair and the App (concurrently, in
         # either order), then the DMG; each stapled.
         submitted = [Path(call[3]).name for call in self.called("xcrun", "notarytool", "submit")]
@@ -417,12 +423,7 @@ class Release(Fixture):
             self.assertIn(setting, archive[0])
         packages = option(archive[0], "-clonedSourcePackagesDirPath")
         self.assertTrue(packages.startswith(str(self.tmp)))
-        preparation = self.called("python3")[0]
-        self.assertIn("--require-runtime", preparation)
-        self.assertIn("--materialize", preparation)
-        self.assertIn("--resolve", preparation)
-        self.assertEqual(option(preparation, "--signing-identity"), IDENTITY)
-        self.assertIn("ARKDECK_TRACE_NATIVE_SOURCE=" + packages + "/checkouts/ArkTrace", archive[0])
+        self.assertEqual(self.called("python3"), [])
         self.assertTrue(option(archive[0], "-derivedDataPath").startswith(str(self.tmp)))
         # The App is exported for Developer ID with the committed options.
         export = self.called("xcodebuild", "-exportArchive")
@@ -493,7 +494,7 @@ class Release(Fixture):
         self.env["FIXTURE_RENDEZVOUS"] = "1"
         self.run_script(self.arguments, 0)
         state = self.root / "state"
-        self.assertTrue((state / "cargo-build.started").exists())
+        self.assertTrue((state / "swift-build.started").exists())
         self.assertTrue((state / "xcodebuild-archive.started").exists())
 
     def assert_component_failure(self, result: subprocess.CompletedProcess, failed: str, detail: str) -> None:
@@ -506,10 +507,10 @@ class Release(Fixture):
         self.assertEqual(self.called("hdiutil", "create"), [])
         self.assertFalse(any(call[3].endswith(".dmg") for call in self.called("xcrun", "notarytool", "submit")))
 
-    def test_failing_rust_helper_build_publishes_nothing_and_names_the_helpers(self):
-        self.env["FIXTURE_FAIL"] = "cargo-build"
+    def test_failing_swift_helper_build_publishes_nothing_and_names_the_helpers(self):
+        self.env["FIXTURE_FAIL"] = "swift-build"
         result = self.run_script(self.arguments, 1)
-        self.assert_component_failure(result, "ArkDeckCLI.app", "could not compile `arkdeck-cli`")
+        self.assert_component_failure(result, "ArkDeckCLI.app", "could not compile `ArkDeckCLI`")
         self.assertNotIn("ArkDeckCLI-notarization.zip",
                          [Path(call[3]).name for call in self.called("xcrun", "notarytool", "submit")])
 
@@ -524,7 +525,7 @@ class Release(Fixture):
         # helper build's process group is stopped rather than waited out, and
         # only the App is reported.
         self.env["FIXTURE_FAIL"] = "app-archive"
-        self.env["FIXTURE_SLOW_CARGO"] = "90"
+        self.env["FIXTURE_SLOW_SWIFT"] = "90"
         started = time.monotonic()
         result = self.run_script(self.arguments, 1)
         self.assertLess(time.monotonic() - started, 60)
@@ -547,41 +548,35 @@ class Release(Fixture):
         self.assertEqual(option(archive, "-clonedSourcePackagesDirPath"), str(packages))
         self.assertIn("-onlyUsePackageVersionsFromResolvedFile", archive)
 
-    def test_unsigned_native_trace_inputs_stop_the_release_before_archive(self):
-        self.env["FIXTURE_FAIL"] = "unsigned-native-trace"
-        result = self.run_script(self.arguments, 1)
-        self.assertIn("release requires signed native Trace inputs", result.stderr)
-        self.assertEqual(self.called("xcodebuild", "-project"), [])
-
     def test_relative_source_packages_directory_is_refused_before_any_build(self):
         self.env["ARKDECK_XCODE_SOURCE_PACKAGES"] = "SourcePackages"
         result = self.run_script(self.arguments, 1)
         self.assertIn("ARKDECK_XCODE_SOURCE_PACKAGES must be an absolute path", result.stderr)
-        self.assertFalse(any(call[0] in ("cargo", "xcodebuild") for call in self.calls))
+        self.assertFalse(any(call[0] in ("swift", "xcodebuild") for call in self.calls))
 
     def test_arkforge_head_other_than_the_pin_stops_before_any_build(self):
         self.env["FIXTURE_ARKFORGE_HEAD"] = "0" * 40
         result = self.run_script(self.arguments, 1)
-        self.assertIn("is not the revision rust/Cargo.toml pins", result.stderr)
-        self.assertFalse(any(call[0] in ("cargo", "xcodebuild", "xcrun", "security") for call in self.calls))
+        self.assertIn("is not the revision apple/Packages/ArkDeckKit/Package.swift pins", result.stderr)
+        self.assertFalse(any(call[0] in ("swift", "xcodebuild", "xcrun", "security") for call in self.calls))
 
     def test_dirty_arkforge_checkout_stops_before_any_build(self):
         self.env["FIXTURE_FAIL"] = "forge-dirty"
         result = self.run_script(self.arguments, 1)
         self.assertIn("ArkForge checkout has local changes", result.stderr)
-        self.assertFalse(any(call[0] in ("cargo", "xcodebuild") for call in self.calls))
+        self.assertFalse(any(call[0] in ("swift", "xcodebuild") for call in self.calls))
 
     def test_dirty_source_checkout_stops_before_any_build(self):
         self.env["FIXTURE_FAIL"] = "source-dirty"
         result = self.run_script(self.arguments, 1)
         self.assertIn("clean checkout", result.stderr)
-        self.assertFalse(any(call[0] in ("cargo", "xcodebuild") for call in self.calls))
+        self.assertFalse(any(call[0] in ("swift", "xcodebuild") for call in self.calls))
 
     def test_missing_notary_profile_stops_before_tools_that_build(self):
         del self.env["ARKDECK_NOTARY_KEYCHAIN_PROFILE"]
         result = self.run_script(self.arguments, 1)
         self.assertIn("ARKDECK_NOTARY_KEYCHAIN_PROFILE", result.stderr)
-        self.assertFalse(any(call[0] in ("cargo", "xcodebuild", "xcrun", "security") for call in self.calls))
+        self.assertFalse(any(call[0] in ("swift", "xcodebuild", "xcrun", "security") for call in self.calls))
 
     def use_api_key(self) -> Path:
         """Notary credentials as the release-rc workflow gives them."""
@@ -644,7 +639,7 @@ class Release(Fixture):
                 self.assertIn(message, result.stderr)
                 for secret in ("FIXTURE-NOTARY-KEY-MATERIAL", KEY_ID, ISSUER):
                     self.assertNotIn(secret, result.stderr)
-                self.assertFalse(any(call[0] in ("cargo", "xcodebuild", "xcrun", "security")
+                self.assertFalse(any(call[0] in ("swift", "xcodebuild", "xcrun", "security")
                                      for call in self.calls))
 
     def test_build_helpers_refuses_both_or_neither_notary_credential(self):
@@ -675,7 +670,7 @@ class Release(Fixture):
         self.run_script(self.arguments, 0)
         self.assertEqual(self.called("security", "find-identity"),
                          [["security", "find-identity", "-v", "-p", "codesigning", str(keychain)]])
-        # The daemon and the CLI (package-rust-helpers.sh), then the DMG.
+        # The daemon and the CLI (package-swift-helpers.sh), then the DMG.
         signatures = self.called("codesign", "--force", "--sign")
         self.assertEqual(len(signatures), 3)
         for call in signatures:
@@ -692,7 +687,7 @@ class Release(Fixture):
         self.env["FIXTURE_SEARCH_LIST"] = "/Users/fixture/Library/Keychains/login.keychain-db"
         result = self.run_script(self.arguments, 1)
         self.assertIn("not on the user keychain search list", result.stderr)
-        self.assertFalse(any(call[0] in ("cargo", "xcodebuild") for call in self.calls))
+        self.assertFalse(any(call[0] in ("swift", "xcodebuild") for call in self.calls))
 
     def test_rejected_dmg_notarization_publishes_nothing(self):
         self.env["FIXTURE_FAIL"] = "notary-dmg"
@@ -779,7 +774,7 @@ class Unsigned(Fixture):
         self.assertIn("UNSIGNED-STRUCTURE-CHECK-ONLY.txt", receipt["dmg"]["entries"])
         self.assertIsNone(receipt["arkforge"]["builtRevision"])
         # Nothing is signed and nothing reaches Apple.
-        self.assertFalse(any(call[0] in ("codesign", "xcrun", "spctl", "security", "xcodebuild", "cargo")
+        self.assertFalse(any(call[0] in ("codesign", "xcrun", "spctl", "security", "xcodebuild", "swift", "cargo")
                              for call in self.calls))
         return receipt
 
@@ -807,7 +802,7 @@ class Unsigned(Fixture):
         facade = self.helpers / "ArkDeckCLI.app/Contents/Helpers/ArkDeckAgent.app/Contents/MacOS/arkdeck-facade"
         facade.write_text("facade\n")
         result = self.run_script(self.arguments, 1)
-        self.assertIn("Swift facade", result.stderr)
+        self.assertIn("retired facade", result.stderr)
 
     def test_arkforge_nested_in_an_app_is_refused(self):
         self.install_tools(self.TOOLS)

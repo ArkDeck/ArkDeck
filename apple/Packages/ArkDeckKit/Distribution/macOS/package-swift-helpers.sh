@@ -1,35 +1,29 @@
 #!/bin/bash
-# Lays out and signs the helper pair whose main programs are the Rust CLI and
-# daemon (CHG-2026-074 M5, G5 slice 20a). It retains no Swift helper: the
-# rollback is the installed helper itself (maintainer ruling 2026-09-28, P8;
-# see build-helpers.sh). Its callers own everything around it:
-# build-helpers.sh is the release (validated provisioning profiles, Developer
-# ID with a secure timestamp, notarization, stapling and Gatekeeper
-# assessment); build-local-helpers.sh uses the same
-# provisioned identities with debug binaries and no timestamp, for this Mac
-# only; and build-unsigned-rust-helpers.sh is a
-# structure check signed ad hoc that is never distributed. This script builds
-# nothing, validates no profile and notarizes nothing.
+# Lays out and signs the pure-Swift macOS helper pair (`ArkDeckCLI.app` and its
+# nested `ArkDeckAgent.app`, CHG-2026-089). Its callers own building, profile
+# validation, and release notarization:
+# - build-helpers.sh: Release binaries, Developer ID with secure timestamp,
+#   notarization, stapling, and Gatekeeper assessment.
+# - build-local-helpers.sh: Debug binaries with provisioned Developer ID
+#   identities and `--timestamp=none`, for local development on this Mac only.
 #
-# The layout is the Swift helpers' less what only Swift reads:
-#   ArkDeckCLI.app/Contents/{Info.plist,embedded.provisionprofile,MacOS/arkdeck}
+# Layout:
+#   ArkDeckCLI.app/Contents/{Info.plist,embedded.provisionprofile,MacOS/arkdeck,
+#     Resources/ArkDeckKit_ArkDeckWorkflows.bundle,
+#     Resources/ArkDeckKit_ArkDeckLaunchAgent.bundle}
 #   ArkDeckCLI.app/Contents/Helpers/ArkDeckAgent.app/Contents/{Info.plist,
-#     embedded.provisionprofile,MacOS/arkdeck-agentd,Resources/...}
-# The Rust CLI renders the LaunchAgent plist in code and carries the Catalog
-# in its binary, so it needs no SwiftPM resource bundle. The Rust daemon needs
-# one resource: the OpenHarmony code-sign helper, which it looks for where
-# Swift's resource bundle puts it (rust/crates/arkdeck-agentd/src/
-# code_sign_helper.rs). A Rust daemon bundle carries no facade: the Rust
-# CLI's `runtime service update` refuses one that does.
+#     embedded.provisionprofile,MacOS/arkdeck-agentd,
+#     Resources/ArkDeckKit_ArkDeckWorkflows.bundle,
+#     Resources/ArkDeckKit_ArkDeckLaunchAgent.bundle}
 #
-# Usage: package-rust-helpers.sh <binaries> <staging> <cli-profile>
+# Usage: package-swift-helpers.sh <binaries> <staging> <cli-profile>
 #          <daemon-profile> <identity> <--timestamp|--timestamp=none>
 # Environment: ARKDECK_CODESIGN_KEYCHAIN (optional) names the keychain that
 # holds <identity>, such as the release-rc workflow's temporary one; an ad hoc
 # signature ignores it.
 set -euo pipefail
 if [[ "$#" != 6 ]]; then
-  echo "usage: package-rust-helpers.sh <binaries> <staging> <cli-profile> <daemon-profile>" \
+  echo "usage: package-swift-helpers.sh <binaries> <staging> <cli-profile> <daemon-profile>" \
     "<identity> <--timestamp|--timestamp=none>" >&2
   exit 64
 fi
@@ -46,12 +40,10 @@ if [[ -z "$identity" || ("$identity" == - && "$timestamp" != --timestamp=none) ]
 fi
 
 distribution_root="$(cd "$(dirname "$0")" && pwd)"
-package_root="$(cd "$distribution_root/../.." && pwd)"
 team_identifier="8AQTYW5FKR"
-code_sign_helper="$package_root/Resources/OpenHarmonyNativeCodeSign/arkdeck-code-sign-enable"
-# The production requirement the Rust CLI's helper validator and the App's XPC
-# peer check hold the daemon to; an ad hoc signature can only be held to the
-# identifier.
+workflows_resource_bundle="$binaries/ArkDeckKit_ArkDeckWorkflows.bundle"
+launch_agent_resource_bundle="$binaries/ArkDeckKit_ArkDeckLaunchAgent.bundle"
+
 if [[ "$identity" == - ]]; then
   anchor=""
 else
@@ -71,13 +63,18 @@ for executable in arkdeck arkdeck-agentd; do
     echo "$binaries/$executable must be an executable regular file" >&2
     exit 66
   fi
-  # Host helpers ship for Apple silicon only, as the Swift helpers do.
   if [[ "$(lipo -archs "$binaries/$executable")" != arm64 ]]; then
     echo "$executable must be a thin arm64 executable" >&2
     exit 65
   fi
 done
-for input in "$cli_profile" "$daemon_profile" "$code_sign_helper"; do
+for resource_bundle in "$workflows_resource_bundle" "$launch_agent_resource_bundle"; do
+  if [[ ! -d "$resource_bundle" || -L "$resource_bundle" ]]; then
+    echo "required SwiftPM resource bundle is missing: $resource_bundle" >&2
+    exit 66
+  fi
+done
+for input in "$cli_profile" "$daemon_profile"; do
   if [[ ! -f "$input" || -L "$input" ]]; then
     echo "$input must be a regular file" >&2
     exit 66
@@ -90,22 +87,24 @@ fi
 
 cli_bundle="$staging_root/ArkDeckCLI.app"
 daemon_bundle="$cli_bundle/Contents/Helpers/ArkDeckAgent.app"
-helper_resources="$daemon_bundle/Contents/Resources/ArkDeckKit_ArkDeckWorkflows.bundle/OpenHarmonyNativeCodeSign"
-mkdir -p "$cli_bundle/Contents/MacOS" "$daemon_bundle/Contents/MacOS" "$helper_resources"
+mkdir -p \
+  "$cli_bundle/Contents/MacOS" "$cli_bundle/Contents/Resources" \
+  "$daemon_bundle/Contents/MacOS" "$daemon_bundle/Contents/Resources"
 cp "$distribution_root/ArkDeckCLI-Info.plist" "$cli_bundle/Contents/Info.plist"
 cp "$distribution_root/ArkDeckAgent-Info.plist" "$daemon_bundle/Contents/Info.plist"
 cp "$cli_profile" "$cli_bundle/Contents/embedded.provisionprofile"
 cp "$daemon_profile" "$daemon_bundle/Contents/embedded.provisionprofile"
 cp "$binaries/arkdeck" "$cli_bundle/Contents/MacOS/arkdeck"
 cp "$binaries/arkdeck-agentd" "$daemon_bundle/Contents/MacOS/arkdeck-agentd"
-cp "$code_sign_helper" "$helper_resources/arkdeck-code-sign-enable"
+cp -R "$workflows_resource_bundle" "$cli_bundle/Contents/Resources/"
+cp -R "$launch_agent_resource_bundle" "$cli_bundle/Contents/Resources/"
+cp -R "$workflows_resource_bundle" "$daemon_bundle/Contents/Resources/"
+cp -R "$launch_agent_resource_bundle" "$daemon_bundle/Contents/Resources/"
 chmod 700 "$cli_bundle/Contents/MacOS/arkdeck" "$daemon_bundle/Contents/MacOS/arkdeck-agentd"
 
 # Nested code first. Each bundle's identifier is its Info.plist's
-# CFBundleIdentifier, and its entitlements the ones the Swift helper of the
-# same identity carries: the daemon reads the OpenHarmony signing envelope from
-# the Data Protection Keychain under the shared access group, and the helper
-# validator requires both entitlements.
+# CFBundleIdentifier, and its entitlements authorize the shared Data Protection
+# Keychain access group required by the daemon and CLI helper validator.
 codesign --force --sign "$identity" --options runtime "$timestamp" \
   ${keychain_arguments[@]+"${keychain_arguments[@]}"} --entitlements "$distribution_root/ArkDeckAgent.entitlements" "$daemon_bundle"
 codesign --force --sign "$identity" --options runtime "$timestamp" \

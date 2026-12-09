@@ -32,7 +32,7 @@
 
 ## TASK-MPS-004 — Switch macOS packaging pipeline to Swift helpers and remove ArkTrace Rust hooks
 
-- Status:ready
+- Status:done
 - Objective: update macOS helper packaging and release DMG builder to package Swift-built `arkdeck` and `arkdeck-agentd`; delete Rust helper scripts and `hack/ci/installed_rust_ui.py`; update `FacadeRollbackUITests.swift`; remove `ARKTRACE_RUST_XCFRAMEWORK` / `ArkTraceRustRuntime` hooks from `Package.swift`, `ArkDeckTraceAdapter`, and `hack/ci/`.
 - Scope: `apple/Packages/ArkDeckKit/Distribution/macOS/**`, `hack/release/**`, `hack/ci/**`, `apple/ArkDeckAppUITests/AppShell/FacadeRollbackUITests.swift`, `apple/Packages/ArkDeckKit/Package.swift`, `apple/Packages/ArkDeckKit/Sources/ArkDeckTraceAdapter/**`, `apple/Packages/ArkDeckKit/Tests/ArkDeckTraceAdapterTests/**`.
 - Allowed paths: `apple/Packages/ArkDeckKit/**`, `apple/ArkDeckAppUITests/AppShell/FacadeRollbackUITests.swift`, `hack/release/**`, `hack/ci/**`, `openspec/changes/chg-2026-089-macos-pure-swift-convergence/**`.

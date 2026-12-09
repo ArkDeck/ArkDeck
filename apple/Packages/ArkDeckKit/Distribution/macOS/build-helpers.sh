@@ -14,14 +14,10 @@ notary_key_id="${ARKDECK_NOTARY_API_KEY_ID:-}"
 notary_issuer="${ARKDECK_NOTARY_API_ISSUER_ID:-}"
 team_identifier="8AQTYW5FKR"
 keychain_group="$team_identifier.com.arkdeck.shared"
-# CHG-2026-074 M5: the helper pair's main programs are the Rust CLI and
-# daemon, laid out by package-rust-helpers.sh. It retains no Swift helper: by
-# the maintainer's 2026-09-28 ruling (P8) there is no Swift rollback build, and
-# the rollback is the installed helper itself, which `runtime service update`
-# keeps in Helpers/.rollback and the maintainer copies aside before the first
-# cutover. The Swift helper build and its Rust transport facade are retired
-# (TASK-XPA-017). hack/release/build_macos_release.py calls this script for
-# the release DMG.
+# CHG-2026-089: the helper pair's main programs are the pure-Swift CLI
+# (`arkdeck`) and daemon (`arkdeck-agentd`), laid out by
+# package-swift-helpers.sh. hack/release/build_macos_release.py calls this
+# script for the release DMG.
 
 if [[ -z "$cli_profile" || -z "$daemon_profile" ]]; then
   echo "CLI/daemon provisioning profiles are required" >&2
@@ -106,16 +102,14 @@ validate_profile "daemon" "$daemon_profile" "$team_identifier.com.arkdeck.agentd
 
 # Developer ID with hardened runtime and a secure timestamp, strict
 # verification, then notarization, stapling and Gatekeeper assessment of the
-# pair. ARKDECK_CODESIGN_KEYCHAIN, when set, reaches package-rust-helpers.sh
+# pair. ARKDECK_CODESIGN_KEYCHAIN, when set, reaches package-swift-helpers.sh
 # through the environment and names the keychain that holds the identity.
-rust_root="$(cd "$package_root/../../../rust" && pwd)"
-(cd "$rust_root" && cargo build --locked --release --target aarch64-apple-darwin \
-  -p arkdeck-cli -p arkdeck-agentd --bins)
-target_directory="$(cd "$rust_root" && cargo metadata --locked --format-version 1 --no-deps \
-  | plutil -extract target_directory raw -o - -)"
+swift build --package-path "$package_root" --arch arm64 -c release --product arkdeck
+swift build --package-path "$package_root" --arch arm64 -c release --product arkdeck-agentd
+bin_root="$(swift build --package-path "$package_root" --arch arm64 -c release --show-bin-path)"
 staging_root="$(mktemp -d "${TMPDIR:-/tmp}/arkdeck-helper-build.XXXXXX")"
-bash "$distribution_root/package-rust-helpers.sh" \
-  "$target_directory/aarch64-apple-darwin/release" "$staging_root" \
+bash "$distribution_root/package-swift-helpers.sh" \
+  "$bin_root" "$staging_root" \
   "$cli_profile" "$daemon_profile" "$identity" --timestamp
 cli_bundle="$staging_root/ArkDeckCLI.app"
 archive="$staging_root/ArkDeckCLI-notarization.zip"
