@@ -723,12 +723,13 @@ struct AutoUpdateContractTests {
     let package = try String(
       contentsOf: repository.appending(path: "apple/Packages/ArkDeckKit/Package.swift"),
       encoding: .utf8)
+    let arkForgeRevision = "7acffa36dee527e9b2679b93d922cde54c369971"
     let arkTraceRevision = "1d0e02fbe571fe5af6a99b6fe2b3c764fc488400"
     #expect(
-      package.components(separatedBy: ".package(").count - 1 == 6,
+      package.components(separatedBy: ".package(").count - 1 == 7,
       "the package's direct remote-source dependency set is closed")
-    // The ArkForge Swift SDK left with the Swift Runtime (CHG-2026-074).
-    #expect(!package.contains("ArkDeck/ArkForge"))
+    #expect(package.contains("https://github.com/ArkDeck/ArkForge.git"))
+    #expect(package.contains("revision: \"\(arkForgeRevision)\""))
     #expect(package.contains("https://github.com/ArkDeck/ArkTrace.git"))
     #expect(package.contains("revision: \"\(arkTraceRevision)\""))
     for dependency in [
@@ -748,6 +749,9 @@ struct AutoUpdateContractTests {
       as? [String: Any]
     let pins = try #require(packageResolution?["pins"] as? [[String: Any]])
     let expectedPins: [String: (location: String, revision: String, version: String?)] = [
+      "arkforge": (
+        "https://github.com/ArkDeck/ArkForge.git",
+        arkForgeRevision, nil),
       "arktrace": (
         "https://github.com/ArkDeck/ArkTrace.git",
         arkTraceRevision, nil),

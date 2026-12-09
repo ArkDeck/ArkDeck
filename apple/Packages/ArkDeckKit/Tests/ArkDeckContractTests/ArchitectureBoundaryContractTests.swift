@@ -141,9 +141,19 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
     XCTAssertEqual(
       unknown, [],
       "Package.swift declares unknown target(s) outside docs/ArchitectureRules.md: \(unknown.sorted())")
-    for coreTarget in ["ArkDeckCore", "ArkDeckClientKit", "ArkDeckTraceAdapter"] {
-      XCTAssertNotNil(targets[coreTarget], "\(coreTarget) is missing from Package.swift")
-    }
+    XCTAssertEqual(
+      Set(targets.keys), known,
+      "Package.swift targets drifted from the pure-Swift macOS architecture matrix (CHG-2026-089)")
+    let manifest = try manifestText()
+    XCTAssertTrue(
+      manifest.contains(#".executable(name: "arkdeck","#),
+      "pure Swift arkdeck CLI executable must be declared")
+    XCTAssertTrue(
+      manifest.contains(#".executable(name: "arkdeck-agentd","#),
+      "pure Swift arkdeck-agentd daemon executable must be declared")
+    XCTAssertTrue(
+      manifest.contains("https://github.com/ArkDeck/ArkForge.git"),
+      "ArkForge SwiftPM SDK pin must be declared")
     for (name, path) in Self.forbiddenTargets {
       XCTAssertNil(targets[name], "\(name) is permanently forbidden (CHG-2026-064)")
       XCTAssertFalse(
@@ -531,5 +541,65 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
       lines.append(text)
     }
     return lines.joined(separator: "\n")
+  }
+}
+
+/// `AFA-AC-1`: Rockchip lowering remains outside product Swift code; `arkforged`
+/// owns the complete RockUSB protocol vocabulary (CHG-2026-059).
+final class RockchipLoweringRemovalContractTests: XCTestCase {
+
+  private func productSwiftFiles() throws -> [(path: String, source: String)] {
+    let root = URL(filePath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .appending(path: "Sources", directoryHint: .isDirectory)
+    var out: [(String, String)] = []
+    let walker = FileManager.default.enumerator(
+      at: root, includingPropertiesForKeys: nil)
+    while let url = walker?.nextObject() as? URL {
+      guard url.pathExtension == "swift" else { continue }
+      out.append((url.path, try String(contentsOf: url, encoding: .utf8)))
+    }
+    return out
+  }
+
+  private func codeOnly(_ source: String) -> String {
+    source.split(separator: "\n", omittingEmptySubsequences: false)
+      .map { line -> Substring in
+        let trimmed = line.drop(while: { $0 == " " })
+        if trimmed.hasPrefix("//") { return "" }
+        if let comment = line.range(of: "//") { return line[line.startIndex..<comment.lowerBound] }
+        return line
+      }
+      .joined(separator: "\n")
+  }
+
+  func testProductCodeNeverPhrasesARockchipWriteOrSectorRead() throws {
+    let delegated = [
+      "\"ld\"", "\"rd\"", "\"wlx\"", "\"wl\"", "\"rl\"", "\"ppt\"",
+      "\"db\"", "\"gpt\"", "\"ul\"", "\"ef\"",
+    ]
+    for (path, source) in try productSwiftFiles() {
+      let code = codeOnly(source)
+      for verb in delegated {
+        XCTAssertFalse(
+          code.contains(verb),
+          "\(path) phrases \(verb) as an argv element; that lowering is arkforged's "
+            + "(CHG-2026-059)")
+      }
+    }
+  }
+
+  func testTheReadDomainLessonSurvivedItsCode() throws {
+    let repoRoot = URL(filePath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+    let index = repoRoot.appending(path: "docs/design/rockchip-read-domain.md")
+    let text = try String(contentsOf: index, encoding: .utf8)
+    XCTAssertTrue(text.contains("AD-006"), "the read-domain index must cite AD-006")
+    XCTAssertTrue(text.contains("AD-019"), "and its independent reproduction, AD-019")
+    XCTAssertTrue(text.contains("0xCC"), "and name what the window returns")
+    XCTAssertTrue(text.contains("65536"), "and where the window ends")
   }
 }

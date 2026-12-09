@@ -12,7 +12,7 @@
 
 ## TASK-MPS-002 — Restore deleted Swift Runtime, Daemon, and CLI modules from 32db20b10~1
 
-- Status:ready
+- Status:done
 - Objective: extract only the deleted backend Swift modules and test fixtures from `32db20b10~1` into `apple/Packages/ArkDeckKit/` without overwriting `HEAD` `ArkDeckCore`, `ArkDeckClientKit`, `ArkDeckTraceAdapter`, or `apple/ArkDeckApp/`; adapt to Swift 6.4 / macOS 27 and current `ArkDeckCore` types; connect pinned `ArkForge` SwiftPM SDK without Cargo.
 - Scope: `apple/Packages/ArkDeckKit/Package.swift`, `apple/Packages/ArkDeckKit/Package.resolved`, `apple/ArkDeck.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`, restored `Sources/**`, `LaunchAgents/**`, `Tests/**`, and contract/auto-update pin tests.
 - Allowed paths: `apple/Packages/ArkDeckKit/**`, `apple/ArkDeck.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`, `openspec/changes/chg-2026-089-macos-pure-swift-convergence/**`.
