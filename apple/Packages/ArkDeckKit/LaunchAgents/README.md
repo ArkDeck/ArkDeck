@@ -16,8 +16,8 @@ HDC 执行路径。
    `ARKDECK_DAEMON_PROVISIONING_PROFILE`；先用 `xcrun notarytool store-credentials`
    保存公证凭据，再把 profile 名称传入 `ARKDECK_NOTARY_KEYCHAIN_PROFILE`，运行
    `Distribution/macOS/build-helpers.sh`。脚本会核对两份 profile 的 Team、application
-   identifier 和共享 Keychain group，用 Cargo 构建 arm64 Release 的 Rust `arkdeck`/`arkdeck-agentd`，
-   经共享布局步骤 `package-rust-helpers.sh` 生成带 hardened runtime 的 `ArkDeckCLI.app`，在
+   identifier 和共享 Keychain group，用 SwiftPM 构建 arm64 Release 的 `arkdeck`/`arkdeck-agentd`，
+   经共享布局步骤 `package-swift-helpers.sh` 生成带 hardened runtime 的 `ArkDeckCLI.app`，在
    `Contents/Helpers` 内嵌、逐层签名 `ArkDeckAgent.app`，最后完成 notarization、staple 和
    Gatekeeper assessment。未提供 Apple 授权的 profile 或公证凭据时不会产出发布 helper。
 3. 从已签名 CLI helper 运行：
@@ -38,25 +38,17 @@ ARKDECK_LOCAL_HELPER_OUTPUT=/absolute/output-directory \
 Distribution/macOS/build-local-helpers.sh
 ```
 
-该脚本用 Cargo 构建 arm64 Debug 的 Rust `arkdeck`/`arkdeck-agentd`，经发布路径同一布局步骤复用
-Info.plist、code-sign helper 资源、entitlements、Developer ID 和 hardened runtime，逐层执行严格
-codesign 校验。它明确使用 `timestamp=none`，不执行 notarization、staple 或 Gatekeeper distribution
-assessment，并在输出根写入 `LOCAL-DEVELOPMENT-BUILD.txt`；产物只可用于当前 Mac 的 `runtime service
-update` 与 CLI 验证，绝不是发布物。正式发布仍只能运行 `build-helpers.sh`，其公证要求没有本地绕过开关。
-构建本身不安装或切换 Runtime。Cargo 的 `CARGO_TARGET_DIR` 配置会被遵守。
+该脚本用 SwiftPM 构建 arm64 Debug 的 `arkdeck`/`arkdeck-agentd`，经发布路径同一布局步骤复用
+Info.plist、SwiftPM 资源包（含 OpenHarmony code-sign helper 与 LaunchAgent plist）、entitlements、
+Developer ID 和 hardened runtime，逐层执行严格 codesign 校验。它明确使用 `timestamp=none`，
+不执行 notarization、staple 或 Gatekeeper distribution assessment，并在输出根写入
+`LOCAL-DEVELOPMENT-BUILD.txt`；产物只可用于当前 Mac 的 `runtime service update` 与 CLI 验证，
+绝不是发布物。正式发布仍只能运行 `build-helpers.sh`，其公证要求没有本地绕过开关。构建本身不安装或
+切换 Runtime。
 
-两个脚本只构建 Rust helper 对（TASK-XPA-017 退役了 Swift helper 构建与 Rust daemon 的 façade 模式，
-`ARKDECK_HELPER_RUNTIME` 与 `ARKDECK_ROLLBACK_HELPER` 不再读取）。包结构、Info.plist、provisioning
-profile、entitlements 与可执行名同原 Swift helper（只少了只有 Swift 读的 SwiftPM 资源，daemon 仍带
-OpenHarmony code-sign helper）；Rust daemon 包不含 façade。按维护者 2026-09-28 裁决（P8）不保留也不另建
-Swift 回滚 helper：回滚目标是切换前安装态的 helper（Swift daemon + 已签名 `arkdeck-facade`），由
-`runtime service update` 留在 `Helpers/.rollback`，维护者另用 `ditto` 留一份；Rust CLI 的
-`runtime service update --daemon <该 bundle>` 仍按原样安装它（plist 指向 `arkdeck-facade` 并以
-`ARKDECK_SWIFT_SHA256` 钉住同包的 Swift daemon）。发布 DMG（App、这对 helper 与 ArkForge.bundle）由
-`hack/release/build_macos_release.py` 调用 `build-helpers.sh` 产出，见 `docs/release/macos-install.md`。
-`Distribution/macOS/build-unsigned-rust-helpers.sh` 用同一布局步骤产出 ad hoc 签名、占位 profile 的
-一对 helper，输出根写有 `UNSIGNED-STRUCTURE-CHECK-ONLY.txt`，只供
-`Distribution/macOS/check-rust-helpers.py` 检查结构；生产 helper 校验会拒绝它，不可分发或安装。
+两个脚本仅构建纯 Swift helper 对（CHG-2026-089 收敛为纯 macOS + 纯 Swift 架构）。发布 DMG（App、
+这对 helper 与 `ArkForge.bundle`）由 `hack/release/build_macos_release.py` 调用
+`build-helpers.sh` 产出，见 `docs/release/macos-install.md`。
 
 `install` 会严格验证 helper bundle 的 Developer ID、Team、bundle ID、hardened runtime、
 embedded provisioning profile 和共享 Keychain entitlement，再哈希 daemon/HDC，把完整 daemon

@@ -1,14 +1,6 @@
 // swift-tools-version: 6.4
 
 import PackageDescription
-import Foundation
-
-// The native product is available only with a matching staged ArkTrace SDK.
-let nativeTraceSDK = ProcessInfo.processInfo.environment["ARKTRACE_RUST_XCFRAMEWORK"] != nil
-let nativeTraceDependencies: [Target.Dependency] = nativeTraceSDK
-  ? [.product(name: "ArkTraceRustRuntime", package: "ArkTrace")] : []
-let nativeTraceSettings: [SwiftSetting] = nativeTraceSDK
-  ? [.define("ARKTRACE_NATIVE_RUNTIME")] : []
 
 // Pure macOS + pure Swift architecture (CHG-2026-089): the App side
 // (ArkDeckClientKit, ArkDeckCore, ArkDeckTraceAdapter) and the Runtime /
@@ -153,8 +145,8 @@ let package = Package(
         .product(name: "ArkTraceAppSupport", package: "ArkTrace"),
         .product(name: "ArkTraceCore", package: "ArkTrace"),
         .product(name: "ArkTraceRuntime", package: "ArkTrace"),
-      ] + nativeTraceDependencies,
-      swiftSettings: swiftSettings + nativeTraceSettings),
+      ],
+      swiftSettings: swiftSettings),
     .executableTarget(
       name: "ArkDeckCLI",
       dependencies: [
@@ -246,8 +238,8 @@ let package = Package(
         .product(name: "ArkTraceAppSupport", package: "ArkTrace"),
         .product(name: "ArkTraceCore", package: "ArkTrace"),
         .product(name: "ArkTraceRuntime", package: "ArkTrace"),
-      ] + nativeTraceDependencies,
-      swiftSettings: swiftSettings + nativeTraceSettings),
+      ],
+      swiftSettings: swiftSettings),
     .testTarget(
       name: "ArkDeckContractTests",
       dependencies: [

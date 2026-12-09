@@ -228,12 +228,13 @@ final class LaunchAgentServiceContractTests: XCTestCase {
     }
     let releaseScript = try String(
       contentsOf: distribution.appending(path: "build-helpers.sh"), encoding: .utf8)
-    // TASK-XPA-017 retired the Swift helper build and its Rust facade: both
-    // scripts build only the Rust pair, through the shared layout step.
+    // CHG-2026-089: both scripts build the pure-Swift arm64 helper pair
+    // (`arkdeck` + `arkdeck-agentd`) through the shared layout step with zero
+    // Cargo/Rust invocations.
     for requiredStep in [
       "security cms -D",
-      "cargo build --locked --release --target aarch64-apple-darwin",
-      "-p arkdeck-cli -p arkdeck-agentd --bins",
+      "swift build --package-path \"$package_root\" --arch arm64 -c release --product arkdeck",
+      "swift build --package-path \"$package_root\" --arch arm64 -c release --product arkdeck-agentd",
       "xcrun notarytool submit",
       "xcrun stapler staple",
       "spctl --assess --type execute",
@@ -248,7 +249,8 @@ final class LaunchAgentServiceContractTests: XCTestCase {
     for requiredStep in [
       "security cms -D",
       "security find-identity -v -p codesigning",
-      "cargo build --locked --target aarch64-apple-darwin",
+      "swift build --package-path \"$package_root\" --arch arm64 -c debug --product arkdeck",
+      "swift build --package-path \"$package_root\" --arch arm64 -c debug --product arkdeck-agentd",
       "--timestamp=none",
       "LOCAL-DEVELOPMENT-BUILD.txt",
       "-e \"$output_root\" || -L \"$output_root\"",
@@ -268,11 +270,6 @@ final class LaunchAgentServiceContractTests: XCTestCase {
         "release helper pipeline must retain \(releaseOnlyStep)")
     }
 
-    // CHG-2026-074 M5 (G5 slice 20a): the Rust helper release notarizes,
-    // staples and assesses the pair once, through the layout step it shares
-    // with the unsigned structure check. Neither that step nor the check
-    // reaches a release step. It retains no Swift helper (maintainer ruling
-    // 2026-09-28, P8), and no script builds a Swift helper or a facade.
     for releaseStep in [
       "xcrun notarytool submit", "xcrun stapler staple", "spctl --assess --type execute",
     ] {
@@ -280,54 +277,37 @@ final class LaunchAgentServiceContractTests: XCTestCase {
         releaseScript.components(separatedBy: releaseStep).count - 1, 1,
         "the helper release must retain \(releaseStep) for the one bundle it ships")
     }
+    let swiftLayoutStep = "bash \"$distribution_root/package-swift-helpers.sh\""
+    let layoutScript = try String(
+      contentsOf: distribution.appending(path: "package-swift-helpers.sh"), encoding: .utf8)
     for script in [releaseScript, localScript] {
+      XCTAssertTrue(
+        script.contains(swiftLayoutStep),
+        "helper build scripts must lay out the pair through package-swift-helpers.sh")
       for retired in [
-        "ARKDECK_ROLLBACK_HELPER", "ARKDECK_HELPER_RUNTIME", "swift build", "package-macos-facade.sh",
+        "ARKDECK_ROLLBACK_HELPER", "ARKDECK_HELPER_RUNTIME", "cargo build",
+        "package-rust-helpers.sh", "package-macos-facade.sh",
       ] {
         XCTAssertFalse(script.contains(retired), "the helper builds must not reach \(retired)")
       }
     }
-    let rustLayoutStep = "bash \"$distribution_root/package-rust-helpers.sh\""
-    XCTAssertTrue(
-      releaseScript.contains(rustLayoutStep),
-      "the Rust helper release must lay out the pair through the shared step")
-    let unsignedScript = try String(
-      contentsOf: distribution.appending(path: "build-unsigned-rust-helpers.sh"), encoding: .utf8)
-    for requiredStep in [
-      rustLayoutStep, "- --timestamp=none", "UNSIGNED-STRUCTURE-CHECK-ONLY.txt",
-    ] {
-      XCTAssertTrue(
-        unsignedScript.contains(requiredStep),
-        "the unsigned structure check must retain \(requiredStep)")
-    }
-    let layoutScript = try String(
-      contentsOf: distribution.appending(path: "package-rust-helpers.sh"), encoding: .utf8)
     for releaseOnlyStep in [
       "ARKDECK_NOTARY_KEYCHAIN_PROFILE", "ARKDECK_CODESIGN_IDENTITY", "notarytool", "stapler",
       "spctl",
     ] {
       XCTAssertFalse(
-        unsignedScript.contains(releaseOnlyStep),
-        "the unsigned structure check must never reach release step \(releaseOnlyStep)")
-      XCTAssertFalse(
         layoutScript.contains(releaseOnlyStep),
-        "the shared Rust layout step must leave release step \(releaseOnlyStep) to its caller")
+        "the shared Swift layout step must leave release step \(releaseOnlyStep) to its caller")
     }
-  }
-
-  func testLocalRustHelperBuildPublishesOnlyAfterItsBuildAndSigningGates() throws {
-    let process = Process()
-    process.executableURL = URL(filePath: "/usr/bin/python3")
-    process.arguments = [
-      packageRoot.appending(path: "Distribution/macOS/test-local-rust-helpers.py").path
-    ]
-    let output = Pipe()
-    process.standardOutput = output
-    process.standardError = output
-    try process.run()
-    let bytes = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    XCTAssertEqual(process.terminationStatus, 0, String(decoding: bytes, as: UTF8.self))
+    for requiredResource in [
+      "ArkDeckKit_ArkDeckWorkflows.bundle",
+      "ArkDeckKit_ArkDeckLaunchAgent.bundle",
+      "codesign --verify --strict --deep --verbose=2",
+    ] {
+      XCTAssertTrue(
+        layoutScript.contains(requiredResource),
+        "package-swift-helpers.sh must retain \(requiredResource)")
+    }
   }
 
   func testProductionInstallerRejectsAnUnsignedHelperBeforeLaunchctl() throws {

@@ -1,10 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-# Builds a provisioned Rust helper pair for this Mac only. Release distribution
-# remains exclusively owned by build-helpers.sh, which requires timestamping,
-# notarization, stapling and Gatekeeper assessment. The Swift helper build and
-# its Rust transport facade are retired (TASK-XPA-017).
+# Builds a provisioned pure-Swift helper pair for this Mac only. Release
+# distribution remains exclusively owned by build-helpers.sh, which requires
+# timestamping, notarization, stapling and Gatekeeper assessment (CHG-2026-089).
 distribution_root="$(cd "$(dirname "$0")" && pwd)"
 package_root="$(cd "$distribution_root/../.." && pwd)"
 output_root="${ARKDECK_LOCAL_HELPER_OUTPUT:-$package_root/.build/arkdeck-macos-local-helpers}"
@@ -83,15 +82,13 @@ validate_profile "cli" "$cli_profile" "$team_identifier.com.arkdeck.cli"
 validate_profile "daemon" "$daemon_profile" "$team_identifier.com.arkdeck.agentd"
 
 # The provisioned local pair uses the release layout with debug binaries
-# and no timestamp. It retains no Swift helper, as the release does not.
-rust_root="$(cd "$package_root/../../../rust" && pwd)"
-(cd "$rust_root" && cargo build --locked --target aarch64-apple-darwin \
-  -p arkdeck-cli -p arkdeck-agentd --bins)
-target_directory="$(cd "$rust_root" && cargo metadata --locked --format-version 1 --no-deps \
-  | plutil -extract target_directory raw -o - -)"
+# and no timestamp.
+swift build --package-path "$package_root" --arch arm64 -c debug --product arkdeck
+swift build --package-path "$package_root" --arch arm64 -c debug --product arkdeck-agentd
+bin_root="$(swift build --package-path "$package_root" --arch arm64 -c debug --show-bin-path)"
 staging_root="$(mktemp -d "${TMPDIR:-/tmp}/arkdeck-local-helper-build.XXXXXX")"
-bash "$distribution_root/package-rust-helpers.sh" \
-  "$target_directory/aarch64-apple-darwin/debug" "$staging_root" \
+bash "$distribution_root/package-swift-helpers.sh" \
+  "$bin_root" "$staging_root" \
   "$cli_profile" "$daemon_profile" "$identity" --timestamp=none
 printf '%s\n' \
   "LOCAL DEVELOPMENT BUILD — not notarized, not stapled, and not for distribution." \
