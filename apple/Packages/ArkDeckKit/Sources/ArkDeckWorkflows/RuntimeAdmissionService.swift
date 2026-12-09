@@ -10,9 +10,11 @@ import ArkDeckStorage
 import Foundation
 
 struct RuntimeAdmissionService: Sendable {
+  let stateDirectory: URL
   private let repository: RuntimeJobRepository
 
   init(stateDirectory: URL) throws {
+    self.stateDirectory = stateDirectory
     repository = try RuntimeJobRepository(stateDirectory: stateDirectory)
   }
 

@@ -460,7 +460,13 @@ private enum SessionManifestJournalValidator {
       binding.removeValue(forKey: "revision")
       bindingsByRevision[revision] = .object(binding)
     }
-    let bindingRevisions = Set(bindingsByRevision.keys)
+    var bindingRevisions = Set(bindingsByRevision.keys)
+    if originalTarget["kind"] == .string("unresolved"),
+      let snapshot = try? originalTarget.manifestObject("identitySnapshot"),
+      let unresolvedRevision = try? snapshot.manifestInteger("bindingRevision")
+    {
+      bindingRevisions.insert(Int(unresolvedRevision))
+    }
 
     var stepsByID: [String: [String: JSONValue]] = [:]
     for value in stepValues {
@@ -762,36 +768,38 @@ private enum LockedSessionManifestValidator {
     }
 
     let target = try object.manifestObject("originalTarget")
-    try validateTarget(target, simulated: mode == "simulated")
-    let isHostTarget = (try? enumValue(target, "kind", ["real", "synthetic", "host"])) == "host"
+    try validateTarget(
+      target, simulated: mode == "simulated", mode: mode, status: status, certainty: certainty,
+      disposition: disposition)
+    let targetKind = try enumValue(target, "kind", ["real", "synthetic", "host", "unresolved"])
+    let isHostTarget = targetKind == "host"
+    let isUnresolvedTarget = targetKind == "unresolved"
     let bindings = try object.manifestArray("bindingHistory")
-    // A host Session has no device to bind, so an empty binding history is
-    // the honest record. Every other target still has to name the binding it
+    // A host Session has no device to bind, and a retained-risk archive carries
+    // no fresh binding history. Every other target must name the binding it
     // executed under: an empty history there would hide one.
-    guard isHostTarget || !bindings.isEmpty else {
-      throw failure("bindingHistory must not be empty")
-    }
-    guard !isHostTarget || bindings.isEmpty else {
-      throw failure("host Session cannot declare a device binding history")
+    guard (isHostTarget || isUnresolvedTarget) == bindings.isEmpty else {
+      throw failure(
+        isHostTarget || isUnresolvedTarget
+          ? "host or unresolved Session cannot declare a device binding history"
+          : "bindingHistory must not be empty")
     }
     for value in bindings {
       guard case .object(let binding) = value else { throw failure("binding must be object") }
       try validateBinding(binding, simulated: mode == "simulated")
     }
+    let toolchain = try object.manifestObject("toolchain")
     try validateToolchain(
-      try object.manifestObject("toolchain"),
-      simulated: mode == "simulated", host: isHostTarget)
-    try validateWorkflow(try object.manifestObject("workflow"), simulated: mode == "simulated")
+      toolchain, simulated: mode == "simulated", host: isHostTarget, unresolved: isUnresolvedTarget)
+    let workflow = try object.manifestObject("workflow")
+    try validateWorkflow(workflow, simulated: mode == "simulated")
 
     let steps = try object.manifestArray("steps")
     try steps.forEach(validateStep)
-    let toolchain = try object.manifestObject("toolchain")
-    if toolchain["kind"] == .string("runtimeProvider") {
+    if toolchain["kind"] == .string("runtimeProvider") || isUnresolvedTarget {
       guard mode == "execute", !isHostTarget else {
         throw failure("Runtime Provider audit requires a real execution")
       }
-      let audit = try object.manifestObject("runtimeAuthority")
-      try validateRuntimeAuthority(audit)
       func isMutation(_ value: JSONValue) -> Bool {
         guard case .object(let row) = value else { return false }
         let declaration: [String: JSONValue]
@@ -804,12 +812,53 @@ private enum LockedSessionManifestValidator {
           || declaration["effect"] == .string("destructive")
       }
       let compensationRows = try object.manifestArray("compensations")
-      if steps.contains(where: isMutation) || compensationRows.contains(where: isMutation) {
-        guard audit["kind"] == .string("runtimeCapability")
-        else { throw failure("device mutation requires consumed Runtime capability audit") }
+      let hasMutation =
+        steps.contains(where: isMutation) || compensationRows.contains(where: isMutation)
+      if object["runtimeAuthority"] == .null {
+        guard !isUnresolvedTarget,
+          !hasMutation,
+          compensationRows.isEmpty,
+          certainty == "confirmed",
+          status == "failed" || status == "cancelled",
+          steps.allSatisfy({ value in
+            guard case .object(let step) = value else { return false }
+            return (try? step.manifestArray("compensationDescriptors").isEmpty) ?? false
+          })
+        else {
+          throw failure("explicit null runtimeAuthority is only valid for confirmed pre-consume failures")
+        }
+      } else {
+        let audit = try object.manifestObject("runtimeAuthority")
+        try validateRuntimeAuthority(audit)
+        if hasMutation || isUnresolvedTarget {
+          guard audit["kind"] == .string("runtimeCapability")
+          else { throw failure("device mutation requires consumed Runtime capability audit") }
+        }
       }
     } else if object["runtimeAuthority"] != nil {
       throw failure("Runtime authority audit requires a Runtime Provider toolchain")
+    }
+    if isUnresolvedTarget {
+      let workflowKind = try workflow.manifestString("kind")
+      let allowedArchiveOps: Set<String> = [
+        "flash.full-restore@1", "flash.dayu200", "flash.dayu200@1", "flash.recommission@1",
+      ]
+      guard allowedArchiveOps.contains(workflowKind),
+        try workflow.manifestString("providerIdentity") == "arkforge",
+        try toolchain.manifestString("profileIdentifier") == workflowKind,
+        try object.manifestArray("compensations").isEmpty,
+        steps.allSatisfy({ value in
+          guard case .object(let step) = value else { return false }
+          return (try? step.manifestArray("compensationDescriptors").isEmpty) ?? false
+        }),
+        steps.contains(where: { value in
+          guard case .object(let step) = value else { return false }
+          return step["effect"] == .string("destructive")
+            && step["outcomeCertainty"] == .string("outcomeUnknown")
+        })
+      else {
+        throw failure("unresolved retained-risk archive workflow or steps are invalid")
+      }
     }
     if isHostTarget {
       // The host branch is only honest while nothing in it could have touched
@@ -841,15 +890,22 @@ private enum LockedSessionManifestValidator {
 
     try validateFailure(object["failure"]!)
     try validateRecovery(object["recovery"]!)
+    let unresolvedBindingRevision: Int64? =
+      isUnresolvedTarget
+      ? (try? target.manifestObject("identitySnapshot").manifestInteger("bindingRevision"))
+      : nil
     try validateRelationships(
-      runtimeProvider: toolchain["kind"] == .string("runtimeProvider")
+      runtimeProvider: (toolchain["kind"] == .string("runtimeProvider")
+        || toolchain["kind"] == .string("unavailable"))
         && (try? object.manifestObject("runtimeAuthority"))?["kind"] == .string("runtimeCapability")
         ? toolchain["providerIdentity"] : nil,
+      unresolvedBindingRevision: unresolvedBindingRevision,
       bindings: bindings, steps: steps, parameters: parameters,
       compensations: compensations, confirmations: confirmations,
       artifacts: artifacts, recovery: object["recovery"]!)
     try validateConditionals(
       object: object, status: status, mode: mode, authority: authority, certainty: certainty,
+      unresolved: isUnresolvedTarget,
       steps: steps, parameters: parameters, compensations: compensations)
     if mode == "simulated" {
       for value in steps {
@@ -866,16 +922,43 @@ private enum LockedSessionManifestValidator {
     }
   }
 
-  private static func validateTarget(_ object: [String: JSONValue], simulated: Bool) throws {
+  private static func validateTarget(
+    _ object: [String: JSONValue],
+    simulated: Bool,
+    mode: String,
+    status: String,
+    certainty: String,
+    disposition: String
+  ) throws {
     try object.manifestRequireKeys(["kind", "connectKey", "transport", "identitySnapshot"])
-    let kind = try enumValue(object, "kind", ["real", "synthetic", "host"])
+    let kind = try enumValue(object, "kind", ["real", "synthetic", "host", "unresolved"])
     let transport = try enumValue(
-      object, "transport", ["usb", "tcp", "uart", "synthetic", "host"])
+      object, "transport", ["usb", "tcp", "uart", "synthetic", "host", "unknown"])
     let connectKey = try object.manifestNullableString("connectKey")
-    guard !(try object.manifestObject("identitySnapshot")).isEmpty else {
+    let snapshot = try object.manifestObject("identitySnapshot")
+    guard !snapshot.isEmpty else {
       throw failure("identitySnapshot must not be empty")
     }
-    if simulated {
+    if kind == "unresolved" {
+      guard mode == "execute", status == "interrupted", certainty == "outcomeUnknown",
+        disposition == "archived", transport == "unknown", connectKey == nil
+      else {
+        throw failure("unresolved target requires an archived outcomeUnknown interrupted execution")
+      }
+      try snapshot.manifestRequireKeys([
+        "source", "targetId", "stableIdentitySHA256", "bindingRevision",
+      ])
+      guard try snapshot.manifestString("source") == "originalUnknownJob",
+        try snapshot.manifestInteger("bindingRevision") > 0
+      else {
+        throw failure("unresolved target identitySnapshot is invalid")
+      }
+      try SessionStorageValidation.identifier(
+        try snapshot.manifestString("targetId"), field: "originalTarget.identitySnapshot.targetId")
+      try SessionStorageValidation.sha256(
+        try snapshot.manifestString("stableIdentitySHA256"),
+        field: "originalTarget.identitySnapshot.stableIdentitySHA256")
+    } else if simulated {
       guard kind == "synthetic", transport == "synthetic", connectKey == nil else {
         throw failure("simulated target must be synthetic")
       }
@@ -925,17 +1008,31 @@ private enum LockedSessionManifestValidator {
   }
 
   private static func validateToolchain(
-    _ object: [String: JSONValue], simulated: Bool, host: Bool
+    _ object: [String: JSONValue], simulated: Bool, host: Bool, unresolved: Bool
   ) throws {
     let allowed: Set<String> = [
       "kind", "source", "path", "sha256", "clientVersion", "serverVersion", "daemonVersion",
       "endpoint", "serverGeneration", "serverOwnership",
-      "providerIdentity", "profileIdentifier", "reportedVersion",
+      "providerIdentity", "profileIdentifier", "reportedVersion", "reason",
     ]
     guard Set(object.keys).isSubset(of: allowed), object["kind"] != nil else {
       throw failure("unknown or missing toolchain field")
     }
-    let kind = try enumValue(object, "kind", ["hdc", "hostTool", "runtimeProvider", "none"])
+    let kind = try enumValue(
+      object, "kind", ["hdc", "hostTool", "runtimeProvider", "none", "unavailable"])
+    guard unresolved == (kind == "unavailable") else {
+      throw failure("unavailable toolchain is valid only for unresolved archive targets")
+    }
+    if kind == "unavailable" {
+      try object.manifestRequireKeys(["kind", "providerIdentity", "profileIdentifier", "reason"])
+      guard try object.manifestString("providerIdentity") == "arkforge",
+        try object.manifestString("reason") == "archiveHasNoFreshDeviceOrToolProof",
+        !(try object.manifestString("profileIdentifier")).isEmpty
+      else {
+        throw failure("unavailable toolchain fields are invalid")
+      }
+      return
+    }
     if kind == "none" {
       // Nothing external ran. That is true of a simulated Session, and of a
       // host Session whose work happened inside this process; it is never
@@ -1306,6 +1403,7 @@ private enum LockedSessionManifestValidator {
 
   private static func validateRelationships(
     runtimeProvider: JSONValue?,
+    unresolvedBindingRevision: Int64?,
     bindings: [JSONValue],
     steps: [JSONValue],
     parameters _: [JSONValue],
@@ -1316,6 +1414,9 @@ private enum LockedSessionManifestValidator {
   ) throws {
     var previousRevision: Int64?
     var bindingRevisions = Set<Int64>()
+    if let unresolvedBindingRevision {
+      bindingRevisions.insert(unresolvedBindingRevision)
+    }
     for bindingValue in bindings {
       guard case .object(let binding) = bindingValue else { continue }
       let revision = try binding.manifestInteger("revision")
@@ -1529,6 +1630,7 @@ private enum LockedSessionManifestValidator {
     mode: String,
     authority: String,
     certainty: String,
+    unresolved: Bool,
     steps: [JSONValue],
     parameters: [JSONValue],
     compensations: [JSONValue]
@@ -1539,7 +1641,7 @@ private enum LockedSessionManifestValidator {
     // device branch; a bare standardAgent Manifest retains its restrictions.
     let consumedRuntimeAuthority: Bool = {
       guard case .object(let tool)? = object["toolchain"],
-        tool["kind"] == .string("runtimeProvider"),
+        tool["kind"] == .string("runtimeProvider") || tool["kind"] == .string("unavailable"),
         case .object(let audit)? = object["runtimeAuthority"]
       else { return false }
       return audit["kind"] == .string("runtimeCapability")
@@ -1571,6 +1673,19 @@ private enum LockedSessionManifestValidator {
         !(try recovery.manifestStringArray("abandonAuditEventIds")).isEmpty,
         !recovery["userConfirmation"]!.manifestIsNull
       else { throw failure("interrupted recovery mismatch") }
+      if unresolved {
+        let hazards = try recovery.manifestArray("deviceHazards")
+        let guide = try recovery.manifestObject("recoveryGuide")
+        guard try recovery.manifestString("managedHostProcessState") == "stillRunningUnknown",
+          !hazards.isEmpty,
+          hazards.allSatisfy({ value in
+            guard case .object(let hazard) = value else { return false }
+            return hazard["severity"] == .string("blocking")
+              && hazard["outcomeCertainty"] == .string("outcomeUnknown")
+          }),
+          guide["automaticRecoveryAvailable"] == .bool(false)
+        else { throw failure("unresolved retained-risk recovery mismatch") }
+      }
     }
 
     for stepValue in steps {

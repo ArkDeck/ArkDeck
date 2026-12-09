@@ -15,8 +15,12 @@ extension RuntimeCLI {
         "export",
         rest: original,
         command: "diagnostics.export",
-        requiredSourceOperation:
-          DiagnosticSessionOfflineInspector.operationReference)
+        requiredSourceOperations:
+          DiagnosticSessionOfflineInspector.supportedOperations)
+      return
+    }
+    if verb == "session" {
+      try runDiagnosticsSession(original)
       return
     }
 
@@ -176,6 +180,63 @@ extension RuntimeCLI {
     }
   }
 
+  private static func runDiagnosticsSession(_ arguments: [String]) throws {
+    guard let verb = arguments.first, ["status", "mark", "stop"].contains(verb) else {
+      throw CLIError(
+        exitCode: EX_USAGE,
+        message: "missing diagnostics session subcommand (status|mark|stop)")
+    }
+    var rest = Array(arguments.dropFirst())
+    var session = runtimeSession(&rest, command: "diagnostics.session.\(verb)")
+    let options = try CLIOptions(rest)
+    guard let jobID = options.value("--job"), AgentExecutionIntent.validIdentifier(jobID) else {
+      throw session.fail(
+        .invalidInput,
+        "Diagnostic Session requires an exact Job and bounded marker identity/label")
+    }
+    let timeout = options.value("--timeout") ?? "30s"
+    guard
+      let duration = CLIDuration.parse(
+        timeout,
+        maximumMilliseconds: 86_400_000)
+    else {
+      throw session.fail(
+        .invalidInput,
+        "diagnostics timeout must be a bounded duration")
+    }
+    session.client = session.client.bounded(
+      by: try AgentClientWaitDeadline(milliseconds: duration.milliseconds))
+    var fields: [String: JSONValue] = ["jobId": .string(jobID)]
+    if verb == "mark" {
+      guard let markerID = options.value("--marker-id"),
+        AgentExecutionIntent.validIdentifier(markerID)
+      else {
+        throw session.fail(
+          .invalidInput,
+          "Diagnostic Session requires an exact Job and bounded marker identity/label")
+      }
+      fields["markerId"] = .string(markerID)
+      if let label = options.value("--label") {
+        let validLabel = (1...64).contains(label.utf8.count)
+          && label.utf8.allSatisfy { byte in
+            (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
+              || byte == 32 || byte == 46 || byte == 95 || byte == 45
+          }
+        guard validLabel else {
+          throw session.fail(
+            .invalidInput,
+            "Diagnostic Session requires an exact Job and bounded marker identity/label")
+        }
+        fields["label"] = .string(label)
+      }
+    }
+    do {
+      session.emit(try session.request("diagnostic.session.\(verb)", fields))
+    } catch let error as CLIRegistryError {
+      throw session.stamped(error)
+    }
+  }
+
   private static func diagnosticsJobRequest(
     jobID: String,
     session: CLIRuntimeSession
@@ -192,9 +253,8 @@ extension RuntimeCLI {
     guard case .object(let fields) = value,
       case .object(let status)? = fields["job"],
       status["jobId"] == .string(jobID),
-      status["operation"]
-        == .string(
-          DiagnosticSessionOfflineInspector.operationReference),
+      case .string(let operation)? = status["operation"],
+      DiagnosticSessionOfflineInspector.supportedOperations.contains(operation),
       case .string(let targetID)? = status["targetId"],
       let requestValue = fields["request"]
     else {
@@ -206,8 +266,8 @@ extension RuntimeCLI {
       RuntimeOperationRequest.self,
       from: PortableCanonicalJSON.canonicalBytes(requestValue))
     guard
-      request.operation.reference
-        == DiagnosticSessionOfflineInspector.operationReference,
+      DiagnosticSessionOfflineInspector.supportedOperations.contains(request.operation.reference),
+      request.operation.reference == operation,
       request.target.targetID == targetID
     else {
       throw session.fail(

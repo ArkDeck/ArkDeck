@@ -158,6 +158,19 @@ public protocol RockchipLoaderBindingCoordinating: Sendable {
     targetID: String,
     expectedBindingRevision: Int
   ) throws -> RockchipLoaderBindingReceipt
+
+  func adoptCurrentLoader(
+    unsettledFlashJobIDs: () throws -> [String]
+  ) throws -> RockchipLoaderBindingReceipt
+}
+
+extension RockchipLoaderBindingCoordinating {
+  public func adoptCurrentLoader(
+    unsettledFlashJobIDs _: () throws -> [String]
+  ) throws -> RockchipLoaderBindingReceipt {
+    throw RockchipFlashExecutionError.admissionRejected(
+      "Loader-first adoption is not configured for this coordinator")
+  }
 }
 
 /// Runtime-owned proof that an already-adopted target's latest Loader binding
@@ -369,6 +382,192 @@ package struct ProductRockchipLoaderBindingCoordinator:
         rootURL: bindingStore.rootURL
           .appending(path: "Agentd", directoryHint: .isDirectory)
           .appending(path: "rockchip-runtime", directoryHint: .isDirectory))
+  }
+
+  static let loaderFirstEvidence = "binding:initial-mode=loader"
+
+  public func adoptCurrentLoader(
+    unsettledFlashJobIDs: () throws -> [String]
+  ) throws -> RockchipLoaderBindingReceipt {
+    if let unsettledJob = try unsettledFlashJobIDs().first {
+      throw RockchipFlashExecutionError.admissionRejected(
+        "Job \(unsettledJob) retains unsettled Flash state; first Loader adoption cannot "
+          + "create a different Target around an unproved physical association; nothing was written"
+      )
+    }
+    let identity = try freshInitialLoader()
+    let currentIdentity = SHA256Hex.string(of: Data(identity.serial.utf8))
+    let records = try targetStore.list()
+    let matching = records.filter { $0.stablePhysicalIdentitySHA256 == currentIdentity }
+    let targetID: String
+    if matching.count == 1, let existingTarget = matching.first,
+      existingTarget.isLoaderAdoption,
+      existingTarget.bindingRevision == 1,
+      existingTarget.connectKey == identity.serial
+    {
+      targetID = existingTarget.targetID
+    } else if matching.isEmpty {
+      let formatter = ISO8601DateFormatter()
+      formatter.formatOptions = [.withInternetDateTime]
+      let nowUTC = formatter.string(from: Date())
+      let adopted = try targetStore.adoptLoaderIdentity(
+        stableIdentitySHA256: currentIdentity,
+        serial: identity.serial,
+        nowUTC: nowUTC
+      ) {
+        try self.revalidateInitialLoader(expected: identity)
+      }
+      targetID = adopted.targetID
+    } else {
+      throw RockchipFlashExecutionError.admissionRejected(
+        "the Loader identity already belongs to a Target; select that Target and its exact revision"
+      )
+    }
+    try revalidateInitialLoader(expected: identity)
+    return try publishInitialLoader(targetID: targetID, identity: identity)
+  }
+
+  private func freshInitialLoader() throws -> RockchipProductUSBIdentity {
+    let identities = try usbProbe.registeredDAYU200Identities()
+    guard identities.count == 1, let identity = identities.first else {
+      throw RockchipFlashExecutionError.admissionRejected(
+        "exactly one registered Loader is required for first adoption")
+    }
+    let serialBytes = Array(identity.serial.utf8)
+    guard identity.isLoader,
+      serialBytes.count == 16,
+      serialBytes.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }),
+      !serialBytes.allSatisfy({ $0 == 48 }),
+      !serialBytes.allSatisfy({ $0 == 102 })
+    else {
+      throw RockchipFlashExecutionError.admissionRejected(
+        "first adoption requires an exact Loader with a supported hardware serial")
+    }
+    let currentIdentity = SHA256Hex.string(of: Data(serialBytes))
+    try Self.authorizeSelectedTarget(identity: identity, currentIdentity: currentIdentity)
+    do {
+      let confirmed = try loaderObserver.observeLoader(
+        stableIdentitySHA256: currentIdentity,
+        expectedUSBTopology: identity.topology,
+        requestID: "adopt-current-loader-\(currentIdentity.prefix(12))")
+      guard confirmed.serialDigestSHA256 == currentIdentity,
+        confirmed.topology == identity.topology
+      else {
+        throw RockchipFlashExecutionError.admissionRejected(
+          "Loader sources disagree during adoption")
+      }
+    } catch let error as RockchipFlashExecutionError {
+      throw error
+    } catch {
+      throw RockchipFlashExecutionError.admissionRejected(
+        "ArkForge could not confirm the exact Loader for adoption")
+    }
+    return identity
+  }
+
+  private func revalidateInitialLoader(expected: RockchipProductUSBIdentity) throws {
+    guard try freshInitialLoader() == expected else {
+      throw RockchipFlashExecutionError.admissionRejected(
+        "Loader attachment changed during adoption")
+    }
+  }
+
+  private func publishInitialLoader(
+    targetID: String,
+    identity: RockchipProductUSBIdentity
+  ) throws -> RockchipLoaderBindingReceipt {
+    let currentIdentity = SHA256Hex.string(of: Data(identity.serial.utf8))
+    let records = try targetStore.list()
+    guard let target = records.first(where: { $0.targetID == targetID }) else {
+      throw RockchipFlashExecutionError.admissionRejected("adopted Loader Target is missing")
+    }
+    let matching = records.filter {
+      $0.bindingRevision == 1 && $0.stablePhysicalIdentitySHA256 == currentIdentity
+    }
+    guard matching.map(\.targetID) == [targetID],
+      target.isLoaderAdoption,
+      target.connectKey == identity.serial
+    else {
+      throw RockchipFlashExecutionError.admissionRejected(
+        "adopted Loader Target changed before binding")
+    }
+    let existing = try bindingStore.loadIfPresent()
+    if let existing, SHA256Hex.string(of: Data(existing.serial.utf8)) == currentIdentity {
+      guard existing.revision == 1,
+        existing.evidence.contains(Self.loaderFirstEvidence),
+        try existing.coversRuntimeTarget(target),
+        try existing.matchesConfirmedLiveIdentity(identity)
+      else {
+        throw RockchipFlashExecutionError.admissionRejected(
+          "an existing binding cannot be converted to first Loader adoption")
+      }
+      let selection =
+        existing.evidence.compactMap { entry -> String? in
+          let prefix = "rebind:user-selection-sha256="
+          return entry.hasPrefix(prefix) ? String(entry.dropFirst(prefix.count)) : nil
+        }.first
+        ?? Self.selectionDigest(
+          targetID: targetID,
+          previousRevision: 1,
+          currentRevision: 1,
+          previousIdentity: currentIdentity,
+          currentIdentity: currentIdentity,
+          currentTopology: identity.topology)
+      return RockchipLoaderBindingReceipt(
+        targetID: targetID,
+        previousRevision: 1,
+        currentRevision: 1,
+        updated: false,
+        selectionEvidenceSHA256: selection)
+    }
+    let selection = Self.selectionDigest(
+      targetID: targetID,
+      previousRevision: 1,
+      currentRevision: 1,
+      previousIdentity: currentIdentity,
+      currentIdentity: currentIdentity,
+      currentTopology: identity.topology)
+    var evidence = [
+      "product:e0-iokit-single-loader-readback",
+      "usb:vendor=\(RockchipProbeEvidence.rockUSBVendorID),profile=dayu200-cross-mode",
+      Self.loaderFirstEvidence,
+      "identity:serial-sha256=\(currentIdentity)",
+      "binding:selected-target-id=\(targetID)",
+      "rebind:user-selection-sha256=\(selection)",
+    ]
+    if let existing {
+      evidence.append("binding:replaced-active-revision=\(existing.revision)")
+      evidence.append(
+        "identity:replaced-active-serial-sha256=\(SHA256Hex.string(of: Data(existing.serial.utf8)))"
+      )
+    }
+    let candidate = RockchipProductBindingSnapshot(
+      revision: 1,
+      serial: identity.serial,
+      usbTopology: identity.topology,
+      evidence: evidence)
+    try revalidateInitialLoader(expected: identity)
+    let stored: RockchipProductBindingSnapshot
+    if let existing {
+      stored = try bindingStore.activateSelectedInitialTarget(
+        expectedRevision: existing.revision,
+        expectedSerialSHA256: SHA256Hex.string(of: Data(existing.serial.utf8)),
+        with: candidate)
+    } else {
+      stored = try bindingStore.install(candidate, rebind: false).snapshot
+    }
+    guard try stored.coversRuntimeTarget(target),
+      try stored.matchesConfirmedLiveIdentity(identity)
+    else {
+      throw RockchipFlashExecutionError.productionConfigurationUnavailable(
+        "initial Loader binding did not cover the adopted Target")
+    }
+    return RockchipLoaderBindingReceipt(
+      targetID: targetID,
+      previousRevision: 1,
+      currentRevision: 1,
+      updated: true,
+      selectionEvidenceSHA256: selection)
   }
 
   public func bindCurrentLoader(

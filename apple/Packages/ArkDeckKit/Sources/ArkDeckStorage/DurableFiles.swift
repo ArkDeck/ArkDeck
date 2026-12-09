@@ -239,12 +239,19 @@ public final class FileDurableJournal: DurableJournalAppending, @unchecked Senda
   private let appendMeasurementSink: ((JournalAppendMeasurement) -> Void)?
 
   public convenience init(url: URL, faultInjector: DurabilityFaultInjector = .none) throws {
-    try self.init(url: url, faultInjector: faultInjector, appendMeasurementSink: nil)
+    try self.init(
+      url: url, faultInjector: faultInjector, repairTornTail: true, appendMeasurementSink: nil)
+  }
+
+  package convenience init(url: URL, repairTornTail: Bool) throws {
+    try self.init(
+      url: url, faultInjector: .none, repairTornTail: repairTornTail, appendMeasurementSink: nil)
   }
 
   init(
     url: URL,
     faultInjector: DurabilityFaultInjector = .none,
+    repairTornTail: Bool = true,
     appendMeasurementSink: ((JournalAppendMeasurement) -> Void)?
   ) throws {
     try DurableFilePrimitives.requireAbsoluteFileURL(url)
@@ -282,6 +289,9 @@ public final class FileDurableJournal: DurableJournalAppending, @unchecked Senda
       var inspection = try DurableJournalRecovery.inspect(
         openFileDescriptor: descriptor, path: url.path)
       if inspection.replay.hasTornTail {
+        guard repairTornTail else {
+          throw DurableFileError.sequenceViolation("journal has a torn tail")
+        }
         guard try !Self.terminalManifestExists(beside: url) else {
           throw DurableFileError.sequenceViolation(
             "cannot repair a torn journal after terminal Manifest publication")

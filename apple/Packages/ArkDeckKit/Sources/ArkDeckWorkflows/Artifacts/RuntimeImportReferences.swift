@@ -61,15 +61,23 @@ extension RuntimeAdmissionService {
   /// Release refuses such holds before calling this bounded read, so no Job
   /// insertion can become untracked. Durable inputs retain the reference after
   /// a crash; no second reference count can drift.
-  func requireNoActiveImportReference(_ importID: String) throws {
-    try forEachActiveImportReference(importID) { _ in
+  func requireNoActiveImportReference(
+    _ importID: String, requireTerminalFinalization: Bool = false
+  ) throws {
+    try forEachActiveImportReference(
+      importID, requireTerminalFinalization: requireTerminalFinalization
+    ) { _ in
       throw AgentExecutionControlFailure("resourceConflict", "Import is still referenced by an active or uncertain Job")
     }
   }
 
-  func activeImportReferenceJobs(_ importID: String) throws -> [(id: String, outcomeUnknown: Bool)] {
+  func activeImportReferenceJobs(
+    _ importID: String, requireTerminalFinalization: Bool = false
+  ) throws -> [(id: String, outcomeUnknown: Bool)] {
     var jobs: [(id: String, outcomeUnknown: Bool)] = []
-    try forEachActiveImportReference(importID) { record in
+    try forEachActiveImportReference(
+      importID, requireTerminalFinalization: requireTerminalFinalization
+    ) { record in
       guard jobs.count < 1000 else { throw AgentExecutionControlFailure("inputTooLarge", "Import reference inspection exceeds its Job bound") }
       jobs.append((record.jobID, record.outcomeUnknown))
     }
@@ -92,7 +100,11 @@ extension RuntimeAdmissionService {
   /// Reuse exactly the release owner's durable-reference verification. This
   /// scan runs synchronously while the Artifact actor holds its observation;
   /// no asynchronous gap can separate plan holds from committed Job refs.
-  private func forEachActiveImportReference(_ importID: String, visit: (RuntimeJobRecord) throws -> Void) throws {
+  private func forEachActiveImportReference(
+    _ importID: String,
+    requireTerminalFinalization: Bool,
+    visit: (RuntimeJobRecord) throws -> Void
+  ) throws {
     try forEachJob { persisted in
       guard let data = persisted.initialRecordData,
         let record = try? JSONDecoder().decode(RuntimeJobRecord.self, from: data),
@@ -102,7 +114,34 @@ extension RuntimeAdmissionService {
         persisted.createdAtMatches(record.createdAtUTC), persisted.version > 0 else {
         throw AgentExecutionControlFailure("recordUnreadable", "Job references cannot be verified from durable history")
       }
-      if !record.outcomeUnknown, JobState(rawValue: record.state)?.isTerminal == true { return }
+      var unsettled = false
+      if !record.outcomeUnknown, JobState(rawValue: record.state)?.isTerminal == true {
+        let requiresFinalization =
+          requireTerminalFinalization || record.sessionPublicationRecord != nil
+        let journalURL = stateDirectory
+          .appending(path: "jobs", directoryHint: .isDirectory)
+          .appending(path: record.jobID, directoryHint: .isDirectory)
+          .appending(path: "journal.jsonl", directoryHint: .notDirectory)
+        if FileManager.default.fileExists(atPath: journalURL.path) {
+          guard let replay = try? DurableJournalRecovery.inspect(url: journalURL),
+            !replay.hasTornTail,
+            replay.currentState?.rawValue == record.state,
+            replay.outstandingIntents.isEmpty,
+            replay.unknownOutcomes.isEmpty,
+            !replay.requiresUnknownFinalizedOutcome
+          else {
+            throw AgentExecutionControlFailure(
+              "recordUnreadable", "Job references cannot be verified from durable history")
+          }
+          if requiresFinalization {
+            unsettled = !replay.finalized
+          }
+        } else if requiresFinalization {
+          throw AgentExecutionControlFailure(
+            "recordUnreadable", "Job references cannot be verified from durable history")
+        }
+        if !unsettled { return }
+      }
       let references: [RuntimeImportLeaseReference]
       if record.catalogDigest == RuntimeOperationCatalog.catalogDigest,
         record.operationReference == record.request.operation.reference,
@@ -118,6 +157,10 @@ extension RuntimeAdmissionService {
         references = Self.leaseShapedInputs(record.request.inputs)
       }
       if references.contains(where: { $0.importID == importID }) {
+        if unsettled {
+          throw AgentExecutionControlFailure(
+            "recordUnreadable", "Job references cannot be verified from unsettled terminal history")
+        }
         try visit(record)
       }
     }

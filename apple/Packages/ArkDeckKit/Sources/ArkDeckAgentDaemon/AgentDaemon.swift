@@ -310,6 +310,26 @@ public struct RuntimeControlPlaneHandler: Sendable {
     self.frameObserver = frameObserver ?? ControlFrameRecorder.environmentObserver()
   }
 
+  package func appJobRecoveryAllowed(
+    jobID: String,
+    resumingSafeBoundary: Bool,
+    requestMatchesAppKind: @Sendable (String) -> Bool
+  ) async -> Bool {
+    await engine.appJobRecoveryAllowed(
+      jobID: jobID,
+      resumingSafeBoundary: resumingSafeBoundary,
+      requestMatchesAppKind: requestMatchesAppKind)
+  }
+
+  package func appJobArchiveAllowed(
+    jobID: String,
+    requestMatchesAppKind: @Sendable (String) -> Bool
+  ) async -> Bool {
+    await engine.appJobArchiveAllowed(
+      jobID: jobID,
+      requestMatchesAppKind: requestMatchesAppKind)
+  }
+
   public func handleLine(_ line: Data) async -> Data {
     await handleLine(line, context: .direct)
   }
@@ -594,6 +614,10 @@ public struct RuntimeControlPlaneHandler: Sendable {
             "observationCount": .integer(Int64(modes.count)),
             "observedModes": .array(modes.map { .string($0.rawValue) }),
           ]))
+      } catch RockchipDeviceAccessError.protocolRefused(let message) {
+        // A refused Hello is a compatibility error, not missing hardware.
+        return failure(
+          id: request.id, code: .unsupportedProtocolVersion, message: message)
       } catch {
         // Do not export socket paths, provider diagnostics or USB identities.
         return failure(
@@ -661,18 +685,43 @@ public struct RuntimeControlPlaneHandler: Sendable {
       }
 
     case "flash.bind-current-loader":
-      guard case .string(let targetID)? = request.params?["targetId"],
-        case .integer(let expectedRevision)? = request.params?["expectedBindingRevision"],
+      guard let rockchipLoaderBindingCoordinator else {
+        return failure(
+          id: request.id, code: .internalError,
+          message: "Rockchip Loader binding is not configured")
+      }
+      let params = request.params ?? [:]
+      if params["adoptCurrentLoader"] != nil {
+        guard params.count == 1, params["adoptCurrentLoader"] == .bool(true) else {
+          return failure(
+            id: request.id, code: .invalidParams,
+            message: "adoptCurrentLoader must be true and cannot be combined with targetId")
+        }
+        do {
+          let unsettled = try await engine.unsettledFlashJobsForLoaderAdoption()
+          let receipt = try rockchipLoaderBindingCoordinator.adoptCurrentLoader { unsettled }
+          return success(
+            id: request.id,
+            result: .object([
+              "targetId": .string(receipt.targetID),
+              "previousBindingRevision": .integer(Int64(receipt.previousRevision)),
+              "bindingRevision": .integer(Int64(receipt.currentRevision)),
+              "updated": .bool(receipt.updated),
+              "selectionEvidenceSha256": .string(receipt.selectionEvidenceSHA256),
+              "settledJobId": .null,
+            ]))
+        } catch {
+          return failure(id: request.id, code: .rejected, message: "\(error)")
+        }
+      }
+      guard params.count == 2,
+        case .string(let targetID)? = params["targetId"],
+        case .integer(let expectedRevision)? = params["expectedBindingRevision"],
         expectedRevision > 0
       else {
         return failure(
           id: request.id, code: .invalidParams,
           message: "targetId and expectedBindingRevision are required")
-      }
-      guard let rockchipLoaderBindingCoordinator else {
-        return failure(
-          id: request.id, code: .internalError,
-          message: "Rockchip Loader binding is not configured")
       }
       do {
         let pendingJobID = try await engine.loaderTransitionAwaitingBinding(
@@ -1108,6 +1157,48 @@ public struct RuntimeControlPlaneHandler: Sendable {
         return failure(id: request.id, code: .rejected, message: "\(error)")
       } catch {
         return failure(id: request.id, code: .internalError, message: "\(error)")
+      }
+
+    case "diagnostic.session.status", "diagnostic.session.mark", "diagnostic.session.stop":
+      do {
+        let result = try await engine.diagnosticSessionControl(
+          method: request.method, params: request.params ?? [:])
+        return success(id: request.id, result: result)
+      } catch let error as AgentExecutionControlFailure {
+        let code = AgentDaemonErrorCode(rawValue: error.code) ?? .rejected
+        return failure(id: request.id, code: code, message: error.message)
+      } catch RuntimeJobEngineError.jobNotFound {
+        return failure(id: request.id, code: .notFound, message: "the referenced Job does not exist")
+      } catch {
+        return failure(
+          id: request.id, code: .recordUnreadable,
+          message: "the Diagnostic Session control record is unavailable")
+      }
+
+    case "job.archive.preview":
+      do {
+        let result = try await engine.jobArchivePreview(params: request.params ?? [:])
+        return success(id: request.id, result: result)
+      } catch let error as RuntimeJobArchiveError {
+        let code = AgentDaemonErrorCode(rawValue: error.code) ?? .rejected
+        return failure(id: request.id, code: code, message: error.message)
+      } catch {
+        return failure(
+          id: request.id, code: .internalError,
+          message: "the Runtime could not durably complete the archive decision")
+      }
+
+    case "job.archive":
+      do {
+        let result = try await engine.jobArchive(params: request.params ?? [:])
+        return success(id: request.id, result: result)
+      } catch let error as RuntimeJobArchiveError {
+        let code = AgentDaemonErrorCode(rawValue: error.code) ?? .rejected
+        return failure(id: request.id, code: code, message: error.message)
+      } catch {
+        return failure(
+          id: request.id, code: .internalError,
+          message: "the Runtime could not durably complete the archive decision")
       }
 
     case "job.reconcile":

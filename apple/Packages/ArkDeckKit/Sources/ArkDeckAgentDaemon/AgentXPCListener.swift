@@ -76,8 +76,10 @@ package final class AgentXPCListener: @unchecked Sendable {
 /// successful, typed App submissions across the App's short-lived XPC
 /// connections. Only those identifiers may cross the run boundary, once.
 enum AgentXPCAppJobKind: String, Sendable, Equatable {
+  case continuation
   case flash
   case trace
+  case diagnosticsSession
   case debugLogs
   case debugNativeLibrary
   case debugHAP
@@ -98,8 +100,19 @@ actor AgentXPCAppJobGate {
   }
 
   func beginRun(_ jobID: String) -> Bool {
-    guard let kind = runnableJobs.removeValue(forKey: jobID) else { return false }
+    guard runningJobs[jobID] == nil,
+      let kind = runnableJobs.removeValue(forKey: jobID)
+    else { return false }
     runningJobs[jobID] = kind
+    return true
+  }
+
+  /// A separate explicit continuation of a durable safe boundary or archive.
+  /// The Runtime checked the original closed App request before this claim;
+  /// its runner rechecks the journal and authority before any new effect.
+  func beginRecovery(_ jobID: String) -> Bool {
+    guard runningJobs[jobID] == nil, runnableJobs[jobID] == nil else { return false }
+    runningJobs[jobID] = .continuation
     return true
   }
 
@@ -121,6 +134,10 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     case appSubmit(requestID: String, kind: AgentXPCAppJobKind)
     case appRun(jobID: String)
     case appCancel(jobID: String)
+    case appReconcile(jobID: String)
+    case appArchivePreview(jobID: String)
+    case appArchive(jobID: String)
+    case appDiagnosticControl(jobID: String)
   }
 
   private let handler: RuntimeControlPlaneHandler
@@ -142,17 +159,50 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     let handler = self.handler
     let appJobs = self.appJobs
     Task {
+      var releasesJobOnFinish: String?
       switch admission {
       case .appRun(let jobID):
-        guard await appJobs.beginRun(jobID) else {
+        if await appJobs.beginRun(jobID) {
+          releasesJobOnFinish = jobID
+        } else if await handler.appJobRecoveryAllowed(
+          jobID: jobID, resumingSafeBoundary: true,
+          requestMatchesAppKind: { Self.typedAppJobKind($0) != nil }),
+          await appJobs.beginRecovery(jobID)
+        {
+          releasesJobOnFinish = jobID
+        } else {
           reply(nil, ArkDeckAgentXPC.RefusalReason.methodNotAllowlisted.rawValue)
           return
         }
-      case .appCancel(let jobID):
+      case .appCancel(let jobID), .appDiagnosticControl(let jobID):
         guard await appJobs.owns(jobID) else {
           reply(nil, ArkDeckAgentXPC.RefusalReason.methodNotAllowlisted.rawValue)
           return
         }
+      case .appReconcile(let jobID):
+        guard await handler.appJobRecoveryAllowed(
+          jobID: jobID, resumingSafeBoundary: false,
+          requestMatchesAppKind: { Self.typedAppJobKind($0) != nil })
+        else {
+          reply(nil, ArkDeckAgentXPC.RefusalReason.methodNotAllowlisted.rawValue)
+          return
+        }
+      case .appArchivePreview(let jobID):
+        guard await handler.appJobArchiveAllowed(
+          jobID: jobID, requestMatchesAppKind: { Self.typedAppJobKind($0) != nil })
+        else {
+          reply(nil, ArkDeckAgentXPC.RefusalReason.methodNotAllowlisted.rawValue)
+          return
+        }
+      case .appArchive(let jobID):
+        guard await handler.appJobArchiveAllowed(
+          jobID: jobID, requestMatchesAppKind: { Self.typedAppJobKind($0) != nil }),
+          await appJobs.beginRecovery(jobID)
+        else {
+          reply(nil, ArkDeckAgentXPC.RefusalReason.methodNotAllowlisted.rawValue)
+          return
+        }
+        releasesJobOnFinish = jobID
       case .direct, .appSubmit:
         break
       }
@@ -165,7 +215,7 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
       {
         await appJobs.record(jobID, kind: kind)
       }
-      if case .appRun(let jobID) = admission {
+      if let jobID = releasesJobOnFinish {
         await appJobs.finish(jobID)
       }
       reply(response, nil)
@@ -197,7 +247,7 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     if ArkDeckAgentXPC.forwardableImportMethods.contains(request.method) {
       if request.method == "artifact.import.begin" {
         guard let intent = try? ArtifactImportIntent(request.params ?? [:]),
-          ["hap", "native-library", "flash-bundle"].contains(intent.kind) else { return nil }
+          ["hap", "native-library", "flash-bundle", "keyboard-input"].contains(intent.kind) else { return nil }
       }
       // The gateway checks exact generation/offset plus App ownership before
       // forwarding follow-up import mutations to the Runtime resource owner.
@@ -240,6 +290,52 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
         !jobID.isEmpty, jobID.count <= 128
       else { return nil }
       return .appCancel(jobID: jobID)
+    case "job.reconcile":
+      guard
+        request.params?.count == 1,
+        case .string(let jobID)? = request.params?["jobId"],
+        !jobID.isEmpty, jobID.count <= 128
+      else { return nil }
+      return .appReconcile(jobID: jobID)
+    case "job.archive.preview":
+      guard
+        let params = request.params,
+        params.count == 1,
+        case .string(let jobID)? = params["jobId"],
+        Self.boundedNonControlString(jobID)
+      else { return nil }
+      return .appArchivePreview(jobID: jobID)
+    case "job.archive":
+      guard
+        let params = request.params,
+        Set(params.keys) == ["jobId", "expectedReviewSha256", "userConfirmationId"],
+        case .string(let jobID)? = params["jobId"],
+        case .string(let expected)? = params["expectedReviewSha256"],
+        case .string(let confirmation)? = params["userConfirmationId"],
+        Self.boundedNonControlString(jobID),
+        Self.boundedNonControlString(expected),
+        Self.boundedNonControlString(confirmation)
+      else { return nil }
+      return .appArchive(jobID: jobID)
+    case "diagnostic.session.mark":
+      guard let params = request.params,
+        Set(params.keys).isSubset(of: ["jobId", "markerId", "label"]),
+        case .string(let jobID)? = params["jobId"],
+        !jobID.isEmpty, jobID.count <= 128,
+        case .string(let markerID)? = params["markerId"],
+        !markerID.isEmpty, markerID.count <= 128
+      else { return nil }
+      if let label = params["label"] {
+        guard case .string = label else { return nil }
+      }
+      return .appDiagnosticControl(jobID: jobID)
+    case "diagnostic.session.stop":
+      guard
+        request.params?.count == 1,
+        case .string(let jobID)? = request.params?["jobId"],
+        !jobID.isEmpty, jobID.count <= 128
+      else { return nil }
+      return .appDiagnosticControl(jobID: jobID)
     default:
       return nil
     }
@@ -350,6 +446,11 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     }
   }
 
+  private static func boundedNonControlString(_ value: String) -> Bool {
+    !value.isEmpty && value.utf8.count <= 128
+      && !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+  }
+
   private static func typedAppJobKind(_ requestJSON: String) -> AgentXPCAppJobKind? {
     guard
       let data = requestJSON.data(using: .utf8),
@@ -375,10 +476,39 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
       }
       return ArkForgeFlashOperation.contains(reference) ? .flash : nil
     }
+    if clientName == "arkdeck-overview-continuation" {
+      guard case .integer(1)? = operation["version"],
+        operationID == "observe.device" || operationID == "capture.diagnostics",
+        case .object(let provenance)? = context["provenance"],
+        case .string(let sourceJobID)? = provenance["arkdeck.continuedFromJob"],
+        !sourceJobID.isEmpty, sourceJobID.count <= 128,
+        case .object(let target)? = request["target"],
+        target["expectedBindingRevision"] != nil,
+        target["expectedBindingRevision"] != .null
+      else { return nil }
+      if case .object(let inputs)? = request["inputs"], let markers = inputs["markers"] {
+        guard case .array(let items) = markers, items.isEmpty else { return nil }
+      }
+      if let parsed = try? JSONDecoder().decode(RuntimeOperationRequest.self, from: data),
+        let descriptor = RuntimeOperationCatalog.descriptor(
+          id: parsed.operation.id, version: parsed.operation.version),
+        case .object(let inputs)? = request["inputs"]
+      {
+        let effect = CatalogOperationEffectResolver.effectiveEffect(
+          descriptor: descriptor, inputs: inputs)
+        if effect == .hostOnly || effect == .readOnly {
+          return .continuation
+        }
+      }
+      return nil
+    }
     switch (clientName, operationID) {
     case (ArkDeckAgentClientName.traceWorkspace, "capture.diagnostics"):
       guard case .integer(1)? = operation["version"] else { return nil }
       return .trace
+    case (ArkDeckAgentClientName.diagnosticsWorkspace, "capture.diagnostic-session"):
+      guard case .integer(1)? = operation["version"] else { return nil }
+      return .diagnosticsSession
     case (ArkDeckAgentClientName.debugLogsWorkspace, "capture.diagnostics"):
       guard case .integer(1)? = operation["version"] else { return nil }
       return .debugLogs
@@ -409,7 +539,8 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     // distinguishes them where it matters, in the plan and the capability.
     case (ArkDeckAgentClientName.deviceControl, "input.tap"),
       (ArkDeckAgentClientName.deviceControl, "input.long-press"),
-      (ArkDeckAgentClientName.deviceControl, "input.swipe"):
+      (ArkDeckAgentClientName.deviceControl, "input.swipe"),
+      (ArkDeckAgentClientName.deviceControl, "input.keyboard"):
       guard case .integer(1)? = operation["version"] else { return nil }
       return .deviceInput
     default:

@@ -22,6 +22,17 @@ enum RuntimeCLI {
   struct AgentdRestartJobPreflight: Equatable {
     let blockingJobIDs: [String]
     let preservedUnknownJobIDs: [String]
+    let preservedArchiveReviewSHA256s: [String: String]
+
+    init(
+      blockingJobIDs: [String],
+      preservedUnknownJobIDs: [String],
+      preservedArchiveReviewSHA256s: [String: String] = [:]
+    ) {
+      self.blockingJobIDs = blockingJobIDs
+      self.preservedUnknownJobIDs = preservedUnknownJobIDs
+      self.preservedArchiveReviewSHA256s = preservedArchiveReviewSHA256s
+    }
   }
 
   /// Every option `runtime service install` and `runtime service update` accept
@@ -758,14 +769,80 @@ enum RuntimeCLI {
         cursor = nil
       }
     } while cursor != nil
-    return try classifyAgentdRestartCurrentJobs(current)
+    // Reject malformed rows before requesting any further proof.
+    _ = try classifyAgentdRestartCurrentJobs(current)
+    var archivePreviews: [String: JSONValue] = [:]
+    for row in current {
+      if case .object(let job) = row,
+        job["state"] == .string("interrupted"),
+        job["outcomeUnknown"] == .bool(true),
+        case .string(let jobID)? = job["jobId"]
+      {
+        archivePreviews[jobID] = try client.request(
+          method: "job.archive.preview", params: ["jobId": .string(jobID)])
+      }
+    }
+    return try classifyAgentdRestartCurrentJobs(current, archivePreviews: archivePreviews)
   }
 
-  static func classifyAgentdRestartCurrentJobs(_ current: [JSONValue]) throws
-    -> AgentdRestartJobPreflight
-  {
+  private static func retainedArchiveProven(job: [String: JSONValue], preview: JSONValue) -> Bool {
+    guard case .object(let fields) = preview else { return false }
+    let expectedKeys: Set<String> = [
+      "jobId", "operation", "state", "targetId", "outcomeUnknown", "reviewSha256",
+      "canArchive", "mode", "blockers", "retainedHazards", "resourceReleaseAuthorized",
+      "userConfirmationId", "sessionId", "lastConfirmedStepId",
+    ]
+    guard Set(fields.keys) == expectedKeys else { return false }
+    guard case .array(let hazards)? = fields["retainedHazards"],
+      case .array(let blockers)? = fields["blockers"],
+      blockers.isEmpty,
+      case .string(let jobID)? = job["jobId"], !jobID.isEmpty,
+      job["state"] == .string("interrupted"),
+      job["actualEffect"] == .string("destructive"),
+      case .string(let operation)? = job["operation"],
+      ["flash.full-restore@1", "flash.dayu200", "flash.dayu200@1"].contains(operation),
+      case .object(let publication)? = job["sessionPublication"],
+      publication["state"] == .string("published"),
+      case .string(let manifestDigest)? = publication["manifestSha256"],
+      SHA256Hex.isLowercaseSHA256(manifestDigest),
+      fields["sessionId"] == .string("session-\(jobID)"),
+      fields["outcomeUnknown"] == .bool(true),
+      fields["canArchive"] == .bool(true),
+      fields["mode"] == .string("finishPublication"),
+      fields["resourceReleaseAuthorized"] == .bool(false),
+      case .string(let confirmationID)? = fields["userConfirmationId"], !confirmationID.isEmpty,
+      case .string(let reviewDigest)? = fields["reviewSha256"],
+      SHA256Hex.isLowercaseSHA256(reviewDigest)
+    else { return false }
+    for key in ["jobId", "operation", "targetId", "sessionId", "state"] {
+      guard case .string(let jobText)? = job[key], !jobText.isEmpty,
+        fields[key] == .string(jobText)
+      else { return false }
+    }
+    if let lastStep = fields["lastConfirmedStepId"] {
+      switch lastStep {
+      case .null, .string: break
+      default: return false
+      }
+    }
+    var distinctHazards: Set<String> = []
+    for item in hazards {
+      guard case .string(let text) = item, !text.isEmpty,
+        distinctHazards.insert(text).inserted
+      else { return false }
+    }
+    return distinctHazards.count >= 3
+      && distinctHazards.contains("runtimeCapabilityLineageRetained")
+      && distinctHazards.contains("managedHostProcessStateUnknown")
+  }
+
+  static func classifyAgentdRestartCurrentJobs(
+    _ current: [JSONValue],
+    archivePreviews: [String: JSONValue] = [:]
+  ) throws -> AgentdRestartJobPreflight {
     var blocking: [String] = []
     var preservedUnknown: [String] = []
+    var preservedArchiveReviews: [String: String] = [:]
     for value in current {
       guard case .object(let job) = value,
         case .string(let jobID)? = job["jobId"],
@@ -790,17 +867,31 @@ enum RuntimeCLI {
       } else {
         hasFinishedAt = false
       }
-      if state == "waitingForRecovery", outcomeUnknown, !waitingForHuman,
+      let provenArchivePreview: [String: JSONValue]? =
+        archivePreviews[jobID].flatMap { preview in
+          guard retainedArchiveProven(job: job, preview: preview),
+            case .object(let fields) = preview
+          else { return nil }
+          return fields
+        }
+      if (state == "waitingForRecovery" || provenArchivePreview != nil),
+        outcomeUnknown, !waitingForHuman,
         residue == 0, processClosed, hasFinishedAt
       {
         preservedUnknown.append(jobID)
+        if let fields = provenArchivePreview,
+          case .string(let reviewDigest)? = fields["reviewSha256"]
+        {
+          preservedArchiveReviews[jobID] = reviewDigest
+        }
       } else {
         blocking.append(jobID)
       }
     }
     return AgentdRestartJobPreflight(
       blockingJobIDs: blocking.sorted(),
-      preservedUnknownJobIDs: preservedUnknown.sorted())
+      preservedUnknownJobIDs: preservedUnknown.sorted(),
+      preservedArchiveReviewSHA256s: preservedArchiveReviews)
   }
 
   private static func waitForRestart(
@@ -1807,17 +1898,24 @@ enum RuntimeCLI {
             "archiveSha256": .string(try required("--archive-sha256")),
           ]))
     case "bind-loader":
-      guard let revision = Int64(try required("--expected-binding-revision")) else {
-        throw CLIError(
-          exitCode: EX_USAGE, message: "flash bind-loader --expected-binding-revision must be a number")
+      if rest.contains("--adopt") {
+        session.emit(
+          try session.request(
+            "flash.bind-current-loader",
+            ["adoptCurrentLoader": .bool(true)]))
+      } else {
+        guard let revision = Int64(try required("--expected-binding-revision")) else {
+          throw CLIError(
+            exitCode: EX_USAGE, message: "flash bind-loader --expected-binding-revision must be a number")
+        }
+        session.emit(
+          try session.request(
+            "flash.bind-current-loader",
+            [
+              "targetId": .string(try required("--target")),
+              "expectedBindingRevision": .integer(revision),
+            ]))
       }
-      session.emit(
-        try session.request(
-          "flash.bind-current-loader",
-          [
-            "targetId": .string(try required("--target")),
-            "expectedBindingRevision": .integer(revision),
-          ]))
     case "reconcile-alias":
       guard let revision = Int64(try required("--expected-binding-revision")) else {
         throw CLIError(
@@ -1833,6 +1931,154 @@ enum RuntimeCLI {
           ]))
     default:
       throw CLIError(exitCode: EX_USAGE, message: "unsupported flash subcommand")
+    }
+  }
+
+  static func runFlashMaintenance(_ subcommand: String, _ arguments: [String]) throws {
+    let command = "flash.\(subcommand)"
+    let isRestore = command == "flash.restore-boot-loop"
+    var rest = arguments
+    var session = runtimeSession(&rest, command: command)
+    let options = try CLIOptions(rest)
+    func invalidRequest() -> CLIRegistryError {
+      session.fail(
+        .invalidOption,
+        "invalid maintenance request; no request or record was created")
+    }
+    guard let requestPath = options.value("--request-file") else {
+      throw session.fail(
+        .invalidOption,
+        "maintenance requires --request-file with a complete typed request")
+    }
+    let requestURL = URL(filePath: requestPath)
+    guard let data = try? Data(contentsOf: requestURL),
+      data.count <= 4 * 1024 * 1024,
+      let requestText = String(data: data, encoding: .utf8),
+      let decoded = try? JSONDecoder().decode(JSONValue.self, from: data),
+      case .object(var root) = decoded
+    else {
+      throw invalidRequest()
+    }
+    let allowedRootKeys: Set<String> = [
+      "documentType", "schemaVersion", "requestId", "idempotencyKey",
+      "target", "operation", "inputs", "requestedOutputs",
+      "clientContext", "reviewedPlanDigest",
+    ]
+    func validIdentifier(_ value: JSONValue?) -> Bool {
+      guard case .string(let text)? = value else { return false }
+      return AgentExecutionIntent.validIdentifier(text)
+    }
+    guard Set(root.keys).isSubset(of: allowedRootKeys),
+      root["documentType"] == .string("runtime-operation-request"),
+      root["schemaVersion"] == .string("1.0.0"),
+      validIdentifier(root["requestId"]),
+      validIdentifier(root["idempotencyKey"]),
+      root["operation"] == .object(["id": .string(command), "version": .integer(1)]),
+      case .object(let target)? = root["target"],
+      validIdentifier(target["targetId"]),
+      case .integer(let expectedRevision)? = target["expectedBindingRevision"],
+      expectedRevision > 0,
+      case .object(let inputs)? = root["inputs"],
+      case .integer(let budgetMs)? = inputs["budgetMs"],
+      (1_000...600_000).contains(budgetMs),
+      validIdentifier(inputs["sourceJobId"]),
+      case .array(let requestedOutputs)? = root["requestedOutputs"],
+      !requestedOutputs.isEmpty,
+      requestedOutputs.allSatisfy({
+        if case .string(let output) = $0 {
+          return ["rawArtifacts", "derivedArtifacts", "hardwareEvidence"].contains(output)
+        }
+        return false
+      })
+    else {
+      throw invalidRequest()
+    }
+    let expectedInputKeys: Set<String> = isRestore
+      ? ["sourceJobId", "budgetMs", "artifactLease"]
+      : ["sourceJobId", "budgetMs"]
+    guard Set(inputs.keys) == expectedInputKeys else {
+      throw invalidRequest()
+    }
+    if isRestore {
+      guard case .string(let lease)? = inputs["artifactLease"],
+        !lease.isEmpty, lease.utf8.count <= 4_096
+      else { throw invalidRequest() }
+    }
+
+    let waitMilliseconds: Int
+    if let timeoutText = options.value("--timeout") {
+      guard let parsed = CLIDuration.parse(timeoutText, maximumMilliseconds: 86_400_000) else {
+        throw session.fail(.invalidOption, "invalid maintenance timeout")
+      }
+      waitMilliseconds = parsed.milliseconds
+    } else {
+      waitMilliseconds = Int(budgetMs) + 30_000
+    }
+    session.client = session.client.bounded(
+      by: try AgentClientWaitDeadline(milliseconds: waitMilliseconds))
+
+    let planned = try session.request("job.plan", ["requestJson": .string(requestText)])
+    try CLIJobLifecycleValidation.validatePlan(planned, session: session)
+    guard case .object(let plannedFields) = planned,
+      plannedFields["operation"] == .string("\(command)@1"),
+      plannedFields["targetId"] == target["targetId"],
+      plannedFields["bindingRevision"] == .integer(expectedRevision),
+      plannedFields["providerId"] == .string("arkforge"),
+      plannedFields["effectiveEffect"] == .string(isRestore ? "destructive" : "readOnly"),
+      let planDigest = plannedFields["materializedPlanDigest"]
+    else {
+      throw session.fail(.protocolMalformed, "Runtime returned a mismatched maintenance plan")
+    }
+    root["reviewedPlanDigest"] = planDigest
+    let reviewedBytes = try PortableCanonicalJSON.canonicalBytes(.object(root))
+    guard let reviewedText = String(data: reviewedBytes, encoding: .utf8) else {
+      throw session.fail(.internalError, "could not encode reviewed maintenance request")
+    }
+    let accepted = try session.request("job.submit", ["requestJson": .string(reviewedText)])
+    try CLIJobLifecycleValidation.validateAcceptance(accepted, session: session)
+    guard case .object(let acceptedFields) = accepted,
+      case .string(let jobID)? = acceptedFields["jobId"]
+    else {
+      throw session.fail(.protocolMalformed, "maintenance acceptance has no Job ID")
+    }
+    let current = try session.request("job.status", ["jobId": .string(jobID)])
+    let finalStatus: JSONValue
+    if case .object(let currentFields) = current, currentFields["state"] == .string("preflight") {
+      finalStatus = try session.request("job.run", ["jobId": .string(jobID)])
+    } else {
+      finalStatus = current
+    }
+    session.emit(finalStatus)
+
+    let exitCode: Int32
+    if case .object(let statusFields) = finalStatus {
+      let state = CLIJobEventPage.string(statusFields["state"])
+      let outcomeUnknown = statusFields["outcomeUnknown"] == .bool(true)
+      let maintenanceResult: [String: JSONValue]? =
+        if case .object(let value)? = statusFields["maintenanceResult"] { value } else { nil }
+      if isRestore {
+        if state == "succeeded", !outcomeUnknown,
+          maintenanceResult?["schema"] == .string("arkforge.boot-loop-restoration/v1"),
+          maintenanceResult?["exit_code"] == .integer(0)
+        {
+          exitCode = 0
+        } else {
+          exitCode = 1
+        }
+      } else if outcomeUnknown {
+        exitCode = 7
+      } else if state == "succeeded", maintenanceResult?["exit_code"] == .integer(0) {
+        exitCode = 0
+      } else if state == "succeeded", maintenanceResult?["exit_code"] == .integer(9) {
+        exitCode = 9
+      } else {
+        exitCode = 7
+      }
+    } else {
+      exitCode = isRestore ? 1 : 7
+    }
+    if exitCode != 0 {
+      throw CLIError(exitCode: exitCode, message: "\(command) did not verify cleanly")
     }
   }
 
@@ -1873,6 +2119,7 @@ enum RuntimeCLI {
       try runRuntimeStorage(rest)
     case "health":
       var session = runtimeSession(&rest, command: "runtime.health")
+      try applyOptionalInventoryTimeout(&session, rest: rest)
       session.emit(try session.request("health"))
     case "hdc":
       if ["impact-preview", "restart"].contains(rest.first ?? "") {
@@ -1974,6 +2221,13 @@ enum RuntimeCLI {
     rest.removeAll { $0 == "--default" }
     var session = runtimeSession(&rest, command: "runtime.storage.\(verb)")
     let options = try CLIOptions(rest)
+    if verb == "status", let timeoutText = options.value("--timeout") {
+      guard let duration = CLIDuration.parse(timeoutText, maximumMilliseconds: 86_400_000) else {
+        throw session.fail(.invalidOption, "timeout must be a positive duration bounded by 24h")
+      }
+      session.client = session.client.bounded(
+        by: try AgentClientWaitDeadline(milliseconds: duration.milliseconds))
+    }
     let method = "runtime.storage.\(verb)"
 
     var fields: [String: JSONValue] = [:]
@@ -2629,9 +2883,22 @@ enum RuntimeCLI {
       try runDurableImport(Array(arguments.dropFirst()))
     } else if verb == "quota" {
       var rest = Array(arguments.dropFirst())
-      let session = runtimeSession(&rest, command: "artifact.quota")
+      var session = runtimeSession(&rest, command: "artifact.quota")
+      try applyOptionalInventoryTimeout(&session, rest: rest)
       session.emit(try session.request("artifact.quota"))
     } else { throw CLIError(exitCode: EX_USAGE, message: "unsupported artifact subcommand") }
+  }
+
+  private static func applyOptionalInventoryTimeout(
+    _ session: inout CLIRuntimeSession, rest: [String]
+  ) throws {
+    let options = try CLIOptions(rest)
+    guard let timeoutText = options.value("--timeout") else { return }
+    guard let duration = CLIDuration.parse(timeoutText, maximumMilliseconds: 86_400_000) else {
+      throw session.fail(.invalidOption, "timeout must be a positive duration bounded by 24h")
+    }
+    session.client = session.client.bounded(
+      by: try AgentClientWaitDeadline(milliseconds: duration.milliseconds))
   }
 
   static func canonicalNativeLibraryImportName(_ basename: String) throws -> String {
@@ -3337,7 +3604,11 @@ enum RuntimeCLI {
       throw CLIError(
         exitCode: EX_USAGE,
         message:
-          "missing job subcommand (plan|submit|status|show|wait|events|watch|list|timeline|run|cancel|evidence|result|reconcile)")
+          "missing job subcommand (plan|submit|status|show|wait|events|watch|list|timeline|run|cancel|evidence|result|reconcile|archive)")
+    }
+    if subcommand == "archive" {
+      try runJobArchive(Array(arguments.dropFirst()))
+      return
     }
     var rest = Array(arguments.dropFirst())
     var session = runtimeSession(&rest, command: "job.\(subcommand)")

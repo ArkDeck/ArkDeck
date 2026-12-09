@@ -43,6 +43,48 @@ extension RuntimeCLI {
       if exit != 0 { throw CLIError(exitCode: exit, message: "Job outcome or evidence requires attention") }
     } catch let error as CLIRegistryError { throw session.stamped(error) }
   }
+
+  static func runJobArchive(_ arguments: [String]) throws {
+    guard let verb = arguments.first, ["preview", "apply"].contains(verb) else {
+      throw CLIError(
+        exitCode: EX_USAGE,
+        message: "missing job archive subcommand (preview|apply)")
+    }
+    var rest = Array(arguments.dropFirst())
+    let session = runtimeSession(&rest, command: "job.archive.\(verb)")
+    let options = try CLIOptions(rest)
+    func isBoundedIdentifier(_ value: String?) -> String? {
+      guard let value, !value.isEmpty, value.utf8.count <= 128,
+        !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+      else { return nil }
+      return value
+    }
+    guard let jobID = isBoundedIdentifier(options.value("--job")) else {
+      throw session.fail(
+        .invalidOption,
+        "job archive requires --job; apply also requires --expected-review-sha256 and --user-confirmation-id")
+    }
+    if verb == "preview" {
+      session.emit(try session.request("job.archive.preview", ["jobId": .string(jobID)]))
+      return
+    }
+    guard let confirmationID = isBoundedIdentifier(options.value("--user-confirmation-id")),
+      let reviewSHA256 = options.value("--expected-review-sha256"),
+      SHA256Hex.isLowercaseSHA256(reviewSHA256)
+    else {
+      throw session.fail(
+        .invalidOption,
+        "job archive requires --job; apply also requires --expected-review-sha256 and --user-confirmation-id")
+    }
+    session.emit(
+      try session.request(
+        "job.archive",
+        [
+          "jobId": .string(jobID),
+          "userConfirmationId": .string(confirmationID),
+          "expectedReviewSha256": .string(reviewSHA256),
+        ]))
+  }
 }
 
 enum CLIJobReadValidation {

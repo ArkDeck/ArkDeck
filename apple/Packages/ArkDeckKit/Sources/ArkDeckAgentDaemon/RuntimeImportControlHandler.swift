@@ -32,7 +32,7 @@ actor RuntimeImportControlGateway {
       }
       begin = intent
       if app {
-        guard ["hap", "native-library", "flash-bundle"].contains(intent.kind) else {
+        guard ["hap", "native-library", "flash-bundle", "keyboard-input"].contains(intent.kind) else {
           beginning.remove(intent.importRequestID)
           return refused()
         }
@@ -49,7 +49,7 @@ actor RuntimeImportControlGateway {
             case .string(let id)? = request.params?["importId"] else { return refused() }
           record = try await artifacts.inspectImport(id: id)
         }
-        guard record.appOwned == true, ["hap", "native-library", "flash-bundle"].contains(record.intent.kind) else { return refused() }
+        guard record.appOwned == true, ["hap", "native-library", "flash-bundle", "keyboard-input"].contains(record.intent.kind) else { return refused() }
       } catch {
         return refused()
       }
@@ -203,6 +203,9 @@ struct RuntimeImportControlHandler {
         let value = try NativeLibraryArtifactValidator.validate(bytes(file, maximum: 64 * 1024 * 1024), requireOpenHarmonyCodeSignature: true)
         return ["kind": .string("native-library"), "abi": .string(value.abi.rawValue),
           "elfClassBits": .integer(Int64(value.elfClassBits)), "machine": .integer(Int64(value.machine)), "buildId": .string(value.buildID)]
+      case "keyboard-input":
+        _ = try HDCKeyboardInputPayload.decode(bytes(file, maximum: HDCKeyboardInputPayload.maximumPayloadBytes))
+        return ["kind": .string("keyboard-input")]
       case "flash-bundle":
         guard record.intent.deviceProfile == "dayu200", let candidate = policy.candidate(byteCount: record.intent.byteCount, sha256: record.intent.sha256) else {
           throw AgentExecutionControlFailure("invalidInput", "Import flash profile is not registered")

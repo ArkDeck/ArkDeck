@@ -1217,6 +1217,7 @@ public actor RuntimeJobEngine {
   /// pinned - and therefore comparable - observation window.
   private let nowPreciseUTC: @Sendable () -> String
   private var jobs: [String: JobRuntime] = [:]
+  private let diagnosticSessions = RuntimeDiagnosticSessionRegistry()
   // Read projections always fetch current durable bytes before consulting this
   // process-local cache. It contains decoded values, never status or authority.
   private var decodedReadRecords: [String: (bytes: Data, record: RuntimeJobRecord)] = [:]
@@ -1645,16 +1646,20 @@ public actor RuntimeJobEngine {
   package func releaseImport(id: String, generation: Int) async throws -> JSONValue {
     guard let artifactStore else { throw AgentExecutionControlFailure("operationUnavailable", "Import store is unavailable") }
     let admission = admissionService
+    let requireTerminalFinalization = configuration.sessionPublicationWriter != nil
     return try await artifactStore.releaseImport(id: id, generation: generation) { id in
-      try admission.requireNoActiveImportReference(id)
+      try admission.requireNoActiveImportReference(
+        id, requireTerminalFinalization: requireTerminalFinalization)
     }
   }
 
   package func inspectImportReferences(id: String?, requestID: String?) async throws -> JSONValue {
     guard let artifactStore else { throw AgentExecutionControlFailure("operationUnavailable", "Import store is unavailable") }
     let admission = admissionService
+    let requireTerminalFinalization = configuration.sessionPublicationWriter != nil
     return try await artifactStore.inspectImportReferences(id: id, requestID: requestID) { id in
-      try admission.activeImportReferenceJobs(id)
+      try admission.activeImportReferenceJobs(
+        id, requireTerminalFinalization: requireTerminalFinalization)
     }
   }
 
@@ -1935,6 +1940,180 @@ public actor RuntimeJobEngine {
       if let workspaceUse { workspaceProjectStore?.endUse(workspaceUse) }
       throw error
     }
+  }
+
+  // MARK: - Diagnostic Session control (TASK-DSC-001)
+
+  package func diagnosticSessionControl(
+    method: String,
+    params: [String: JSONValue]
+  ) async throws -> JSONValue {
+    guard case .string(let jobID)? = params["jobId"],
+      AgentExecutionIntent.validIdentifier(jobID)
+    else {
+      throw AgentExecutionControlFailure("invalidParams", "exact Job ID required")
+    }
+    let record = try recordForRead(jobID: jobID)
+    return try diagnosticSessions.control(
+      method: method, params: params, record: record, jobDirectory: jobDirectory(for: jobID))
+  }
+
+  private static func runInteractiveDiagnosticTrace(
+    jobID: String,
+    record: RuntimeJobRecord,
+    jobDirectory: URL,
+    request: HDCTraceCaptureRequest,
+    executableSHA256: String,
+    invocations: [TypedProcessInvocation],
+    action: TypedProviderAction,
+    expectedConnectKey: String?,
+    expectedBindingRevision: Int?,
+    diagnosticSessions: RuntimeDiagnosticSessionRegistry,
+    dispatcher: any RuntimeProcessDispatching,
+    providers: DeviceProviderRegistry,
+    providerID: String,
+    progressHandler: @escaping RuntimeProcessProgressHandler,
+    nowPreciseUTC: @escaping @Sendable () -> String
+  ) async throws -> ProviderProcessReceipt {
+    guard record.operationReference == RuntimeDiagnosticSessionDocument.operationReference else {
+      throw RuntimeDispatchFailure.confirmedNotExecuted(
+        "interactive trace belongs to its closed operation")
+    }
+    guard invocations.count == 6, (1...120).contains(request.durationSeconds) else {
+      throw RuntimeDispatchFailure.confirmedNotExecuted("invalid diagnostic trace plan")
+    }
+    let live: RuntimeDiagnosticLiveSession
+    do {
+      live = try diagnosticSessions.begin(
+        record: record, jobDirectory: jobDirectory, nowPreciseUTC: nowPreciseUTC)
+    } catch let error as AgentExecutionControlFailure {
+      throw RuntimeDispatchFailure.confirmedNotExecuted(error.message)
+    }
+    defer { diagnosticSessions.end(jobID: jobID) }
+
+    func observedText(_ receipt: ProviderSubprocessReceipt, suffix: String) -> Bool {
+      guard receipt.exitStatus == 0, !receipt.stdoutTruncated,
+        let text = String(data: receipt.stdout, encoding: .utf8)
+      else { return false }
+      return text.split(whereSeparator: \.isNewline).contains { line in
+        var trimmed = String(line)
+        while trimmed.hasSuffix(".") || trimmed.hasSuffix("\r") { trimmed.removeLast() }
+        return trimmed.hasSuffix(suffix)
+      }
+    }
+
+    func runSingle(_ invocation: TypedProcessInvocation) async throws -> ProviderSubprocessReceipt {
+      let singlePlan = TypedProcessPlan(
+        action: action,
+        kind: .process(
+          executableSHA256: executableSHA256,
+          argumentSummary: invocation.arguments,
+          timeoutSeconds: invocation.timeoutSeconds))
+      let receipt = try await dispatcher.dispatch(singlePlan, progress: progressHandler)
+      if let sub = receipt.subprocesses.first { return sub }
+      return ProviderSubprocessReceipt(
+        exitStatus: receipt.exitStatus,
+        stdout: receipt.stdout,
+        stderr: receipt.stderr,
+        stdoutTruncated: receipt.stdoutTruncated,
+        durationSeconds: receipt.durationSeconds)
+    }
+
+    var subprocesses: [ProviderSubprocessReceipt] = []
+    for index in 0..<3 {
+      if index == 1 {
+        do { try live.beforeAnchor() } catch {
+          throw RuntimeDispatchFailure.outcomeUnknown("Diagnostic Session anchor bracket failed")
+        }
+      }
+      let sub: ProviderSubprocessReceipt
+      do {
+        sub = try await runSingle(invocations[index])
+      } catch {
+        if index == 0 { throw error }
+        throw RuntimeDispatchFailure.outcomeUnknown("trace arm interrupted: \(error)")
+      }
+      let valid: Bool
+      switch index {
+      case 0:
+        valid = observedText(sub, suffix: "OpenRecording done")
+      case 1:
+        valid = sub.exitStatus == 0 && !sub.stdoutTruncated
+      case 2:
+        let trimmed = String(decoding: sub.stdout, as: UTF8.self)
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        valid = sub.exitStatus == 0 && !sub.stdoutTruncated && (UInt64(trimmed) ?? 0) > 0
+      default:
+        valid = false
+      }
+      guard valid else {
+        throw RuntimeDispatchFailure.outcomeUnknown(
+          "trace ring did not prove its arm and unique anchor")
+      }
+      if index == 1 {
+        do { try live.afterAnchor() } catch {
+          throw RuntimeDispatchFailure.outcomeUnknown("Diagnostic Session clock observation failed")
+        }
+      }
+      subprocesses.append(sub)
+    }
+
+    // Wait off-actor using blocking monotonic condition variable so stop/mark RPCs
+    // can arrive concurrently without blocking the Swift cooperative thread pool.
+    let duration = request.durationSeconds
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          try live.waitUntilStop(maximumSeconds: duration)
+          continuation.resume()
+        } catch {
+          continuation.resume(
+            throwing: RuntimeDispatchFailure.outcomeUnknown(
+              "Diagnostic Session wait interrupted: \(error)"))
+        }
+      }
+    }
+
+    // Revalidate target, binding, and identity before finalizing the device ring.
+    do {
+      let currentFacts = try await providers.resolveFacts(
+        providerID: providerID, targetID: record.request.target.targetID)
+      guard currentFacts.executionConnectKey == expectedConnectKey,
+        currentFacts.bindingRevision == expectedBindingRevision,
+        currentFacts.deviceIdentitySHA256 == record.materializedStableTargetIdentitySHA256
+      else {
+        throw RuntimeDispatchFailure.outcomeUnknown(
+          "Diagnostic Session target, binding or provider identity changed before finalization")
+      }
+    } catch let failure as RuntimeDispatchFailure {
+      throw failure
+    } catch {
+      throw RuntimeDispatchFailure.outcomeUnknown(
+        "Diagnostic Session target, binding or provider identity changed before finalization")
+    }
+
+    for offset in 0..<3 {
+      let sub: ProviderSubprocessReceipt
+      do {
+        sub = try await runSingle(invocations[3 + offset])
+      } catch {
+        throw RuntimeDispatchFailure.outcomeUnknown("trace finalization interrupted: \(error)")
+      }
+      if sub.exitStatus != 0 || sub.stdoutTruncated
+        || (offset == 1 && !observedText(sub, suffix: "end capture trace"))
+      {
+        throw RuntimeDispatchFailure.outcomeUnknown("trace finish did not prove the ring stopped")
+      }
+      subprocesses.append(sub)
+    }
+
+    return ProviderProcessReceipt(
+      exitStatus: subprocesses.last?.exitStatus,
+      stdout: subprocesses.reduce(into: Data()) { $0.append($1.stdout) },
+      stderr: subprocesses.reduce(into: Data()) { $0.append($1.stderr) },
+      stdoutTruncated: subprocesses.contains { $0.stdoutTruncated },
+      durationSeconds: subprocesses.reduce(0) { $0 + $1.durationSeconds },
+      subprocesses: subprocesses)
   }
 
   // MARK: Run
@@ -2633,6 +2812,7 @@ public actor RuntimeJobEngine {
               && (step.kind == .installPackage
                 || step.kind == .runApprovedRemoteRead))
             || step.kind == .flashPartition
+            || step.kind == .injectKeyboardInput
             || step.kind == .applyWorkspacePatch
             || step.kind == .signWorkspaceOpenHarmonyHap
             || step.kind == .symbolizeWorkspaceCrash
@@ -2848,6 +3028,15 @@ public actor RuntimeJobEngine {
         if descriptor.reference == "deploy.native-library.app-owned@1",
           let deployment = Self.nativeDeployment(from: action)
         {
+          if step.stepID == "cleanup-native-library",
+            case .failed(let reason) = failure
+          {
+            try await recordVerifiedNativeCleanupDebt(
+              jobID: jobID, stepID: step.stepID,
+              residue: .remotePath(deployment.stagingPath),
+              reason: "failed(\(reason))", action: action)
+            throw failure
+          }
           try await compensateNativeLibrary(
             jobID: jobID, descriptor: descriptor, provider: provider,
             deployment: deployment, completedStepIDs: completedStepIDs,
@@ -3104,18 +3293,17 @@ public actor RuntimeJobEngine {
         descriptor: descriptor, evidenceFacts: facts)
       appendTimeline(jobID: jobID, entry: "native compensation cleanup complete")
     } catch let cleanupFailure as RuntimeDispatchFailure {
-      if let artifactStore {
-        try? await artifactStore.recordCleanupDebt(
-          jobID: jobID, stepID: cleanupStep.stepID,
-          residue: .remotePath(deployment.stagingPath),
-          reason: "\(cleanupFailure)", action: cleanupAction)
-        await refreshResidueCount(jobID: jobID)
-      }
-      appendTimeline(
-        jobID: jobID, entry: "native compensation cleanup debt: \(cleanupFailure)")
       if case .outcomeUnknown = cleanupFailure {
+        appendTimeline(
+          jobID: jobID, entry: "native compensation cleanup debt: \(cleanupFailure)")
         throw cleanupFailure
       }
+      try await recordVerifiedNativeCleanupDebt(
+        jobID: jobID, stepID: cleanupStep.stepID,
+        residue: .remotePath(deployment.stagingPath),
+        reason: "\(cleanupFailure)", action: cleanupAction)
+      appendTimeline(
+        jobID: jobID, entry: "native compensation cleanup debt: \(cleanupFailure)")
     }
     if case .failed(let reason) = originalFailure {
       appendTimeline(jobID: jobID, entry: "native deployment failed: \(reason)")
@@ -3137,6 +3325,45 @@ public actor RuntimeJobEngine {
       return deployment
     default:
       return nil
+    }
+  }
+
+  /// Native cleanup can finalize only after its exact debt and residue count
+  /// are durable. An uncertain ledger never becomes a zero count (TASK-NSO-001).
+  private func recordVerifiedNativeCleanupDebt(
+    jobID: String,
+    stepID: String,
+    residue: CleanupResidue,
+    reason: String,
+    action: TypedProviderAction
+  ) async throws {
+    guard let artifactStore, var runtime = jobs[jobID] else {
+      throw RuntimeDispatchFailure.outcomeUnknown(
+        "native cleanup debt persistence unconfirmed: \(reason)")
+    }
+    do {
+      try await artifactStore.recordCleanupDebt(
+        jobID: jobID, stepID: stepID, residue: residue, reason: reason, action: action)
+      guard let debt = try await artifactStore.cleanupDebtRecord(jobID: jobID, stepID: stepID),
+        debt.settledAtUTC == nil
+      else {
+        throw RuntimeDispatchFailure.outcomeUnknown(
+          "native cleanup debt persistence unconfirmed: \(reason)")
+      }
+      let outstanding = try await artifactStore.outstandingCleanupDebt()
+        .filter { $0.jobID == jobID }
+      guard !outstanding.isEmpty else {
+        throw RuntimeDispatchFailure.outcomeUnknown(
+          "native cleanup debt persistence unconfirmed: \(reason)")
+      }
+      runtime.record.outstandingResidueCount = outstanding.count
+      try persistRuntimeRecord(runtime.record)
+      jobs[jobID] = runtime
+    } catch let failure as RuntimeDispatchFailure {
+      throw failure
+    } catch {
+      throw RuntimeDispatchFailure.outcomeUnknown(
+        "native cleanup debt persistence unconfirmed: \(reason)")
     }
   }
 
@@ -3570,9 +3797,10 @@ public actor RuntimeJobEngine {
   ]
 
   static let evidenceEligibleOperations: Set<String> = [
-    "observe.device@1", "capture.diagnostics@1", "debug.hap@1",
+    "observe.device@1", "capture.diagnostics@1", "capture.diagnostic-session@1",
+    "debug.hap@1", "deploy.native-library.app-owned@1",
     "port-forward.create@1", "port-forward.remove@1",
-    "input.tap@1", "input.long-press@1", "input.swipe@1",
+    "input.tap@1", "input.long-press@1", "input.swipe@1", "input.keyboard@1",
   ]
 
   static func requiresEvidencePreflight(_ descriptor: CatalogOperationDescriptor) -> Bool {
@@ -4308,8 +4536,30 @@ public actor RuntimeJobEngine {
     // opened somewhere inside this, and that is as precise as anything here
     // can honestly be.
     let dispatchOpenedAt = nowPreciseUTC()
-    let dispatchTask = Task { [dispatcher, progressHandler] in
-      try await dispatcher.dispatch(plan, progress: progressHandler)
+    let dispatchTask = Task { [dispatcher, progressHandler, diagnosticSessions, providers] in
+      if case .hdc(.captureDiagnosticSessionTrace(let request, _)) = action,
+        case .processSequence(let executableSHA256, let invocations) = plan.kind
+      {
+        return try await Self.runInteractiveDiagnosticTrace(
+          jobID: jobID,
+          record: runtime.record,
+          jobDirectory: configuration.stateDirectory
+            .appending(path: "jobs", directoryHint: .isDirectory)
+            .appending(path: jobID, directoryHint: .isDirectory),
+          request: request,
+          executableSHA256: executableSHA256,
+          invocations: invocations,
+          action: action,
+          expectedConnectKey: context.connectKey,
+          expectedBindingRevision: runtime.record.request.target.expectedBindingRevision,
+          diagnosticSessions: diagnosticSessions,
+          dispatcher: dispatcher,
+          providers: providers,
+          providerID: descriptor.provider.rawValue,
+          progressHandler: progressHandler,
+          nowPreciseUTC: nowPreciseUTC)
+      }
+      return try await dispatcher.dispatch(plan, progress: progressHandler)
     }
     let activeDispatchID = UUID()
     activeDispatches[jobID] = ActiveRuntimeDispatch(
@@ -4466,14 +4716,19 @@ public actor RuntimeJobEngine {
           await hook(jobID, step.stepID)
         }
       }
+      let nativeReadback = (provider as? HDCObservationProviderAdapter)?
+        .verifiedNativeReadbackEvidence(action: action, receipt: receipt, context: context)
       let outcomeAt = nowUTC()
       try current.journal.appendAndSynchronize(
         journalDispatch.outcome(
           eventID: "outcome-\(journalStepID)", sequence: current.nextSequence,
           record: current.record, timestamp: outcomeAt, intentEventID: intentEventID,
-          result: "succeeded"))
+          result: "succeeded", summary: nativeReadback))
       current.nextSequence += 1
       current.record.timeline.append("verified \(step.stepID) \(summary.keys.sorted())")
+      if let nativeReadback {
+        current.record.timeline.append("native-readback \(journalStepID) \(nativeReadback)")
+      }
       if let anchor = summary["coverageAnchor"], let held = summary["ringHeldCoverageAnchor"] {
         current.record.ringCoverage = RuntimeRingCoverage(
           anchor: anchor, ringHeldAnchor: held == "true")
@@ -4896,14 +5151,22 @@ public actor RuntimeJobEngine {
       // Sized before it is read: a received file's byte count is already
       // known from the receive, so the budget guard below runs without
       // pulling the bytes into memory first.
+      let stepWindow = observationWindow(
+        jobID: jobID, stepID: step.stepID, descriptor: descriptor)
+      if name == "boot-context.json", stepWindow == nil {
+        throw RuntimeArtifactPublicationFailure(
+          detail: "boot context has no observation window")
+      }
       var contents =
         landed == nil
         ? RuntimeArtifactService.artifactContents(
           name: name, summary: summary, receipt: receipt, descriptor: descriptor,
-          record: runtime.record)
+          record: runtime.record, observationWindow: stepWindow)
         : Data()
       let payloadByteCount = landed?.byteCount ?? contents.count
-      if descriptor.reference == "capture.diagnostics@1" {
+      if descriptor.reference == "capture.diagnostics@1"
+        || descriptor.reference == RuntimeDiagnosticSessionDocument.operationReference
+      {
         let budget: Int
         if case .integer(let requested)? =
           runtime.record.request.inputs["totalArtifactByteBudget"]
@@ -5064,6 +5327,13 @@ public actor RuntimeJobEngine {
       return recorded.first { $0.name == declaration.name }?.status.isPublished != true
     }
 
+    let diagnosticDocument: RuntimeDiagnosticSessionDocument?
+    if descriptor.reference == RuntimeDiagnosticSessionDocument.operationReference {
+      diagnosticDocument = try? diagnosticSessions.loadPersisted(
+        record: runtime.record, jobDirectory: jobDirectory(for: jobID))
+    } else {
+      diagnosticDocument = nil
+    }
     for name in names {
       guard let declaration = descriptor.artifacts.first(where: { $0.name == name }) else {
         continue
@@ -5073,12 +5343,15 @@ public actor RuntimeJobEngine {
         contents = try RuntimeArtifactService.finalArtifactContents(
           name: name, descriptor: descriptor, record: runtime.record,
           recorded: recorded, finalizeArtifactNames: names,
-          completedStepIDs: runtime.completedStepIDs)
+          completedStepIDs: runtime.completedStepIDs,
+          diagnosticDocument: diagnosticDocument)
       } catch {
         throw RuntimeArtifactPublicationFailure(
           detail: "cannot encode final Artifact \(name): \(error)")
       }
-      if descriptor.reference == "capture.diagnostics@1" {
+      if descriptor.reference == "capture.diagnostics@1"
+        || descriptor.reference == RuntimeDiagnosticSessionDocument.operationReference
+      {
         let budget: Int
         if case .integer(let requested)? =
           runtime.record.request.inputs["totalArtifactByteBudget"]
@@ -5316,6 +5589,174 @@ public actor RuntimeJobEngine {
     }
   }
 
+  private func holdsActiveRuntimeOwner(_ jobID: String) -> Bool {
+    jobRuns[jobID] != nil || jobReconciliations[jobID] != nil
+      || jobFailureFinalizations[jobID] != nil || activeDispatches[jobID] != nil
+  }
+
+  private func archiveSnapshot(for jobID: String) throws -> RuntimeJobArchiveService.Snapshot {
+    let record: RuntimeJobRecord
+    do {
+      record = try recordForRead(jobID: jobID)
+    } catch RuntimeJobEngineError.jobNotFound {
+      throw RuntimeJobArchiveError(code: "notFound", message: "unknown job \(jobID)")
+    } catch {
+      throw RuntimeJobArchiveError.internalError()
+    }
+    let directory = jobDirectory(for: jobID)
+    let recordBytes: Data
+    let journalBytes: Data
+    do {
+      recordBytes = try Data(contentsOf: directory.appending(path: "job-record.json"))
+      journalBytes = try Data(contentsOf: directory.appending(path: "journal.jsonl"))
+    } catch {
+      throw RuntimeJobArchiveError.internalError()
+    }
+    return try RuntimeJobArchiveService.makeSnapshot(
+      record: record,
+      recordBytes: recordBytes,
+      journalBytes: journalBytes,
+      holdsResident: holdsActiveRuntimeOwner(jobID),
+      sessionPublisherAvailable: configuration.sessionPublicationWriter != nil,
+      at: nowUTC())
+  }
+
+  package func jobArchivePreview(params: [String: JSONValue]) async throws -> JSONValue {
+    guard params.count == 1 else {
+      throw RuntimeJobArchiveError.invalidParams("archive preview accepts only jobId")
+    }
+    let jobID = try RuntimeJobArchiveService.validatedText(params, key: "jobId")
+    let snapshot = try archiveSnapshot(for: jobID)
+    return RuntimeJobArchiveService.previewJSON(from: snapshot)
+  }
+
+  package func jobArchive(params: [String: JSONValue]) async throws -> JSONValue {
+    guard params.count == 3 else {
+      throw RuntimeJobArchiveError.invalidParams(
+        "archive requires jobId, expectedReviewSha256 and userConfirmationId")
+    }
+    let jobID = try RuntimeJobArchiveService.validatedText(params, key: "jobId")
+    let expected = try RuntimeJobArchiveService.validatedText(params, key: "expectedReviewSha256")
+    let confirmation = try RuntimeJobArchiveService.validatedText(
+      params, key: "userConfirmationId")
+    guard SHA256Hex.isLowercaseSHA256(expected) else {
+      throw RuntimeJobArchiveError.invalidParams(
+        "expectedReviewSha256 must be a lowercase SHA-256")
+    }
+    // Refuse a torn or blocked snapshot before opening the journal writer.
+    let before = try archiveSnapshot(for: jobID)
+    guard before.blockers.isEmpty, before.hash == expected else {
+      throw RuntimeJobArchiveError.rejected(
+        "archive review is stale or blocked; refresh the Runtime preview")
+    }
+    let directory = jobDirectory(for: jobID)
+    let journalURL = directory.appending(path: "journal.jsonl")
+    let journal: FileDurableJournal
+    do {
+      journal = try FileDurableJournal(url: journalURL, repairTornTail: false)
+    } catch {
+      throw RuntimeJobArchiveError.internalError()
+    }
+    var snapshot = try archiveSnapshot(for: jobID)
+    guard snapshot.blockers.isEmpty, snapshot.hash == expected else {
+      throw RuntimeJobArchiveError.rejected(
+        "archive review changed before the journal was held")
+    }
+    if let existingConfirmation = snapshot.confirmationID, existingConfirmation != confirmation {
+      throw RuntimeJobArchiveError.rejected(
+        "an existing archive must retain its original user confirmation")
+    }
+    let at = nowUTC()
+    var record = snapshot.record
+    if snapshot.confirmationID == nil {
+      do {
+        let intent = try RuntimeJobArchiveService.archiveIntentEvent(
+          record: record, replay: snapshot.replay, confirmationID: confirmation, at: at)
+        try journal.appendAndSynchronize(intent)
+      } catch let error as RuntimeJobArchiveError {
+        throw error
+      } catch {
+        throw RuntimeJobArchiveError.internalError()
+      }
+    }
+    _ = try RuntimeJobArchiveService.completePending(
+      record: &record, journal: journal, journalURL: journalURL, at: at)
+    do {
+      try persistRuntimeRecord(record)
+    } catch {
+      throw RuntimeJobArchiveError.internalError()
+    }
+    guard let writer = configuration.sessionPublicationWriter else {
+      throw RuntimeJobArchiveError.internalError()
+    }
+    let outcome = await writer.publish(
+      RuntimeSessionPublicationRequest(
+        record: record, journalURL: journalURL, jobDirectory: directory, nowUTC: at))
+    record.sessionPublicationRecord = outcome.record
+    do {
+      try persistRuntimeRecord(record)
+    } catch {
+      throw RuntimeJobArchiveError.internalError()
+    }
+    let finalReplay: JournalReplay
+    do {
+      finalReplay = try DurableJournalRecovery.inspect(url: journalURL)
+    } catch {
+      throw RuntimeJobArchiveError.internalError()
+    }
+    if !record.outcomeUnknown {
+      jobs.removeValue(forKey: jobID)
+      cancellationRequests.remove(jobID)
+    } else if var runtime = jobs[jobID] {
+      runtime.record = record
+      runtime.nextSequence = Int((finalReplay.lastDurableSequence ?? -1) + 1)
+      jobs[jobID] = runtime
+    }
+    return RuntimeJobArchiveService.archiveResultJSON(
+      record: record, replay: finalReplay, publication: outcome.record,
+      confirmationID: confirmation)
+  }
+
+  package func appJobRecoveryAllowed(
+    jobID: String,
+    resumingSafeBoundary: Bool,
+    requestMatchesAppKind: @Sendable (String) -> Bool
+  ) async -> Bool {
+    guard let record = try? recordForRead(jobID: jobID) else { return false }
+    let eligible: Bool
+    if resumingSafeBoundary {
+      eligible =
+        record.state == JobState.resumeAtConfirmedSafeBoundary.rawValue
+        && !record.outcomeUnknown
+    } else {
+      eligible = record.state == JobState.waitingForRecovery.rawValue
+    }
+    guard eligible else { return false }
+    let submission = record.originalSubmissionRequest ?? record.request
+    guard let data = try? CanonicalJSONEncoders.canonical().encode(submission),
+      let json = String(data: data, encoding: .utf8)
+    else { return false }
+    return requestMatchesAppKind(json)
+  }
+
+  package func appJobArchiveAllowed(
+    jobID: String,
+    requestMatchesAppKind: @Sendable (String) -> Bool
+  ) async -> Bool {
+    guard let record = try? recordForRead(jobID: jobID) else { return false }
+    let allowedStates: Set<String> = [
+      JobState.waitingForRecovery.rawValue,
+      JobState.userAbandonRequested.rawValue,
+      JobState.interrupted.rawValue,
+    ]
+    guard allowedStates.contains(record.state) else { return false }
+    let submission = record.originalSubmissionRequest ?? record.request
+    guard let data = try? CanonicalJSONEncoders.canonical().encode(submission),
+      let json = String(data: data, encoding: .utf8)
+    else { return false }
+    return requestMatchesAppKind(json)
+  }
+
   public func status(jobID: String) async throws -> RuntimeJobStatus {
     let record = try recordForRead(jobID: jobID)
     let indexes = await recoveryEpochIndexes()
@@ -5490,12 +5931,12 @@ public actor RuntimeJobEngine {
     }
     let inputs = record.request.inputs
     var omittedSteps: Set<String> = []
-    for step in descriptor.steps where step.isOptional {
+    for step in descriptor.steps {
       if let upstream = Self.optionalStepUpstream[descriptor.reference]?[step.stepID],
         omittedSteps.contains(upstream)
       {
         omittedSteps.insert(step.stepID)
-      } else if !Self.optionalStepIsSelected(step, descriptor: descriptor, inputs: inputs) {
+      } else if !Self.stepIsRequested(step, descriptor: descriptor, inputs: inputs) {
         omittedSteps.insert(step.stepID)
       }
     }
@@ -5969,16 +6410,50 @@ public actor RuntimeJobEngine {
         nextSequence: replayed.nextSequence,
         arkForgeState: arkForgeState,
         completedStepIDs: replayed.completedStepIDs)
-      if replayed.record.outcomeUnknown {
-        try await recordCapabilityOutcome(
-          for: replayed.record, outcome: .outcomeUnknown,
-          state: JobState.waitingForRecovery.rawValue)
-      } else if JobState(rawValue: replayed.record.state)?.isTerminal == true {
-        try await recordCapabilityOutcome(
-          for: replayed.record, outcome: .confirmed, state: replayed.record.state)
+      let journalURL = jobDirectory(for: persisted.jobID).appending(path: "journal.jsonl")
+      let retainsLineage =
+        (try? DurableJournalRecovery.inspect(url: journalURL)).map {
+          RuntimeJobArchiveService.retainsCapabilityLineage(
+            record: replayed.record, replay: $0, at: nowUTC())
+        } ?? false
+      if !retainsLineage {
+        if replayed.record.outcomeUnknown {
+          try await recordCapabilityOutcome(
+            for: replayed.record, outcome: .outcomeUnknown,
+            state: JobState.waitingForRecovery.rawValue)
+        } else if JobState(rawValue: replayed.record.state)?.isTerminal == true {
+          try await recordCapabilityOutcome(
+            for: replayed.record, outcome: .confirmed, state: replayed.record.state)
+        }
       }
     }
     return recovered
+  }
+
+  /// Returns durable Flash Jobs whose unsettled state blocks first Loader
+  /// adoption (TASK-LFF-001). Never mutates any record or journal.
+  package func unsettledFlashJobsForLoaderAdoption() throws -> [String] {
+    var unsettled: [String] = []
+    for persisted in try admissionService.allJobs() {
+      let directory = jobDirectory(for: persisted.jobID)
+      switch RuntimeJobRecord.state(in: directory) {
+      case .unreadable:
+        unsettled.append(persisted.jobID)
+      case .absent:
+        if JobState(rawValue: persisted.state)?.isTerminal != true {
+          unsettled.append(persisted.jobID)
+        }
+      case .readable(let record):
+        guard ArkForgeFlashOperation.containsDurableRecordReference(record.operationReference)
+          || FlashMaintenanceConstants.isMaintenanceOperation(record.operationReference)
+        else { continue }
+        let isTerminal = JobState(rawValue: record.state)?.isTerminal == true
+        if !isTerminal || record.outcomeUnknown {
+          unsettled.append(record.jobID)
+        }
+      }
+    }
+    return unsettled.sorted()
   }
 
   /// Returns the one unresolved DAYU200 enter-Loader intent that a fresh,
@@ -7478,6 +7953,12 @@ public actor RuntimeJobEngine {
           runtime.record.request.inputs["libraryArtifactLease"]
       else { return nil }
       lease = value
+    case "input.keyboard@1":
+      guard
+        case .string(let value)? =
+          runtime.record.request.inputs["keyboardArtifactLease"]
+      else { return nil }
+      lease = value
     case let reference where ArkForgeFlashOperation.contains(reference):
       guard
         let value = ArkForgeFlashRequest.artifactLeaseID(
@@ -7568,6 +8049,15 @@ public actor RuntimeJobEngine {
           "workspace crash dump lease is not a device-bound capture.diagnostics crash-log.txt")
       }
       return
+    }
+    if reference == "input.keyboard@1" {
+      guard artifact.privacy == .sensitive,
+        artifact.mediaType == HDCKeyboardInputPayload.mediaType
+      else {
+        throw RuntimeJobEngineError.rejected(
+          .invalidInput,
+          "keyboard input requires an intact sensitive keyboard Artifact for this exact binding")
+      }
     }
     try validateArtifactBinding(
       artifact.bindingSnapshot, request: request,
@@ -7689,6 +8179,9 @@ public actor RuntimeJobEngine {
     case "deploy.native-library.app-owned@1":
       leaseInputName = "libraryArtifactLease"
       artifactLabel = "native library"
+    case "input.keyboard@1":
+      leaseInputName = "keyboardArtifactLease"
+      artifactLabel = "keyboard input"
     case let reference where ArkForgeFlashOperation.contains(reference):
       leaseInputName =
         reference == ArkForgeFlashOperation.canonicalReference
@@ -10116,6 +10609,18 @@ public actor RuntimeJobEngine {
           "artifactId": .string("artifact-\(step.stepID)"),
           "ownedRemotePath": .string(path.remotePath),
         ]
+      } else if case .hdc(.captureDiagnosticSessionTrace(let request, let path))? = action {
+        arguments = [
+          "catalogId": .string("trace-presets"),
+          "actionId": .string("custom"),
+          "parameters": .object([
+            "durationSeconds": .integer(Int64(request.durationSeconds)),
+            "categories": .array(request.categories.map(JSONValue.string)),
+            "bufferKB": .integer(Int64(request.bufferKB)),
+          ]),
+          "artifactId": .string("artifact-\(step.stepID)"),
+          "ownedRemotePath": .string(path.remotePath),
+        ]
       } else {
         arguments = [
           "catalogId": .string("trace-presets"),
@@ -10320,6 +10825,15 @@ public actor RuntimeJobEngine {
       pointer["displayWidth"] = .integer(Int64(spec.displayWidth))
       pointer["displayHeight"] = .integer(Int64(spec.displayHeight))
       arguments = pointer
+    case .injectKeyboardInput:
+      guard case .hdc(.injectKeyboardInput(let input))? = action else {
+        throw RuntimeJobEngineError.internalFailure(
+          "\(step.stepID) has no exact typed keyboard input action")
+      }
+      arguments = [
+        "sourceArtifactId": .string(input.sourceArtifactID),
+        "sourceSha256": .string(input.sourceSHA256),
+      ]
     case .removePortForward:
       guard case .hdc(.removePortForward(let spec))? = action else {
         throw RuntimeJobEngineError.internalFailure(

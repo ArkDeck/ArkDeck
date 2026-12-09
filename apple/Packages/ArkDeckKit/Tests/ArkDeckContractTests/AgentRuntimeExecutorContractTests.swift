@@ -232,10 +232,13 @@ final class AgentRuntimeExecutorContractTests: XCTestCase {
     XCTAssertEqual(report.receipt.operationReference, "observe.device@1")
     XCTAssertEqual(report.receipt.terminalState, "succeeded")
     XCTAssertFalse(report.receipt.outcomeUnknown)
+    let publishedArtifacts = report.artifactInventory.filter { $0.status == "published" }
     XCTAssertEqual(
-      Set(report.artifactInventory.map(\.name)),
+      Set(publishedArtifacts.map(\.name)),
       Set(["binding-snapshot.json", "device-facts.json", "tool-facts.json"]))
-    XCTAssertTrue(report.artifactInventory.allSatisfy { $0.status == "published" })
+    let missingArtifacts = report.artifactInventory.filter { $0.status == "missing" }
+    XCTAssertEqual(Set(missingArtifacts.map(\.name)), Set(["boot-context.json"]))
+    XCTAssertEqual(publishedArtifacts.count + missingArtifacts.count, report.artifactInventory.count)
     XCTAssertTrue(report.artifactInventory.allSatisfy { $0.jobID == report.receipt.jobID })
   }
 

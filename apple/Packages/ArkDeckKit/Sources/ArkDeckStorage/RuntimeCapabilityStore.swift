@@ -1077,6 +1077,97 @@ public actor RuntimeCapabilityStore {
     defer { flock(fd, LOCK_UN) }
     return try body()
   }
+
+  /// A null publication audit must prove this Job consumed no use, including an
+  /// append whose durable bytes survived an error before Job persistence.
+  /// Inspects only an already-existing capability store without creating or
+  /// repairing any file; a torn ledger tail cannot prove absence.
+  package static func provesUnconsumedJob(
+    jobDirectory: URL, jobID: String
+  ) throws -> Bool {
+    func refused() -> RuntimeCapabilityStoreError {
+      .storeCorrupted("pre-consume capability history is unproved")
+    }
+    let jobsDir = jobDirectory.deletingLastPathComponent()
+    guard jobDirectory.lastPathComponent == jobID,
+      jobsDir.lastPathComponent == "jobs"
+    else { throw refused() }
+    let capabilitiesDir = jobsDir.deletingLastPathComponent()
+      .appending(path: "capabilities", directoryHint: .isDirectory)
+    var dirStat = stat()
+    guard lstat(capabilitiesDir.path, &dirStat) == 0,
+      dirStat.st_mode & S_IFMT == S_IFDIR
+    else { throw refused() }
+    let lockURL = capabilitiesDir.appending(path: ".runtime-capabilities.lock")
+    let lockFD = open(lockURL.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+    guard lockFD >= 0 else { throw refused() }
+    defer { close(lockFD) }
+    guard flock(lockFD, LOCK_EX | LOCK_NB) == 0 else { throw refused() }
+    defer { flock(lockFD, LOCK_UN) }
+
+    let checkpointURL = capabilitiesDir.appending(path: "runtime-capabilities.json")
+    var checkpointStat = stat()
+    guard lstat(checkpointURL.path, &checkpointStat) == 0,
+      checkpointStat.st_mode & S_IFMT == S_IFREG,
+      checkpointStat.st_size > 0, checkpointStat.st_size <= 16 * 1024 * 1024,
+      let checkpointData = try? Data(contentsOf: checkpointURL)
+    else { throw refused() }
+    do {
+      var duplicateValidator = StrictJSONDuplicateValidator(data: checkpointData)
+      try duplicateValidator.validate()
+    } catch { throw refused() }
+    guard var document = try? JSONDecoder().decode(StoreDocument.self, from: checkpointData),
+      document.schemaVersion == StoreDocument.currentSchemaVersion
+    else { throw refused() }
+
+    let ledgerURL = capabilitiesDir.appending(path: "runtime-capabilities.ledger")
+    var ledgerStat = stat()
+    if lstat(ledgerURL.path, &ledgerStat) == 0 {
+      guard ledgerStat.st_mode & S_IFMT == S_IFREG,
+        ledgerStat.st_size <= 64 * 1024 * 1024,
+        let ledgerData = try? Data(contentsOf: ledgerURL)
+      else { throw refused() }
+      if !ledgerData.isEmpty {
+        guard ledgerData.last == 0x0A else { throw refused() }
+        for slice in ledgerData.split(separator: 0x0A, omittingEmptySubsequences: true) {
+          let lineData = Data(slice)
+          do {
+            var validator = StrictJSONDuplicateValidator(data: lineData)
+            try validator.validate()
+          } catch { throw refused() }
+          guard let event = try? JSONDecoder().decode(StoredLedgerEvent.self, from: lineData)
+          else { throw refused() }
+          switch event.kind {
+          case "consumed":
+            guard let consumption = event.consumption,
+              let index = document.records.firstIndex(where: {
+                $0.capability.capabilityID == event.capabilityID
+              })
+            else { throw refused() }
+            document.records[index].consumptions.append(consumption)
+          case "outcome":
+            guard let reservationID = event.reservationID,
+              let outcome = event.outcome,
+              let index = document.records.firstIndex(where: {
+                $0.capability.capabilityID == event.capabilityID
+              }),
+              let useIndex = document.records[index].consumptions.firstIndex(where: {
+                $0.reservationID == reservationID
+              })
+            else { throw refused() }
+            document.records[index].consumptions[useIndex].outcomes.append(outcome)
+          default:
+            throw refused()
+          }
+        }
+      }
+    } else if errno != ENOENT {
+      throw refused()
+    }
+    return document.records.allSatisfy { record in
+      record.consumptions.allSatisfy { $0.jobID != jobID }
+    }
+  }
 }
 
 private enum SHA256Digest {

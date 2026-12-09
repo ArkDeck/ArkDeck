@@ -207,6 +207,7 @@ enum RuntimeArtifactService {
     "observe.device@1": [
       "probe-host-tool": ["tool-facts.json"],
       "read-evidence-firmware": ["device-facts.json", "binding-snapshot.json"],
+      "read-boot-context": ["boot-context.json"],
     ],
     "capture.screen-sequence@1": [
       "receive-screen-sequence": ["frames.tar"]
@@ -224,6 +225,10 @@ enum RuntimeArtifactService {
       "receive-screenshot": ["screenshot.png", "screenshot.jpeg"],
       "capture-crash-index": ["crash-index.txt"],
       "capture-crash-log": ["crash-log.txt"],
+    ],
+    "capture.diagnostic-session@1": [
+      "capture-hilog": ["hilog.txt"],
+      "receive-trace-artifact": ["trace.htrace"],
     ],
     "debug.template@1": [
       "run-debug-template": ["template-output.txt", "template-report.json"]
@@ -247,6 +252,16 @@ enum RuntimeArtifactService {
       "rebind-and-verify-build": ["post-flash-facts.json"],
       "capture-post-flash-diagnostics": ["post-flash-hilog.txt"],
     ],
+    "flash.recommission@1": [
+      "rebind-and-verify-build": ["post-flash-facts.json"],
+      "capture-post-flash-diagnostics": ["post-flash-hilog.txt"],
+    ],
+    "flash.verify@1": [
+      "verify-flash-readback": ["maintenance-result.json"]
+    ],
+    "flash.restore-boot-loop@1": [
+      "verify-restored-ramdisk": ["maintenance-result.json"]
+    ],
   ]
 
   /// Products synthesized at finalization rather than by one typed step.
@@ -254,8 +269,13 @@ enum RuntimeArtifactService {
     "capture.diagnostics@1": [
       "capture.log", "markers.json", "artifact-index.json", "capture-summary.json",
     ],
+    "capture.diagnostic-session@1": [
+      "capture.log", "markers.json", "artifact-index.json", "capture-summary.json",
+      "diagnostic-session.json",
+    ],
     "capture.screen-sequence@1": ["sequence.json"],
     ArkForgeFlashOperation.canonicalReference: ["flash-report.json"],
+    "flash.recommission@1": ["flash-report.json"],
   ]
 
   /// Names that are two encodings of one product rather than two products.
@@ -335,9 +355,24 @@ enum RuntimeArtifactService {
   /// marker should learn that nothing looked, not conclude that nothing
   /// happened.
   static func markersDocument(
-    record: RuntimeJobRecord, recorded: [RuntimeArtifactMetadata]
+    record: RuntimeJobRecord,
+    recorded: [RuntimeArtifactMetadata],
+    diagnosticDocument: RuntimeDiagnosticSessionDocument? = nil
   ) throws -> Data {
     var marks: [JSONValue] = []
+
+    if let diagnosticDocument {
+      for marker in diagnosticDocument.markers {
+        var entry: [String: JSONValue] = [
+          "kind": .string("manual"),
+          "markerId": .string(marker.markerId),
+          "atHostUTC": .string(marker.atHostUTC),
+          "offsetFromReadyMs": .integer(Int64(marker.offsetMs)),
+        ]
+        if let label = marker.label { entry["label"] = .string(label) }
+        marks.append(.object(entry))
+      }
+    }
 
     if case .array(let requested)? = record.request.inputs["markers"] {
       for case .string(let raw) in requested {
@@ -394,16 +429,23 @@ enum RuntimeArtifactService {
       ]),
     ]
 
+    if let observation = diagnosticDocument?.clockObservation {
+      document["clockObservation"] = try observation.jsonValue()
+    }
+
     // The ring's coverage anchor, when this capture armed one. The document
     // records what to look for and where; it does not claim the search
     // succeeded, because the runtime never opened the trace.
-    if case .bool(true)? = record.request.inputs["ringBuffered"] {
+    let isInteractiveSession =
+      record.operationReference == RuntimeDiagnosticSessionDocument.operationReference
+    if isInteractiveSession || record.request.inputs["ringBuffered"] == .bool(true) {
+      let stepID = isInteractiveSession ? "capture-session-trace" : "capture-trace"
       let anchor = HDCTraceCaptureRequest.anchor(
-        sessionID: record.jobID, stepID: "capture-trace")
+        sessionID: record.jobID, stepID: stepID)
       let trace = recorded.first { $0.name == "trace.htrace" }
       var coverage: [String: JSONValue] = [
         "anchor": .string(record.ringCoverage?.anchor ?? anchor),
-        "writtenIntoTheDeviceRingAt": .string("capture-trace"),
+        "writtenIntoTheDeviceRingAt": .string(stepID),
         "checkAgainst": .string("trace.htrace"),
         "traceStatus": .string(trace?.status.isPublished == true ? "published" : "absent"),
         "how": .string(
@@ -456,19 +498,57 @@ enum RuntimeArtifactService {
     return try encoder.encode(JSONValue.object(document))
   }
 
+  static func diagnosticSessionDocument(
+    record: RuntimeJobRecord,
+    diagnosticDocument: RuntimeDiagnosticSessionDocument?
+  ) throws -> Data {
+    var fields: [String: JSONValue]
+    if let diagnosticDocument, case .object(let encoded) = try diagnosticDocument.jsonValue() {
+      fields = encoded
+    } else {
+      fields = [
+        "schemaVersion": .string("1.0.0"),
+        "jobId": .string(record.jobID),
+        "phase": .string("notStarted"),
+        "markers": .array([]),
+      ]
+    }
+    fields["documentType"] = .string("arkdeck-diagnostic-session")
+    fields["operationReference"] = .string(RuntimeDiagnosticSessionDocument.operationReference)
+    fields["alignment"] = .string("cannotAlign")
+    let hasArmed: Bool
+    if case .string? = fields["armedAtHostUTC"] { hasArmed = true } else { hasArmed = false }
+    fields["traceReadiness"] = .string(
+      hasArmed ? "verifiedUniqueRingAnchor" : "notEstablished")
+    fields["hilogCoverage"] = .string("retrospectiveDrainOnly")
+    fields["markerScreenshots"] = .string("notCaptured")
+    return try CanonicalJSONEncoders.canonicalPretty().encode(JSONValue.object(fields))
+  }
+
   static func finalArtifactContents(
     name: String,
     descriptor: CatalogOperationDescriptor,
     record: RuntimeJobRecord,
     recorded: [RuntimeArtifactMetadata],
     finalizeArtifactNames: [String],
-    completedStepIDs: Set<String>
+    completedStepIDs: Set<String>,
+    diagnosticDocument: RuntimeDiagnosticSessionDocument? = nil
   ) throws -> Data {
-    if descriptor.reference == "capture.diagnostics@1", name == "capture.log" {
+    let isDiagnosticCapture =
+      descriptor.reference == "capture.diagnostics@1"
+      || descriptor.reference == RuntimeDiagnosticSessionDocument.operationReference
+    if isDiagnosticCapture, name == "capture.log" {
       return Data((record.timeline.joined(separator: "\n") + "\n").utf8)
     }
-    if descriptor.reference == "capture.diagnostics@1", name == "markers.json" {
-      return try markersDocument(record: record, recorded: recorded)
+    if isDiagnosticCapture, name == "markers.json" {
+      return try markersDocument(
+        record: record, recorded: recorded, diagnosticDocument: diagnosticDocument)
+    }
+    if descriptor.reference == RuntimeDiagnosticSessionDocument.operationReference,
+      name == "diagnostic-session.json"
+    {
+      return try diagnosticSessionDocument(
+        record: record, diagnosticDocument: diagnosticDocument)
     }
     if descriptor.reference == "capture.screen-sequence@1", name == "sequence.json" {
       return try sequenceDocument(record: record)
@@ -530,7 +610,7 @@ enum RuntimeArtifactService {
         inputs: record.request.inputs)) ?? [:]
       payload["request"] = .object(requestFields)
     }
-    if descriptor.reference == "capture.diagnostics@1",
+    if isDiagnosticCapture,
       case .array(let requestedTags)? = record.request.inputs["traceCategories"],
       !requestedTags.isEmpty
     {
@@ -585,7 +665,8 @@ enum RuntimeArtifactService {
     summary: [String: String],
     receipt: ProviderProcessReceipt,
     descriptor: CatalogOperationDescriptor,
-    record: RuntimeJobRecord
+    record: RuntimeJobRecord,
+    observationWindow: ArtifactObservationWindow? = nil
   ) -> Data {
     switch name {
     case "application-liveness.json":
@@ -694,6 +775,12 @@ enum RuntimeArtifactService {
     }
     for (key, value) in summary {
       fields[key] = .string(value)
+    }
+    if name == "boot-context.json", let observationWindow {
+      fields["observationWindow"] = .object([
+        "startedAtUTC": .string(observationWindow.startUTC),
+        "endedAtUTC": .string(observationWindow.endUTC),
+      ])
     }
     if name == "binding-snapshot.json" {
       fields["targetId"] = .string(record.request.target.targetID)

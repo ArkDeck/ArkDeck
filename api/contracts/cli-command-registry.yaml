@@ -5717,92 +5717,6 @@
     "requiresExactlyOneOf": []
     "summary": "settle an unknown outcome by readback; never replays the effect"
   - "catalogOperation": null
-    "command": "job.archive.apply"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive":
-      - - "--output"
-        - "--json"
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--job"
-        "placeholder": "job-id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "durable job identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--user-confirmation-id"
-        "placeholder": "id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "the user decision identity; keep an existing archive confirmation unchanged"
-      - "form": "value"
-        "grammar":
-          "kind": "hexDigest"
-          "length": 64
-        "name": "--expected-review-sha256"
-        "placeholder": "sha256"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "the exact SHA-256 returned by job archive preview"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "flag"
-        "name": "--json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "legacy: print the raw reply as JSON, without the result envelope"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "job"
-      - "archive"
-      - "apply"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "record the user archive decision against an unchanged Runtime review; never recover or replay an effect"
-  - "catalogOperation": null
     "command": "job.archive.preview"
     "connectsToRuntime": true
     "kind": "executable"
@@ -5869,6 +5783,93 @@
     "replacementArgvPattern": null
     "requiresExactlyOneOf": []
     "summary": "inspect the Runtime proof and exact Job/journal review for archive"
+  - "catalogOperation": null
+    "command": "job.archive.apply"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive":
+      - - "--output"
+        - "--json"
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--job"
+        "placeholder": "job-id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "durable job identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--user-confirmation-id"
+        "placeholder": "id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "the user decision identity; keep an existing archive confirmation unchanged"
+      - "form": "value"
+        "grammar":
+          "case": "lowercase"
+          "kind": "hexDigest"
+          "length": 64
+        "name": "--expected-review-sha256"
+        "placeholder": "sha256"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "the exact SHA-256 returned by job archive preview"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "flag"
+        "name": "--json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "legacy: print the raw reply as JSON, without the result envelope"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "job"
+      - "archive"
+      - "apply"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "record the user archive decision against an unchanged Runtime review; never recover or replay an effect"
   - "catalogOperation": null
     "command": "session.list"
     "connectsToRuntime": true
@@ -7691,6 +7692,103 @@
     "replacementArgvPattern": null
     "requiresExactlyOneOf": []
     "summary": "upload and commit a registered native-library input; retry the same identity to resume"
+  - "catalogOperation": null
+    "command": "artifact.import.keyboard-input"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive":
+      - - "--output"
+        - "--json"
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--import-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "stable Import identity; never reused for different metadata"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--target"
+        "placeholder": "target-id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "durable target identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--file"
+        "placeholder": "path"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "stable local regular file"
+      - "form": "value"
+        "grammar":
+          "kind": "duration"
+          "maximumMilliseconds": 86400000
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+        "name": "--timeout"
+        "placeholder": "30s"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "how long to wait before giving up; the job keeps running"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "flag"
+        "name": "--json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "legacy: print the raw reply as JSON, without the result envelope"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "artifact"
+      - "import"
+      - "keyboard-input"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "upload and commit a bounded sensitive keyboard JSON file"
   - "catalogOperation": null
     "command": "artifact.import.list"
     "connectsToRuntime": true
@@ -10337,6 +10435,99 @@
     "replacementArgvPattern": null
     "requiresExactlyOneOf": []
     "summary": "swipe between typed coordinates"
+  - "catalogOperation": "input.keyboard@1"
+    "command": "input.keyboard"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive":
+      - - "--output"
+        - "--json"
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--target"
+        "placeholder": "target-id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "durable target; omitted lets typed discovery choose"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--inputs-file"
+        "placeholder": "path"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "typed inputs; `arkdeck operation describe` publishes the schema"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--capability"
+        "placeholder": "CAP-RT-..."
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "reference to an existing Runtime capability; never a document"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--execution-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "caller-stable execution identity for safe re-entry"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "flag"
+        "name": "--json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "legacy: print the raw reply as JSON, without the result envelope"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "input"
+      - "keyboard"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "send one private typed keyboard input through Runtime admission"
   - "catalogOperation": "capture.diagnostics@1"
     "command": "diagnostics.capture"
     "connectsToRuntime": true
@@ -10717,6 +10908,260 @@
     "replacementArgvPattern": null
     "requiresExactlyOneOf": []
     "summary": "export one exact diagnostic Artifact through the Artifact policy"
+  - "catalogOperation": null
+    "command": "diagnostics.session.status"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive":
+      - - "--output"
+        - "--json"
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--job"
+        "placeholder": "job-id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "durable job identity"
+      - "form": "value"
+        "grammar":
+          "kind": "duration"
+          "maximumMilliseconds": 86400000
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+        "name": "--timeout"
+        "placeholder": "30s"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "how long to wait before giving up; the job keeps running"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "flag"
+        "name": "--json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "legacy: print the raw reply as JSON, without the result envelope"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "diagnostics"
+      - "session"
+      - "status"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "read one Diagnostic Session state"
+  - "catalogOperation": null
+    "command": "diagnostics.session.mark"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive":
+      - - "--output"
+        - "--json"
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--job"
+        "placeholder": "job-id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "durable job identity"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        "name": "--marker-id"
+        "placeholder": "id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "unique marker identity; repeats with the same label are idempotent"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9 ._-]{1,64}$"
+        "name": "--label"
+        "placeholder": "text"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "bounded host marker label"
+      - "form": "value"
+        "grammar":
+          "kind": "duration"
+          "maximumMilliseconds": 86400000
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+        "name": "--timeout"
+        "placeholder": "30s"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "how long to wait before giving up; the job keeps running"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "flag"
+        "name": "--json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "legacy: print the raw reply as JSON, without the result envelope"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "diagnostics"
+      - "session"
+      - "mark"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "append one bounded Runtime-timed host marker"
+  - "catalogOperation": null
+    "command": "diagnostics.session.stop"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive":
+      - - "--output"
+        - "--json"
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--job"
+        "placeholder": "job-id"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "durable job identity"
+      - "form": "value"
+        "grammar":
+          "kind": "duration"
+          "maximumMilliseconds": 86400000
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+        "name": "--timeout"
+        "placeholder": "30s"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "how long to wait before giving up; the job keeps running"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "flag"
+        "name": "--json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "legacy: print the raw reply as JSON, without the result envelope"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "diagnostics"
+      - "session"
+      - "stop"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "end the admitted recording wait and save the session"
   - "catalogOperation": "analyzer.analyze-trace@1"
     "command": "analyze.trace"
     "connectsToRuntime": true
@@ -15148,6 +15593,144 @@
       - - "--adopt"
         - "--expected-binding-revision"
     "summary": "bind the selected target and revision, or adopt one fresh Loader with --adopt"
+  - "catalogOperation": "flash.verify@1"
+    "command": "flash.verify"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive": []
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--request-file"
+        "placeholder": "path"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "complete typed request document, passed through verbatim"
+      - "form": "value"
+        "grammar":
+          "kind": "duration"
+          "maximumMilliseconds": 86400000
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+        "name": "--timeout"
+        "placeholder": "30s"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "how long to wait before giving up; the job keeps running"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "flash"
+      - "verify"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "submit and run typed maintenance once; never retry an unknown outcome"
+  - "catalogOperation": "flash.restore-boot-loop@1"
+    "command": "flash.restore-boot-loop"
+    "connectsToRuntime": true
+    "kind": "executable"
+    "lifecycleStatus": "current"
+    "mutuallyExclusive": []
+    "options":
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--request-file"
+        "placeholder": "path"
+        "published": true
+        "required": true
+        "stability": "standard"
+        "summary": "complete typed request document, passed through verbatim"
+      - "form": "value"
+        "grammar":
+          "kind": "duration"
+          "maximumMilliseconds": 86400000
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+        "name": "--timeout"
+        "placeholder": "30s"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "how long to wait before giving up; the job keeps running"
+      - "form": "value"
+        "grammar":
+          "kind": "enumeration"
+          "values":
+            - "human"
+            - "json"
+            - "jsonl"
+        "name": "--output"
+        "placeholder": "human|json"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
+      - "form": "value"
+        "grammar":
+          "kind": "pattern"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        "name": "--control-request-id"
+        "placeholder": "id"
+        "published": true
+        "required": false
+        "stability": "standard"
+        "summary": "correlate this control-plane call; not a Job or request identity"
+      - "form": "value"
+        "grammar":
+          "kind": "opaque"
+        "name": "--socket"
+        "placeholder": "absolute-path"
+        "published": false
+        "required": false
+        "stability": "macosCompatibilityOnly"
+        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
+    "outputModes":
+      - "human"
+      - "json"
+    "path":
+      - "flash"
+      - "restore-boot-loop"
+    "positionals": []
+    "replacementArgvPattern": null
+    "requiresExactlyOneOf": []
+    "summary": "submit and run typed maintenance once; never retry an unknown outcome"
   - "catalogOperation": null
     "command": "flash.plan"
     "connectsToRuntime": false
@@ -16897,586 +17480,4 @@
     "replacementArgvPattern": "arkdeck maintainer update-feed assemble"
     "requiresExactlyOneOf": []
     "summary": "verify a detached signature and assemble the feed"
-  - "catalogOperation": null
-    "command": "diagnostics.session.mark"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive":
-      - - "--output"
-        - "--json"
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--job"
-        "placeholder": "job-id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "durable job identity"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
-        "name": "--marker-id"
-        "placeholder": "id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "unique marker identity; repeats with the same label are idempotent"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9 ._-]{1,64}$"
-        "name": "--label"
-        "placeholder": "text"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "bounded host marker label"
-      - "form": "value"
-        "grammar":
-          "kind": "duration"
-          "maximumMilliseconds": 86400000
-          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
-        "name": "--timeout"
-        "placeholder": "30s"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "how long to wait before giving up; the job keeps running"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "flag"
-        "name": "--json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "legacy: print the raw reply as JSON, without the result envelope"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "diagnostics"
-      - "session"
-      - "mark"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "append one bounded Runtime-timed host marker"
-  - "catalogOperation": null
-    "command": "diagnostics.session.status"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive":
-      - - "--output"
-        - "--json"
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--job"
-        "placeholder": "job-id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "durable job identity"
-      - "form": "value"
-        "grammar":
-          "kind": "duration"
-          "maximumMilliseconds": 86400000
-          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
-        "name": "--timeout"
-        "placeholder": "30s"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "how long to wait before giving up; the job keeps running"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "flag"
-        "name": "--json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "legacy: print the raw reply as JSON, without the result envelope"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "diagnostics"
-      - "session"
-      - "status"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "read one Diagnostic Session state"
-  - "catalogOperation": null
-    "command": "diagnostics.session.stop"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive":
-      - - "--output"
-        - "--json"
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--job"
-        "placeholder": "job-id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "durable job identity"
-      - "form": "value"
-        "grammar":
-          "kind": "duration"
-          "maximumMilliseconds": 86400000
-          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
-        "name": "--timeout"
-        "placeholder": "30s"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "how long to wait before giving up; the job keeps running"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "flag"
-        "name": "--json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "legacy: print the raw reply as JSON, without the result envelope"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "diagnostics"
-      - "session"
-      - "stop"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "end the admitted recording wait and save the session"
-  - "catalogOperation": null
-    "command": "artifact.import.keyboard-input"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive":
-      - - "--output"
-        - "--json"
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--import-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "stable Import identity; never reused for different metadata"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--target"
-        "placeholder": "target-id"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "durable target identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--file"
-        "placeholder": "path"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "stable local regular file"
-      - "form": "value"
-        "grammar":
-          "kind": "duration"
-          "maximumMilliseconds": 86400000
-          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
-        "name": "--timeout"
-        "placeholder": "30s"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "how long to wait before giving up; the job keeps running"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "flag"
-        "name": "--json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "legacy: print the raw reply as JSON, without the result envelope"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "artifact"
-      - "import"
-      - "keyboard-input"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "upload and commit a bounded sensitive keyboard JSON file"
-  - "catalogOperation": "input.keyboard@1"
-    "command": "input.keyboard"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive":
-      - - "--output"
-        - "--json"
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--target"
-        "placeholder": "target-id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "durable target; omitted lets typed discovery choose"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--inputs-file"
-        "placeholder": "path"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "typed inputs; `arkdeck operation describe` publishes the schema"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--capability"
-        "placeholder": "CAP-RT-..."
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "reference to an existing Runtime capability; never a document"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--execution-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "caller-stable execution identity for safe re-entry"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "flag"
-        "name": "--json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "legacy: print the raw reply as JSON, without the result envelope"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "input"
-      - "keyboard"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "send one private typed keyboard input through Runtime admission"
-  - "catalogOperation": "flash.verify@1"
-    "command": "flash.verify"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive": []
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--request-file"
-        "placeholder": "path"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "complete typed request document, passed through verbatim"
-      - "form": "value"
-        "grammar":
-          "kind": "duration"
-          "maximumMilliseconds": 86400000
-          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
-        "name": "--timeout"
-        "placeholder": "30s"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "how long to wait before giving up; the job keeps running"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "flash"
-      - "verify"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "submit and run typed maintenance once; never retry an unknown outcome"
-  - "catalogOperation": "flash.restore-boot-loop@1"
-    "command": "flash.restore-boot-loop"
-    "connectsToRuntime": true
-    "kind": "executable"
-    "lifecycleStatus": "current"
-    "mutuallyExclusive": []
-    "options":
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--request-file"
-        "placeholder": "path"
-        "published": true
-        "required": true
-        "stability": "standard"
-        "summary": "complete typed request document, passed through verbatim"
-      - "form": "value"
-        "grammar":
-          "kind": "duration"
-          "maximumMilliseconds": 86400000
-          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
-        "name": "--timeout"
-        "placeholder": "30s"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "how long to wait before giving up; the job keeps running"
-      - "form": "value"
-        "grammar":
-          "kind": "enumeration"
-          "values":
-            - "human"
-            - "json"
-            - "jsonl"
-        "name": "--output"
-        "placeholder": "human|json"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "output mode; machine modes emit one arkdeck.cli.result/1 document"
-      - "form": "value"
-        "grammar":
-          "kind": "pattern"
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        "name": "--control-request-id"
-        "placeholder": "id"
-        "published": true
-        "required": false
-        "stability": "standard"
-        "summary": "correlate this control-plane call; not a Job or request identity"
-      - "form": "value"
-        "grammar":
-          "kind": "opaque"
-        "name": "--socket"
-        "placeholder": "absolute-path"
-        "published": false
-        "required": false
-        "stability": "macosCompatibilityOnly"
-        "summary": "macOS-only compatibility alias for the local Runtime endpoint"
-    "outputModes":
-      - "human"
-      - "json"
-    "path":
-      - "flash"
-      - "restore-boot-loop"
-    "positionals": []
-    "replacementArgvPattern": null
-    "requiresExactlyOneOf": []
-    "summary": "submit and run typed maintenance once; never retry an unknown outcome"
 "schemaVersion": "arkdeck.cli.command-registry/1"

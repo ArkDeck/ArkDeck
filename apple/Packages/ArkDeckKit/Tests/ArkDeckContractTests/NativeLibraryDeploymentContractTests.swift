@@ -235,6 +235,23 @@ final class NativeLibraryDeploymentContractTests: XCTestCase {
       guard case .hdc(let action) = plan.action else {
         throw RuntimeDispatchFailure.failed("unexpected provider")
       }
+      switch action {
+      case .observeDevice:
+        return ProviderProcessReceipt(
+          exitStatus: 0,
+          stdout: Data("150100424a544e4600\t\tUSB\tConnected\tlocalhost\n".utf8),
+          stderr: Data(), stdoutTruncated: false, durationSeconds: 0.01)
+      case .queryProperty(.productName):
+        return ProviderProcessReceipt(
+          exitStatus: 0, stdout: Data("DAYU200\n".utf8),
+          stderr: Data(), stdoutTruncated: false, durationSeconds: 0.01)
+      case .queryProperty(.fullBuildVersion):
+        return ProviderProcessReceipt(
+          exitStatus: 0, stdout: Data("OpenHarmony-7.0.0.37\n".utf8),
+          stderr: Data(), stdoutTruncated: false, durationSeconds: 0.01)
+      default:
+        break
+      }
       let name: String
       switch action {
       case .sendNativeLibraryToStaging:

@@ -329,6 +329,11 @@ enum CLIRegistryProjection {
         "kind": .string("pattern"),
         "pattern": .string("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"),
       ])
+    case .pattern(let pattern):
+      return .object([
+        "kind": .string("pattern"),
+        "pattern": .string(pattern),
+      ])
     case .duration(let maximumMilliseconds):
       // The pattern travels with the ceiling: a portable implementation needs
       // both to refuse the same inputs, and §5.2 fixes the pattern while

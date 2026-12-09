@@ -21,13 +21,11 @@
       "equivalentCommands": [],
       "feature": "agent.abandon",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:agent.abandon",
       "targetClassification": "direct",
@@ -56,13 +54,11 @@
       "equivalentCommands": [],
       "feature": "agent.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:agent.list",
       "targetClassification": "direct",
@@ -74,13 +70,11 @@
       "equivalentCommands": [],
       "feature": "agent.resume",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:agent.resume",
       "targetClassification": "direct",
@@ -92,13 +86,11 @@
       "equivalentCommands": [],
       "feature": "agent.run",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:agent.run",
       "targetClassification": "direct",
@@ -110,13 +102,11 @@
       "equivalentCommands": [],
       "feature": "agent.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:agent.status",
       "targetClassification": "direct",
@@ -230,13 +220,11 @@
       "equivalentCommands": [],
       "feature": "analyzer.analyze-trace@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:analyzer.analyze-trace@1",
       "targetClassification": "direct",
@@ -248,13 +236,11 @@
       "equivalentCommands": [],
       "feature": "analyzer.extract-crash-signature@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:analyzer.extract-crash-signature@1",
       "targetClassification": "direct",
@@ -266,13 +252,11 @@
       "equivalentCommands": [],
       "feature": "analyzer.summarize-hilog@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:analyzer.summarize-hilog@1",
       "targetClassification": "direct",
@@ -284,13 +268,11 @@
       "equivalentCommands": [],
       "feature": "analyzer.summarize-trace@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:analyzer.summarize-trace@1",
       "targetClassification": "direct",
@@ -302,15 +284,13 @@
       "equivalentCommands": [],
       "feature": "app.automation.retired",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Retired Automation plane. Windows App: The retired Automation plane has no App route or executor; the current Agents surface is separate. Windows GUI fixture: windows/App.Tests/ShellContractTests.cs#TheAppHoldsNoRuntimeSemantics. Evidence: docs/design/implementation-audit-2026-08-27.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Retired Automation plane",
       "owner": "AppShell",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:automation.retired",
       "targetClassification": "refused",
@@ -324,15 +304,13 @@
       ],
       "feature": "app.debug.apps",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "HAP install, launch and observe. Windows App: HAP selection and typed Job submission are exercised through UIA. Windows GUI fixture: windows/App.UITests/DebugFlowTests.cs#AHapAndANativeLibraryAreChosenPlannedAndRun. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-debug-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "HAP install, launch and observe",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.apps",
       "targetClassification": "direct",
@@ -346,15 +324,13 @@
       ],
       "feature": "app.debug.artifacts",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Native library deployment. Windows App: Native import, plan and typed submission are exercised through UIA. Windows GUI fixture: windows/App.UITests/DebugFlowTests.cs#AHapAndANativeLibraryAreChosenPlannedAndRun. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-debug-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Native library deployment",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.artifacts",
       "targetClassification": "direct",
@@ -368,15 +344,13 @@
       ],
       "feature": "app.debug.browser",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Remote build source browser. Windows App: Remote browsing is exercised with real loopback SSH and Credential Manager, not inferred from import CLI parity. Windows GUI fixture: windows/App.UITests/RemoteSourcesFlowTests.cs#AServerIsVerifiedSavedBrowsedAndRemoved. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-remote-build-sources-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Remote build source browser",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.browser",
       "targetClassification": "platformService",
@@ -390,15 +364,13 @@
       ],
       "feature": "app.debug.commands",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Closed read-only command templates. Windows App: The closed template selection and typed Job are exercised through UIA. Windows GUI fixture: windows/App.UITests/DebugFlowTests.cs#ALogCaptureAndATemplateRunAsTypedJobs. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-debug-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Closed read-only command templates",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.commands",
       "targetClassification": "direct",
@@ -410,15 +382,13 @@
       "equivalentCommands": [],
       "feature": "app.debug.logConfirm",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "HiLog request confirmation. Windows App: The HiLog confirmation is exercised through UIA. Windows GUI fixture: windows/App.UITests/DebugFlowTests.cs#ALogCaptureAndATemplateRunAsTypedJobs. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-debug-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "HiLog request confirmation",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.logConfirm",
       "targetClassification": "presentation",
@@ -430,15 +400,13 @@
       "equivalentCommands": [],
       "feature": "app.debug.logs",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Bounded HiLog window. Windows App: The bounded HiLog request and result are exercised through UIA. Windows GUI fixture: windows/App.UITests/DebugFlowTests.cs#ALogCaptureAndATemplateRunAsTypedJobs. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-debug-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Bounded HiLog window",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.logs",
       "targetClassification": "direct",
@@ -452,15 +420,13 @@
       ],
       "feature": "app.debug.network",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Typed port forwarding. Windows App: Typed forwarding creation and removal are exercised through UIA. Windows GUI fixture: windows/App.UITests/DebugFlowTests.cs#APortRuleIsAddedAndDeletedThroughTheRuntime. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-debug-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Typed port forwarding",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.network",
       "targetClassification": "direct",
@@ -472,15 +438,13 @@
       "equivalentCommands": [],
       "feature": "app.debug.plan",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Deployment replacement plan. Windows App: Deployment plan review is exercised through UIA. Windows GUI fixture: windows/App.UITests/DebugFlowTests.cs#AHapAndANativeLibraryAreChosenPlannedAndRun. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-debug-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Deployment replacement plan",
       "owner": "Debug",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:debug.plan",
       "targetClassification": "direct",
@@ -492,15 +456,13 @@
       "equivalentCommands": [],
       "feature": "app.design.components",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Design-system component gallery. Windows App: All 59 controlled JS exports and 32 independently built previews have closed existing source/fixture mappings under accepted H.1/H.3 native semantic projection. Native accessibility/flow checks remain separate from source-reference closure. Retired Automation and the upstream canvas stay outside native capability claims; no production gallery route, pixel parity, Narrator-by-ear or hardware completion is claimed. Windows GUI fixture: windows/App.Tests/WindowsComponentMappingTests.cs#EveryControlledExportAndAll32PreviewsHaveExactNativeProjectionReferences. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/windows-component-mapping-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Design-system component gallery",
       "owner": "AppShell",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:design.components",
       "targetClassification": "presentation",
@@ -517,15 +479,13 @@
       ],
       "feature": "app.device.control",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Typed pointer and private keyboard input. Windows App: Confirmed-bound pointer and private keyboard input invalidate the current picture; incomplete outcomes never resend. Host Core/UIA checks do not establish hardware acceptance. Windows GUI fixture: windows/App.UITests/DeviceScreenFlowTests.cs#CurrentPictureBecomesStaleAndNativeMovieKeepsMeasuredSpacing. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-device-workspace-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Typed pointer and private keyboard input",
       "owner": "Device",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:device.control",
       "targetClassification": "direct",
@@ -539,15 +499,13 @@
       ],
       "feature": "app.device.details",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Observed device details. Windows App: Observed facts and target details have a UIA path. Windows GUI fixture: windows/App.UITests/DeviceTrustFlowTests.cs#AnUnauthorizedDeviceIsWaitedForUntilItTrustsThisComputer. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-device-trust-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Observed device details",
       "owner": "Device",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:device.details",
       "targetClassification": "direct",
@@ -559,15 +517,13 @@
       "equivalentCommands": [],
       "feature": "app.device.events",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Live input event feedback. Windows App: Live device-pixel coordinates and confirmed/stale input feedback are rendered in the screen workspace; the UIA flow observes the exact input result and refusal. Windows GUI fixture: windows/App.UITests/DeviceScreenFlowTests.cs#CurrentPictureBecomesStaleAndNativeMovieKeepsMeasuredSpacing. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-device-workspace-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Live input event feedback",
       "owner": "Device",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:device.events",
       "targetClassification": "presentation",
@@ -581,15 +537,13 @@
       ],
       "feature": "app.device.recording",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Screen capture and recording. Windows App: Whole verified screenshot/sequence readers and measured native Windows Media composition are exercised through Core/UIA; explicit movie export rechecks the whole local derivative. Windows GUI fixture: windows/App.UITests/DeviceScreenFlowTests.cs#CurrentPictureBecomesStaleAndNativeMovieKeepsMeasuredSpacing. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-device-workspace-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Screen capture and recording",
       "owner": "Device",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:device.recording",
       "targetClassification": "direct",
@@ -603,15 +557,13 @@
       ],
       "feature": "app.device.rename",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Local display name. Windows App: Generation-bound target naming is exercised through the UI. Windows GUI fixture: windows/App.UITests/SurfaceFlowTests.cs#ATargetIsRenamedAndClearedThroughTheRuntime. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-surfaces-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Local display name",
       "owner": "Device",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:device.rename",
       "targetClassification": "local",
@@ -625,15 +577,13 @@
       ],
       "feature": "app.device.trust",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "First-trust prompt and adoption. Windows App: Trust instructions, bounded wait and fresh observation are exercised through UIA. The adopted App scope keeps Target adoption in its foreground CLI handoff; it adds no GUI identity authority. Windows GUI fixture: windows/App.UITests/DeviceTrustFlowTests.cs#AnUnauthorizedDeviceIsWaitedForUntilItTrustsThisComputer. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-device-trust-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "First-trust prompt and adoption",
       "owner": "Device",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:device.trust",
       "targetClassification": "direct",
@@ -645,15 +595,13 @@
       "equivalentCommands": [],
       "feature": "app.diagnostics.capture",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Diagnostics capture. Windows App: One bounded published capture, Mark/Stop, actual Recording/Closed UIA notifications, owner retention and immutable History are exercised through Core and UIA. These host software checks do not establish hardware acceptance. Windows GUI fixture: windows/App.UITests/DiagnosticCaptureFlowTests.cs#OneInteractiveCaptureKeepsItsOwnerAcrossNavigationAndOpensItsOwnHistory. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/windows-diagnostics-capture-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Diagnostics capture",
       "owner": "Diagnostics",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:diagnostics.capture",
       "targetClassification": "direct",
@@ -665,15 +613,13 @@
       "equivalentCommands": [],
       "feature": "app.diagnostics.concept",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Diagnostics concept pages. Windows App: The no-record concept/next-step presentation is exercised through UIA. Windows GUI fixture: windows/App.UITests/DiagnosticsFlowTests.cs#WithoutARecordThePageSaysHowToOpenOne. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-diagnostics-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Diagnostics concept pages",
       "owner": "Diagnostics",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:diagnostics.concept",
       "targetClassification": "presentation",
@@ -685,15 +631,13 @@
       "equivalentCommands": [],
       "feature": "app.diagnostics.hilogSummary",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "HiLog summary. Windows App: The saved verified HiLog summary and provenance are exercised through UIA. Windows GUI fixture: windows/App.UITests/DiagnosticsFlowTests.cs#ASavedHilogSummaryIsOpenedFromHistoryAndVerified. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-diagnostics-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "HiLog summary",
       "owner": "Diagnostics",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:diagnostics.hilogSummary",
       "targetClassification": "direct",
@@ -707,15 +651,13 @@
       ],
       "feature": "app.diagnostics.reader",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Diagnostics reader. Windows App: Saved session marks, timeline and explicit text previews are exercised through UIA. Windows GUI fixture: windows/App.UITests/DiagnosticsFlowTests.cs#ASavedSessionIsOpenedFromHistoryAndRead. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-diagnostics-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Diagnostics reader",
       "owner": "Diagnostics",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:diagnostics.reader",
       "targetClassification": "local",
@@ -730,15 +672,13 @@
       ],
       "feature": "app.flash.main",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Flash prerequisites and device access. Windows App: Prerequisites and board access are reviewed in the scripted UI flow; this is not hardware acceptance. Windows GUI fixture: windows/App.UITests/FlashFlowTests.cs#AnArchiveIsReviewedPlannedAndFlashedWithTheOneNamedButton. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-flash-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Flash prerequisites and device access",
       "owner": "Flash",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:flash.main",
       "targetClassification": "direct",
@@ -752,15 +692,13 @@
       ],
       "feature": "app.flash.plan",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Exact flash plan. Windows App: The exact Runtime plan is reviewed in the UI flow. Windows GUI fixture: windows/App.UITests/FlashFlowTests.cs#AnArchiveIsReviewedPlannedAndFlashedWithTheOneNamedButton. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-flash-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Exact flash plan",
       "owner": "Flash",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:flash.plan",
       "targetClassification": "direct",
@@ -774,15 +712,13 @@
       ],
       "feature": "app.flash.runtime",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Flash execution timeline. Windows App: The single named typed action and its timeline are exercised over the fixture provider. Windows GUI fixture: windows/App.UITests/FlashFlowTests.cs#AnArchiveIsReviewedPlannedAndFlashedWithTheOneNamedButton. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-flash-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Flash execution timeline",
       "owner": "Flash",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:flash.runtime",
       "targetClassification": "direct",
@@ -794,15 +730,13 @@
       "equivalentCommands": [],
       "feature": "app.history.context",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Workspace continuation context. Windows App: Workspace context is handed to the actual captured-record readers through UIA. Windows GUI fixture: windows/App.UITests/HistoryHandoffFlowTests.cs#ACaptureRecordReopensInTraceAndInDiagnostics. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-history-handoff-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Workspace continuation context",
       "owner": "History",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:history.context",
       "targetClassification": "direct",
@@ -817,15 +751,13 @@
       ],
       "feature": "app.history.detail",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Job detail and evidence. Windows App: Summary, evidence and Journal correlation are exercised through UIA. Windows GUI fixture: windows/App.UITests/HistoryFilterFlowTests.cs#ARecordShowsItsSummaryJournalCorrelationAndRecovery. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-history-filters-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Job detail and evidence",
       "owner": "History",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:history.detail",
       "targetClassification": "direct",
@@ -840,15 +772,13 @@
       ],
       "feature": "app.history.export",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Artifact and Session export. Windows App: Verified Artifact and preview-bound Session export have UI surfaces; native-picker completeness is tracked separately. Windows GUI fixture: windows/App.UITests/SurfaceFlowTests.cs#TheExportPreviewNamesWhatWillBeWritten. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-surfaces-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Artifact and Session export",
       "owner": "History",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:history.export",
       "targetClassification": "direct",
@@ -862,15 +792,13 @@
       ],
       "feature": "app.history.filters",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Saved history filter. Windows App: Saved filters are exercised through UIA. Windows GUI fixture: windows/App.UITests/HistoryFilterFlowTests.cs#TheListIsFilteredPagedAndItsFilterSaved. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-history-filters-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Saved history filter",
       "owner": "History",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:history.filters",
       "targetClassification": "local",
@@ -882,15 +810,13 @@
       "equivalentCommands": [],
       "feature": "app.history.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Job history. Windows App: Paged Job history is exercised through UIA. Windows GUI fixture: windows/App.UITests/HistoryFilterFlowTests.cs#TheListIsFilteredPagedAndItsFilterSaved. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-history-filters-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Job history",
       "owner": "History",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:history.list",
       "targetClassification": "direct",
@@ -902,15 +828,13 @@
       "equivalentCommands": [],
       "feature": "app.menu.help.traceShortcuts",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Help › Trace Keyboard Shortcuts. Windows App: TASK-XPA-021 / accepted decision 5 defers the complete rich-viewer shortcuts help. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Help › Trace Keyboard Shortcuts",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:menu.help.traceShortcuts",
       "targetClassification": "presentation",
@@ -922,15 +846,13 @@
       "equivalentCommands": [],
       "feature": "app.menu.trace.capture",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace › Capture Trace…. Windows App: The Windows capture command is wired to the Trace workspace. Windows GUI fixture: windows/App.UITests/KeyboardCommandFlowTests.cs#CtrlFFindsTheSearchAndCtrlNOpensTrace. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-keyboard-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace › Capture Trace…",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:menu.trace.capture",
       "targetClassification": "direct",
@@ -942,15 +864,13 @@
       "equivalentCommands": [],
       "feature": "app.menu.trace.filterProcesses",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace › Filter Trace Processes. Windows App: TASK-XPA-021 / accepted decision 5 defers the rich process-filter command. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace › Filter Trace Processes",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:menu.trace.filterProcesses",
       "targetClassification": "presentation",
@@ -962,15 +882,13 @@
       "equivalentCommands": [],
       "feature": "app.menu.trace.open",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace › Open Trace…. Windows App: The Windows open command uses the real file dialog and recent list. Windows GUI fixture: windows/App.UITests/TraceFlowTests.cs#ALocalTraceOpensAndJoinsTheRecentList. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace › Open Trace…",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:menu.trace.open",
       "targetClassification": "presentation",
@@ -982,15 +900,13 @@
       "equivalentCommands": [],
       "feature": "app.menu.trace.reload",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace › Reload Trace. Windows App: The Windows reload command re-reads the current surface. Windows GUI fixture: windows/App.UITests/KeyboardCommandFlowTests.cs#CtrlRReadsThePageAgain. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-keyboard-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace › Reload Trace",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:menu.trace.reload",
       "targetClassification": "presentation",
@@ -1002,15 +918,13 @@
       "equivalentCommands": [],
       "feature": "app.menu.trace.searchEvents",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace › Search Events. Windows App: TASK-XPA-021 / accepted decision 5 defers the rich event-search command. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace › Search Events",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:menu.trace.searchEvents",
       "targetClassification": "presentation",
@@ -1024,15 +938,13 @@
       ],
       "feature": "app.overview.environment",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Environment and connection facts. Windows App: Runtime/HDC and device environment facts are rendered in scope. Windows GUI fixture: windows/App.UITests/OverviewEnvironmentFlowTests.cs#TheEnvironmentShowsTheRuntimesHdcAndTheDeviceInScope. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-overview-hdc-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Environment and connection facts",
       "owner": "Overview",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:overview.environment",
       "targetClassification": "direct",
@@ -1046,15 +958,13 @@
       ],
       "feature": "app.overview.hdcImpact",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "HDC lifecycle impact preview. Windows App: The Runtime impact projection is read and displayed, with no App-owned restart. Windows GUI fixture: windows/App.UITests/OverviewEnvironmentFlowTests.cs#TheEnvironmentShowsTheRuntimesHdcAndTheDeviceInScope. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-overview-hdc-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "HDC lifecycle impact preview",
       "owner": "Overview",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:overview.hdcImpact",
       "targetClassification": "direct",
@@ -1068,15 +978,13 @@
       ],
       "feature": "app.overview.main",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Current target and next step. Windows App: Current-target scope and next-step presentation are exercised through UIA. Windows GUI fixture: windows/App.UITests/OverviewScopeFlowTests.cs#TheOnlineDeviceAndItsServerAreInScope. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-overview-scope-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Current target and next step",
       "owner": "Overview",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:overview.main",
       "targetClassification": "direct",
@@ -1090,15 +998,13 @@
       ],
       "feature": "app.overview.resume",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Resume a waiting execution. Windows App: The waiting execution is resumed through the Runtime-owned human-action UI. Windows GUI fixture: windows/App.UITests/AgentImportFlowTests.cs#AHumanActionIsResumedWithOneOfItsValues. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-agent-import-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Resume a waiting execution",
       "owner": "Overview",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:overview.resume",
       "targetClassification": "direct",
@@ -1112,15 +1018,13 @@
       ],
       "feature": "app.settings.diagnostics",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Support bundle. Windows App: Support-bundle preview and approved-scope export are exercised through UIA, excluding device raw. Windows GUI fixture: windows/App.UITests/SettingsLocalFlowTests.cs#TheIconUpdatesAndTheDiagnosticBundleAreLocal. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-settings-local-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Support bundle",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.diagnostics",
       "targetClassification": "local",
@@ -1132,15 +1036,13 @@
       "equivalentCommands": [],
       "feature": "app.settings.general",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "General preferences. Windows App: App-local icon preferences are exercised through UIA. Windows GUI fixture: windows/App.UITests/SettingsLocalFlowTests.cs#TheIconUpdatesAndTheDiagnosticBundleAreLocal. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-settings-local-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "General preferences",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.general",
       "targetClassification": "presentation",
@@ -1152,15 +1054,13 @@
       "equivalentCommands": [],
       "feature": "app.settings.serverDelete",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Remote build source removal. Windows App: Remote-source removal is exercised through UIA. Windows GUI fixture: windows/App.UITests/RemoteSourcesFlowTests.cs#AServerIsVerifiedSavedBrowsedAndRemoved. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-remote-build-sources-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Remote build source removal",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.serverDelete",
       "targetClassification": "platformService",
@@ -1172,15 +1072,13 @@
       "equivalentCommands": [],
       "feature": "app.settings.serverEditor",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Remote build source editor. Windows App: Host-key-pinned editing and Credential Manager storage are exercised through UIA. Windows GUI fixture: windows/App.UITests/RemoteSourcesFlowTests.cs#AServerIsVerifiedSavedBrowsedAndRemoved. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-remote-build-sources-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Remote build source editor",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.serverEditor",
       "targetClassification": "platformService",
@@ -1192,15 +1090,13 @@
       "equivalentCommands": [],
       "feature": "app.settings.servers",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Remote build sources. Windows App: Server verification and persistence are exercised through UIA with real loopback SSH. Windows GUI fixture: windows/App.UITests/RemoteSourcesFlowTests.cs#AServerIsVerifiedSavedBrowsedAndRemoved. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-remote-build-sources-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Remote build sources",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.servers",
       "targetClassification": "platformService",
@@ -1215,15 +1111,13 @@
       ],
       "feature": "app.settings.storage",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Runtime storage. Windows App: Generation-bound storage policy/root actions are exercised through UIA. Windows GUI fixture: windows/App.UITests/SettingsWriteFlowTests.cs#ThePolicyAndThePurgeAreConfirmedAndTheRuntimeAnswers. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-settings-storage-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Runtime storage",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.storage",
       "targetClassification": "local",
@@ -1239,15 +1133,13 @@
       ],
       "feature": "app.settings.toolchains",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Tool, bundle and signing lifecycle. Windows App: Read-only HDC/tool/project/preset and bounded complete Bundle inventory are measured through bilingual UIA, including exact selected facts and honest empty/refused states. Registration, selection and lifecycle remain the existing foreground CLI handoff; displayed trust does not grant authority. Windows GUI fixture: windows/App.UITests/ToolchainInventoryFlowTests.cs#CompleteInventoryShowsBothPagesAndRuntimeSelectedFacts. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/windows-toolchain-inventory-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Tool, bundle and signing lifecycle",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.toolchains",
       "targetClassification": "direct",
@@ -1261,15 +1153,13 @@
       ],
       "feature": "app.settings.traceCache",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace derived cache. Windows App: Inactive derived-cache purge is exercised through UIA. Windows GUI fixture: windows/App.UITests/SettingsWriteFlowTests.cs#ThePolicyAndThePurgeAreConfirmedAndTheRuntimeAnswers. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-settings-storage-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace derived cache",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.traceCache",
       "targetClassification": "local",
@@ -1281,15 +1171,13 @@
       "equivalentCommands": [],
       "feature": "app.settings.traceLicenses",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace licenses. Windows App: Lazy local legal resources, complete original CRLF/Unicode text and native selection are measured in isolated App copies; missing Windows ArkTrace release content remains honestly unavailable. Fixtures do not establish bundle provenance. Windows GUI fixture: windows/App.UITests/TraceLicensesFlowTests.cs#TraceLicensesDisplaysAndSelectsFullOriginalLocalTextWithoutWritingIt. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-trace-licenses-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace licenses",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.traceLicenses",
       "targetClassification": "presentation",
@@ -1303,15 +1191,13 @@
       ],
       "feature": "app.settings.updates",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "partial"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Runtime updates. Windows App: The MSIX update API is implemented, but the measured UI fixture covers only the unpackaged refusal; installed update validation remains open. Windows GUI fixture: windows/App.UITests/SettingsLocalFlowTests.cs#TheIconUpdatesAndTheDiagnosticBundleAreLocal. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-settings-local-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Runtime updates",
       "owner": "Settings",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:settings.updates",
       "targetClassification": "local",
@@ -1323,15 +1209,13 @@
       "equivalentCommands": [],
       "feature": "app.shell.inspector",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Inspector panel chrome. Windows App: Inspector chrome and its record details are exercised through UIA. Windows GUI fixture: windows/App.UITests/JobInspectorFlowTests.cs#TheRelationTheResidueAndTheLogAreShown. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-job-inspector-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Inspector panel chrome",
       "owner": "AppShell",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:shell.inspector",
       "targetClassification": "presentation",
@@ -1343,15 +1227,13 @@
       "equivalentCommands": [],
       "feature": "app.shell.navigation",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Workspace navigation. Windows App: Navigation has named, invokable UIA surfaces. Windows GUI fixture: windows/App.UITests/SemanticSnapshotTests.cs#PagesMatchTheirSemanticSnapshots. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-settings-a11y-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Workspace navigation",
       "owner": "AppShell",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:shell.navigation",
       "targetClassification": "presentation",
@@ -1366,15 +1248,13 @@
       ],
       "feature": "app.shell.recovery",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Recovery and human-action banner. Windows App: Recovery is rendered from Runtime records and handed to History. Windows GUI fixture: windows/App.UITests/JobRecoveryFlowTests.cs#RecordsThatNeedAPersonAreShownAndOpenInHistory. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-job-recovery-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Recovery and human-action banner",
       "owner": "AppShell",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:shell.recovery",
       "targetClassification": "direct",
@@ -1386,15 +1266,13 @@
       "equivalentCommands": [],
       "feature": "app.system.panels",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "System panels. Windows App: The existing native file-open, actual Save and Folder dialogs are exercised through UIA. Cancellation preserves the destination; confirmed Save matches every source byte and SHA, and explicit support export binds the selected parent and complete approved scope. No picker override or hardware result is claimed. Windows GUI fixture: windows/App.UITests/NativePanelsFlowTests.cs#NativeSaveCancelWritesNothingAndConfirmedExportPreservesWholeArtifact. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-native-panels-20261007-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "System panels",
       "owner": "AppShell",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:system.panels",
       "targetClassification": "presentation",
@@ -1408,15 +1286,13 @@
       ],
       "feature": "app.trace.artifact",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace artifact export. Windows App: Published Trace Artifacts use History's verified export UI; no separate Trace-page export button is claimed. Windows GUI fixture: windows/App.UITests/SurfaceFlowTests.cs#TheExportPreviewNamesWhatWillBeWritten. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-020/winui-surfaces-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace artifact export",
       "owner": "Trace",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:trace.artifact",
       "targetClassification": "direct",
@@ -1428,15 +1304,13 @@
       "equivalentCommands": [],
       "feature": "app.trace.capture",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace capture. Windows App: Bounded typed capture and whole-Artifact opening are exercised through UIA. Windows GUI fixture: windows/App.UITests/TraceFlowTests.cs#ACaptureOpensItsVerifiedTraceInTheViewer. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace capture",
       "owner": "Trace",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:trace.capture",
       "targetClassification": "direct",
@@ -1448,15 +1322,13 @@
       "equivalentCommands": [],
       "feature": "app.trace.runtime",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace runtime readiness. Windows App: Runtime availability and structured refusal are exercised through UIA. Windows GUI fixture: windows/App.UITests/TraceFlowTests.cs#ACaptureOpensItsVerifiedTraceInTheViewer. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace runtime readiness",
       "owner": "Trace",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:trace.runtime",
       "targetClassification": "direct",
@@ -1468,15 +1340,13 @@
       "equivalentCommands": [],
       "feature": "app.traceViewer.annotation",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace annotation. Windows App: TASK-XPA-021 / accepted decision 5 defers rich Trace annotations. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace annotation",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:traceViewer.annotation",
       "targetClassification": "presentation",
@@ -1488,15 +1358,13 @@
       "equivalentCommands": [],
       "feature": "app.traceViewer.event",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace event detail. Windows App: TASK-XPA-021 / accepted decision 5 defers rich Trace event details. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace event detail",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:traceViewer.event",
       "targetClassification": "presentation",
@@ -1508,15 +1376,13 @@
       "equivalentCommands": [],
       "feature": "app.traceViewer.loading",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace loading state. Windows App: Whole-Artifact preparation and explicit parser-unavailable state are implemented. Windows GUI fixture: windows/App.UITests/TraceFlowTests.cs#ACaptureOpensItsVerifiedTraceInTheViewer. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace loading state",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:traceViewer.loading",
       "targetClassification": "presentation",
@@ -1528,15 +1394,13 @@
       "equivalentCommands": [],
       "feature": "app.traceViewer.range",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace range selection. Windows App: TASK-XPA-021 / accepted decision 5 defers rich Trace range selection. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace range selection",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:traceViewer.range",
       "targetClassification": "presentation",
@@ -1548,15 +1412,13 @@
       "equivalentCommands": [],
       "feature": "app.traceViewer.recent",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Recent traces. Windows App: Local opening and recent-file maintenance are exercised through UIA. Windows GUI fixture: windows/App.UITests/TraceFlowTests.cs#ALocalTraceOpensAndJoinsTheRecentList. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Recent traces",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:traceViewer.recent",
       "targetClassification": "presentation",
@@ -1568,15 +1430,13 @@
       "equivalentCommands": [],
       "feature": "app.traceViewer.shortcuts",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace keyboard shortcuts. Windows App: TASK-XPA-021 / accepted decision 5 and Windows ruling 66 defer rich-viewer shortcuts with timeline/search/zoom/annotation. Existing capture/open/reload keyboard commands are measured under their separate delivered menu targets. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace keyboard shortcuts",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:traceViewer.shortcuts",
       "targetClassification": "presentation",
@@ -1590,15 +1450,13 @@
       ],
       "feature": "app.traceViewer.timeline",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "deferred"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Trace timeline. Windows App: TASK-XPA-021 / accepted decision 5 defers rich timeline rendering; capture/inspect/export does not prove it. No completed Windows GUI fixture for this target. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/proposal.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Trace timeline",
       "owner": "TraceViewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:traceViewer.timeline",
       "targetClassification": "presentation",
@@ -1610,15 +1468,13 @@
       "equivalentCommands": [],
       "feature": "app.viewer.accessibility",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Accessibility tree. Windows App: The accessibility tree and inspector are exercised through UIA. Windows GUI fixture: windows/App.UITests/ViewerFlowTests.cs#AViewIsCapturedAndInspected. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Accessibility tree",
       "owner": "Viewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:viewer.accessibility",
       "targetClassification": "local",
@@ -1630,15 +1486,13 @@
       "equivalentCommands": [],
       "feature": "app.viewer.advanced",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Component detail dump. Windows App: The component-detail dump and search are exercised through UIA. Windows GUI fixture: windows/App.UITests/ViewerFlowTests.cs#AViewIsCapturedAndInspected. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Component detail dump",
       "owner": "Viewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:viewer.advanced",
       "targetClassification": "direct",
@@ -1652,15 +1506,13 @@
       ],
       "feature": "app.viewer.layout",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Layout bounds. Windows App: Bounds and hit testing are exercised through UIA. Windows GUI fixture: windows/App.UITests/ViewerFlowTests.cs#AViewIsCapturedAndInspected. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Layout bounds",
       "owner": "Viewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:viewer.layout",
       "targetClassification": "local",
@@ -1672,15 +1524,13 @@
       "equivalentCommands": [],
       "feature": "app.viewer.main",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "UI dump capture. Windows App: UI dump capture and its verified host presentation are exercised through UIA. Windows GUI fixture: windows/App.UITests/ViewerFlowTests.cs#AViewIsCapturedAndInspected. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "UI dump capture",
       "owner": "Viewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:viewer.main",
       "targetClassification": "direct",
@@ -1692,15 +1542,13 @@
       "equivalentCommands": [],
       "feature": "app.viewer.properties",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Node properties. Windows App: Node properties are exercised through UIA. Windows GUI fixture: windows/App.UITests/ViewerFlowTests.cs#AViewIsCapturedAndInspected. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Node properties",
       "owner": "Viewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:viewer.properties",
       "targetClassification": "local",
@@ -1712,15 +1560,13 @@
       "equivalentCommands": [],
       "feature": "app.viewer.raw",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Raw dump text. Windows App: Verified raw dump text is inspected in the UI. Windows GUI fixture: windows/App.UITests/ViewerFlowTests.cs#AViewIsCapturedAndInspected. Evidence: openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-021/winui-trace-viewer-run.md. The argv conformance fixture covers the CLI equivalent, not the GUI.",
+      "note": "Raw dump text",
       "owner": "Viewer",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "app:viewer.raw",
       "targetClassification": "direct",
@@ -1732,13 +1578,11 @@
       "equivalentCommands": [],
       "feature": "artifact.export",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.export",
       "targetClassification": "local",
@@ -1750,13 +1594,11 @@
       "equivalentCommands": [],
       "feature": "artifact.import.abort",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.abort",
       "targetClassification": "direct",
@@ -1768,14 +1610,12 @@
       "equivalentCommands": [],
       "feature": "artifact.import.append",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "bounded chunk frame behind `artifact import <kind>`",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.append",
       "targetClassification": "internal",
@@ -1787,14 +1627,12 @@
       "equivalentCommands": [],
       "feature": "artifact.import.begin",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "durable import session opening behind `artifact import <kind>`",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.begin",
       "targetClassification": "internal",
@@ -1806,14 +1644,12 @@
       "equivalentCommands": [],
       "feature": "artifact.import.commit",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "digest-checked commit behind `artifact import <kind>`",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.commit",
       "targetClassification": "internal",
@@ -1825,13 +1661,11 @@
       "equivalentCommands": [],
       "feature": "artifact.import.flash-bundle",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:artifact.import.flash-bundle",
       "targetClassification": "direct",
@@ -1843,13 +1677,11 @@
       "equivalentCommands": [],
       "feature": "artifact.import.inspect",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.inspect",
       "targetClassification": "direct",
@@ -1861,14 +1693,12 @@
       "equivalentCommands": [],
       "feature": "artifact.import.inspection",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "idempotent re-entry probe behind `artifact import <kind>`",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.inspection",
       "targetClassification": "internal",
@@ -1880,13 +1710,11 @@
       "equivalentCommands": [],
       "feature": "artifact.import.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.list",
       "targetClassification": "direct",
@@ -1898,13 +1726,11 @@
       "equivalentCommands": [],
       "feature": "artifact.import.release",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.import.release",
       "targetClassification": "direct",
@@ -1916,13 +1742,11 @@
       "equivalentCommands": [],
       "feature": "artifact.import.workspace-patch",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:artifact.import.workspace-patch",
       "targetClassification": "direct",
@@ -1934,13 +1758,11 @@
       "equivalentCommands": [],
       "feature": "artifact.inspect",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.inspect",
       "targetClassification": "local",
@@ -1952,13 +1774,11 @@
       "equivalentCommands": [],
       "feature": "artifact.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.list",
       "targetClassification": "local",
@@ -1970,13 +1790,11 @@
       "equivalentCommands": [],
       "feature": "artifact.quota",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.quota",
       "targetClassification": "local",
@@ -1988,13 +1806,11 @@
       "equivalentCommands": [],
       "feature": "artifact.read",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:artifact.read",
       "targetClassification": "local",
@@ -2006,14 +1822,12 @@
       "equivalentCommands": [],
       "feature": "capability.draft",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "capability administration is Runtime-owned",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:capability.draft",
       "targetClassification": "refused",
@@ -2025,13 +1839,11 @@
       "equivalentCommands": [],
       "feature": "capability.inspect",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:capability.inspect",
       "targetClassification": "direct",
@@ -2043,14 +1855,12 @@
       "equivalentCommands": [],
       "feature": "capability.install",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "capability administration is Runtime-owned",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:capability.install",
       "targetClassification": "refused",
@@ -2062,13 +1872,11 @@
       "equivalentCommands": [],
       "feature": "capability.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:capability.list",
       "targetClassification": "direct",
@@ -2080,14 +1888,12 @@
       "equivalentCommands": [],
       "feature": "capability.revoke",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "capability administration is Runtime-owned",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:capability.revoke",
       "targetClassification": "refused",
@@ -2099,13 +1905,11 @@
       "equivalentCommands": [],
       "feature": "capture.diagnostic-session@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:capture.diagnostic-session@1",
       "targetClassification": "generic",
@@ -2123,13 +1927,11 @@
       ],
       "feature": "capture.diagnostics@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:capture.diagnostics@1",
       "targetClassification": "direct",
@@ -2141,13 +1943,11 @@
       "equivalentCommands": [],
       "feature": "capture.screen-sequence@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:capture.screen-sequence@1",
       "targetClassification": "direct",
@@ -2161,13 +1961,11 @@
       ],
       "feature": "cleanupDebt.continue",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:cleanupDebt.continue",
       "targetClassification": "direct",
@@ -2181,13 +1979,11 @@
       ],
       "feature": "cleanupDebt.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:cleanupDebt.list",
       "targetClassification": "direct",
@@ -2199,13 +1995,11 @@
       "equivalentCommands": [],
       "feature": "commands",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:commands",
       "targetClassification": "local",
@@ -2217,13 +2011,11 @@
       "equivalentCommands": [],
       "feature": "completion",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:completion",
       "targetClassification": "local",
@@ -2235,13 +2027,11 @@
       "equivalentCommands": [],
       "feature": "control-action.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:control-action.list",
       "targetClassification": "direct",
@@ -2253,13 +2043,11 @@
       "equivalentCommands": [],
       "feature": "control-action.reconcile",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:control-action.reconcile",
       "targetClassification": "direct",
@@ -2271,13 +2059,11 @@
       "equivalentCommands": [],
       "feature": "control-action.show",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:control-action.show",
       "targetClassification": "direct",
@@ -2291,13 +2077,11 @@
       ],
       "feature": "debug.evaluate",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:debug.evaluate",
       "targetClassification": "direct",
@@ -2309,13 +2093,11 @@
       "equivalentCommands": [],
       "feature": "debug.hap@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:debug.hap@1",
       "targetClassification": "direct",
@@ -2327,13 +2109,11 @@
       "equivalentCommands": [],
       "feature": "debug.probe",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:debug.probe",
       "targetClassification": "direct",
@@ -2347,13 +2127,11 @@
       ],
       "feature": "debug.start",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:debug.start",
       "targetClassification": "direct",
@@ -2367,13 +2145,11 @@
       ],
       "feature": "debug.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:debug.status",
       "targetClassification": "direct",
@@ -2385,14 +2161,12 @@
       "equivalentCommands": [],
       "feature": "debug.template.run",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "deprecated",
       "note": "App direct path; the CLI reaches the same closed template set through Catalog operation debug.template@1",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:debug.template.run",
       "targetClassification": "direct",
@@ -2404,13 +2178,11 @@
       "equivalentCommands": [],
       "feature": "debug.template@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:debug.template@1",
       "targetClassification": "direct",
@@ -2422,13 +2194,11 @@
       "equivalentCommands": [],
       "feature": "deploy.native-library.app-owned@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:deploy.native-library.app-owned@1",
       "targetClassification": "direct",
@@ -2440,13 +2210,11 @@
       "equivalentCommands": [],
       "feature": "device.display-name.clear",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:device.display-name.clear",
       "targetClassification": "local",
@@ -2458,13 +2226,11 @@
       "equivalentCommands": [],
       "feature": "device.display-name.set",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:device.display-name.set",
       "targetClassification": "local",
@@ -2478,14 +2244,12 @@
       ],
       "feature": "device.observations",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "observation snapshot read by `device wait` and `device list`",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:device.observations",
       "targetClassification": "direct",
@@ -2514,13 +2278,11 @@
       "equivalentCommands": [],
       "feature": "diagnostic.session.mark",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:diagnostic.session.mark",
       "targetClassification": "local",
@@ -2532,13 +2294,11 @@
       "equivalentCommands": [],
       "feature": "diagnostic.session.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:diagnostic.session.status",
       "targetClassification": "local",
@@ -2550,13 +2310,11 @@
       "equivalentCommands": [],
       "feature": "diagnostic.session.stop",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:diagnostic.session.stop",
       "targetClassification": "local",
@@ -2568,13 +2326,11 @@
       "equivalentCommands": [],
       "feature": "diagnostics.export",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:diagnostics.export",
       "targetClassification": "local",
@@ -2586,13 +2342,11 @@
       "equivalentCommands": [],
       "feature": "doctor",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:doctor",
       "targetClassification": "direct",
@@ -2604,13 +2358,11 @@
       "equivalentCommands": [],
       "feature": "flash.bind-current-loader",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:flash.bind-current-loader",
       "targetClassification": "direct",
@@ -2622,13 +2374,11 @@
       "equivalentCommands": [],
       "feature": "flash.bootloader-status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:flash.bootloader-status",
       "targetClassification": "direct",
@@ -2657,14 +2407,12 @@
       "equivalentCommands": [],
       "feature": "flash.dayu200",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "alias of flash.full-restore@1",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:flash.dayu200",
       "targetClassification": "generic",
@@ -2676,13 +2424,11 @@
       "equivalentCommands": [],
       "feature": "flash.device-access",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:flash.device-access",
       "targetClassification": "direct",
@@ -2711,13 +2457,11 @@
       "equivalentCommands": [],
       "feature": "flash.full-restore@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:flash.full-restore@1",
       "targetClassification": "direct",
@@ -2745,13 +2489,11 @@
       "equivalentCommands": [],
       "feature": "flash.lanePlanPreview",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:flash.lanePlanPreview",
       "targetClassification": "direct",
@@ -2797,13 +2539,11 @@
       "equivalentCommands": [],
       "feature": "flash.prerequisites",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:flash.prerequisites",
       "targetClassification": "direct",
@@ -2832,14 +2572,11 @@
       "equivalentCommands": [],
       "feature": "flash.recommission@1",
       "implementationStatusByPlatform": {
-        "macos": "partial",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "Windows Runtime only; macOS lacks the historical process-lifetime proof",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:flash.recommission@1",
       "targetClassification": "generic",
@@ -2851,13 +2588,11 @@
       "equivalentCommands": [],
       "feature": "flash.reconcile-alias",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:flash.reconcile-alias",
       "targetClassification": "direct",
@@ -2869,13 +2604,11 @@
       "equivalentCommands": [],
       "feature": "flash.restore-boot-loop@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:flash.restore-boot-loop@1",
       "targetClassification": "direct",
@@ -2887,13 +2620,11 @@
       "equivalentCommands": [],
       "feature": "flash.verify@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:flash.verify@1",
       "targetClassification": "direct",
@@ -2905,13 +2636,11 @@
       "equivalentCommands": [],
       "feature": "health",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:health",
       "targetClassification": "direct",
@@ -2923,13 +2652,11 @@
       "equivalentCommands": [],
       "feature": "help",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:help",
       "targetClassification": "local",
@@ -2941,13 +2668,11 @@
       "equivalentCommands": [],
       "feature": "history.filter.delete",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:history.filter.delete",
       "targetClassification": "local",
@@ -2959,13 +2684,11 @@
       "equivalentCommands": [],
       "feature": "history.filter.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:history.filter.list",
       "targetClassification": "local",
@@ -2977,13 +2700,11 @@
       "equivalentCommands": [],
       "feature": "history.filter.save",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:history.filter.save",
       "targetClassification": "local",
@@ -2995,13 +2716,11 @@
       "equivalentCommands": [],
       "feature": "human-action.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:human-action.list",
       "targetClassification": "direct",
@@ -3013,13 +2732,11 @@
       "equivalentCommands": [],
       "feature": "human-action.resume",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:human-action.resume",
       "targetClassification": "direct",
@@ -3031,13 +2748,11 @@
       "equivalentCommands": [],
       "feature": "human-action.show",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:human-action.show",
       "targetClassification": "direct",
@@ -3049,13 +2764,11 @@
       "equivalentCommands": [],
       "feature": "input.keyboard@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:input.keyboard@1",
       "targetClassification": "direct",
@@ -3067,13 +2780,11 @@
       "equivalentCommands": [],
       "feature": "input.long-press@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:input.long-press@1",
       "targetClassification": "direct",
@@ -3085,13 +2796,11 @@
       "equivalentCommands": [],
       "feature": "input.swipe@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:input.swipe@1",
       "targetClassification": "direct",
@@ -3103,13 +2812,11 @@
       "equivalentCommands": [],
       "feature": "input.tap@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:input.tap@1",
       "targetClassification": "direct",
@@ -3121,13 +2828,11 @@
       "equivalentCommands": [],
       "feature": "job.archive",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.archive",
       "targetClassification": "direct",
@@ -3139,13 +2844,11 @@
       "equivalentCommands": [],
       "feature": "job.archive.preview",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.archive.preview",
       "targetClassification": "direct",
@@ -3157,13 +2860,11 @@
       "equivalentCommands": [],
       "feature": "job.cancel",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.cancel",
       "targetClassification": "direct",
@@ -3175,13 +2876,11 @@
       "equivalentCommands": [],
       "feature": "job.events",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.events",
       "targetClassification": "direct",
@@ -3193,13 +2892,11 @@
       "equivalentCommands": [],
       "feature": "job.evidence",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.evidence",
       "targetClassification": "direct",
@@ -3211,13 +2908,11 @@
       "equivalentCommands": [],
       "feature": "job.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.list",
       "targetClassification": "direct",
@@ -3229,13 +2924,11 @@
       "equivalentCommands": [],
       "feature": "job.plan",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.plan",
       "targetClassification": "direct",
@@ -3247,13 +2940,11 @@
       "equivalentCommands": [],
       "feature": "job.reconcile",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.reconcile",
       "targetClassification": "direct",
@@ -3265,13 +2956,11 @@
       "equivalentCommands": [],
       "feature": "job.result",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.result",
       "targetClassification": "direct",
@@ -3283,13 +2972,11 @@
       "equivalentCommands": [],
       "feature": "job.run",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.run",
       "targetClassification": "direct",
@@ -3301,13 +2988,11 @@
       "equivalentCommands": [],
       "feature": "job.show",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.show",
       "targetClassification": "direct",
@@ -3319,13 +3004,11 @@
       "equivalentCommands": [],
       "feature": "job.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.status",
       "targetClassification": "direct",
@@ -3337,13 +3020,11 @@
       "equivalentCommands": [],
       "feature": "job.submit",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.submit",
       "targetClassification": "direct",
@@ -3355,13 +3036,11 @@
       "equivalentCommands": [],
       "feature": "job.timeline",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:job.timeline",
       "targetClassification": "direct",
@@ -3373,13 +3052,11 @@
       "equivalentCommands": [],
       "feature": "job.wait",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:job.wait",
       "targetClassification": "direct",
@@ -3455,13 +3132,11 @@
       "equivalentCommands": [],
       "feature": "observe.device@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:observe.device@1",
       "targetClassification": "direct",
@@ -3473,13 +3148,11 @@
       "equivalentCommands": [],
       "feature": "operation.describe",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:operation.describe",
       "targetClassification": "direct",
@@ -3491,13 +3164,11 @@
       "equivalentCommands": [],
       "feature": "operation.example",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:operation.example",
       "targetClassification": "direct",
@@ -3509,13 +3180,11 @@
       "equivalentCommands": [],
       "feature": "operation.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:operation.list",
       "targetClassification": "direct",
@@ -3527,13 +3196,11 @@
       "equivalentCommands": [],
       "feature": "operation.validate",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:operation.validate",
       "targetClassification": "direct",
@@ -3545,13 +3212,11 @@
       "equivalentCommands": [],
       "feature": "port-forward.create@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:port-forward.create@1",
       "targetClassification": "direct",
@@ -3563,13 +3228,11 @@
       "equivalentCommands": [],
       "feature": "port-forward.remove@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:port-forward.remove@1",
       "targetClassification": "direct",
@@ -3581,13 +3244,11 @@
       "equivalentCommands": [],
       "feature": "recovery.flash-invocation.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:recovery.flash-invocation.list",
       "targetClassification": "direct",
@@ -3599,13 +3260,11 @@
       "equivalentCommands": [],
       "feature": "runtime.bundle.inspect",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.bundle.inspect",
       "targetClassification": "local",
@@ -3617,13 +3276,11 @@
       "equivalentCommands": [],
       "feature": "runtime.bundle.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.bundle.list",
       "targetClassification": "local",
@@ -3635,14 +3292,12 @@
       "equivalentCommands": [],
       "feature": "runtime.bundle.register",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
-      "note": "The Rust CLI uses this typed RPC; the Swift bootstrap CLI retains its local registration owner.",
+      "note": "Typed RPC for daemon bundle registration; the Swift bootstrap CLI retains its local registration owner.",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.bundle.register",
       "targetClassification": "local",
@@ -3654,13 +3309,11 @@
       "equivalentCommands": [],
       "feature": "runtime.bundle.remove",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.bundle.remove",
       "targetClassification": "local",
@@ -3672,13 +3325,11 @@
       "equivalentCommands": [],
       "feature": "runtime.hdc.impact-preview",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.hdc.impact-preview",
       "targetClassification": "direct",
@@ -3690,13 +3341,11 @@
       "equivalentCommands": [],
       "feature": "runtime.hdc.restart",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.hdc.restart",
       "targetClassification": "direct",
@@ -3708,13 +3357,11 @@
       "equivalentCommands": [],
       "feature": "runtime.hdc.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.hdc.status",
       "targetClassification": "direct",
@@ -3726,13 +3373,11 @@
       "equivalentCommands": [],
       "feature": "runtime.service.install",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "notImplemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:runtime.service.install",
       "targetClassification": "local",
@@ -3744,13 +3389,11 @@
       "equivalentCommands": [],
       "feature": "runtime.service.restart",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:runtime.service.restart",
       "targetClassification": "local",
@@ -3762,13 +3405,11 @@
       "equivalentCommands": [],
       "feature": "runtime.service.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:runtime.service.status",
       "targetClassification": "local",
@@ -3780,13 +3421,11 @@
       "equivalentCommands": [],
       "feature": "runtime.service.uninstall",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:runtime.service.uninstall",
       "targetClassification": "local",
@@ -3798,13 +3437,11 @@
       "equivalentCommands": [],
       "feature": "runtime.service.update",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "notImplemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:runtime.service.update",
       "targetClassification": "local",
@@ -3816,13 +3453,11 @@
       "equivalentCommands": [],
       "feature": "runtime.service.verify",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:runtime.service.verify",
       "targetClassification": "local",
@@ -3898,13 +3533,11 @@
       "equivalentCommands": [],
       "feature": "runtime.storage.policy",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.storage.policy",
       "targetClassification": "local",
@@ -3916,13 +3549,11 @@
       "equivalentCommands": [],
       "feature": "runtime.storage.root",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.storage.root",
       "targetClassification": "local",
@@ -3934,13 +3565,11 @@
       "equivalentCommands": [],
       "feature": "runtime.storage.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.storage.status",
       "targetClassification": "local",
@@ -3952,13 +3581,11 @@
       "equivalentCommands": [],
       "feature": "runtime.tool.inspect",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.tool.inspect",
       "targetClassification": "local",
@@ -3970,13 +3597,11 @@
       "equivalentCommands": [],
       "feature": "runtime.tool.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.tool.list",
       "targetClassification": "local",
@@ -3988,14 +3613,12 @@
       "equivalentCommands": [],
       "feature": "runtime.tool.register",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "note": "Only --kind deveco is served by this RPC; --kind hdc retains its in-process Bootstrap registration.",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.tool.register",
       "targetClassification": "local",
@@ -4007,13 +3630,11 @@
       "equivalentCommands": [],
       "feature": "runtime.tool.remove",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.tool.remove",
       "targetClassification": "local",
@@ -4025,13 +3646,11 @@
       "equivalentCommands": [],
       "feature": "runtime.tool.select",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:runtime.tool.select",
       "targetClassification": "direct",
@@ -4107,13 +3726,11 @@
       "equivalentCommands": [],
       "feature": "session.cleanup.apply",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.cleanup.apply",
       "targetClassification": "local",
@@ -4125,13 +3742,11 @@
       "equivalentCommands": [],
       "feature": "session.cleanup.preview",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.cleanup.preview",
       "targetClassification": "local",
@@ -4143,13 +3758,11 @@
       "equivalentCommands": [],
       "feature": "session.export.apply",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.export.apply",
       "targetClassification": "local",
@@ -4161,13 +3774,11 @@
       "equivalentCommands": [],
       "feature": "session.export.preview",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.export.preview",
       "targetClassification": "local",
@@ -4179,13 +3790,11 @@
       "equivalentCommands": [],
       "feature": "session.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.list",
       "targetClassification": "local",
@@ -4197,13 +3806,11 @@
       "equivalentCommands": [],
       "feature": "session.pin",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.pin",
       "targetClassification": "local",
@@ -4215,13 +3822,11 @@
       "equivalentCommands": [],
       "feature": "session.show",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.show",
       "targetClassification": "local",
@@ -4233,13 +3838,11 @@
       "equivalentCommands": [],
       "feature": "session.unpin",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:session.unpin",
       "targetClassification": "local",
@@ -4336,13 +3939,11 @@
       "equivalentCommands": [],
       "feature": "target.adopt",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:target.adopt",
       "targetClassification": "direct",
@@ -4354,13 +3955,11 @@
       "equivalentCommands": [],
       "feature": "target.availability",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:target.availability",
       "targetClassification": "direct",
@@ -4372,13 +3971,11 @@
       "equivalentCommands": [],
       "feature": "target.display-name.clear",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:target.display-name.clear",
       "targetClassification": "local",
@@ -4390,13 +3987,11 @@
       "equivalentCommands": [],
       "feature": "target.display-name.set",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:target.display-name.set",
       "targetClassification": "local",
@@ -4408,13 +4003,11 @@
       "equivalentCommands": [],
       "feature": "target.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:target.list",
       "targetClassification": "direct",
@@ -4426,13 +4019,11 @@
       "equivalentCommands": [],
       "feature": "target.show",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:target.show",
       "targetClassification": "direct",
@@ -4444,13 +4035,11 @@
       "equivalentCommands": [],
       "feature": "trace.cache.purge",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:trace.cache.purge",
       "targetClassification": "local",
@@ -4462,13 +4051,11 @@
       "equivalentCommands": [],
       "feature": "trace.cache.status",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:trace.cache.status",
       "targetClassification": "local",
@@ -4480,13 +4067,11 @@
       "equivalentCommands": [],
       "feature": "trace.inspect",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:trace.inspect",
       "targetClassification": "local",
@@ -4498,13 +4083,11 @@
       "equivalentCommands": [],
       "feature": "trace.probe",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:trace.probe",
       "targetClassification": "direct",
@@ -4550,13 +4133,11 @@
       "equivalentCommands": [],
       "feature": "workspace.apply-patch@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.apply-patch@1",
       "targetClassification": "direct",
@@ -4568,13 +4149,11 @@
       "equivalentCommands": [],
       "feature": "workspace.build-openharmony@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.build-openharmony@1",
       "targetClassification": "direct",
@@ -4586,13 +4165,11 @@
       "equivalentCommands": [],
       "feature": "workspace.continuation.run",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:workspace.continuation.run",
       "targetClassification": "direct",
@@ -4604,13 +4181,11 @@
       "equivalentCommands": [],
       "feature": "workspace.continuation.submit",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "cli:workspace.continuation.submit",
       "targetClassification": "direct",
@@ -4622,13 +4197,11 @@
       "equivalentCommands": [],
       "feature": "workspace.create-checkpoint@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.create-checkpoint@1",
       "targetClassification": "direct",
@@ -4640,13 +4213,11 @@
       "equivalentCommands": [],
       "feature": "workspace.inspect-diff@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.inspect-diff@1",
       "targetClassification": "direct",
@@ -4658,13 +4229,11 @@
       "equivalentCommands": [],
       "feature": "workspace.inspect-git-status@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.inspect-git-status@1",
       "targetClassification": "direct",
@@ -4676,13 +4245,11 @@
       "equivalentCommands": [],
       "feature": "workspace.inspect-source@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.inspect-source@1",
       "targetClassification": "direct",
@@ -4694,13 +4261,11 @@
       "equivalentCommands": [],
       "feature": "workspace.prepare-isolated-copy@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.prepare-isolated-copy@1",
       "targetClassification": "direct",
@@ -4712,13 +4277,11 @@
       "equivalentCommands": [],
       "feature": "workspace.preset.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.preset.list",
       "targetClassification": "local",
@@ -4730,13 +4293,11 @@
       "equivalentCommands": [],
       "feature": "workspace.preset.register",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.preset.register",
       "targetClassification": "local",
@@ -4748,13 +4309,11 @@
       "equivalentCommands": [],
       "feature": "workspace.preset.remove",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.preset.remove",
       "targetClassification": "local",
@@ -4766,13 +4325,11 @@
       "equivalentCommands": [],
       "feature": "workspace.preset.show",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.preset.show",
       "targetClassification": "local",
@@ -4784,13 +4341,11 @@
       "equivalentCommands": [],
       "feature": "workspace.preset.update",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.preset.update",
       "targetClassification": "local",
@@ -4802,13 +4357,11 @@
       "equivalentCommands": [],
       "feature": "workspace.project.list",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.project.list",
       "targetClassification": "local",
@@ -4820,13 +4373,11 @@
       "equivalentCommands": [],
       "feature": "workspace.project.register",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.project.register",
       "targetClassification": "local",
@@ -4838,13 +4389,11 @@
       "equivalentCommands": [],
       "feature": "workspace.project.remove",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.project.remove",
       "targetClassification": "local",
@@ -4856,13 +4405,11 @@
       "equivalentCommands": [],
       "feature": "workspace.project.show",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.project.show",
       "targetClassification": "local",
@@ -4874,13 +4421,11 @@
       "equivalentCommands": [],
       "feature": "workspace.project.update",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "daemon:workspace.project.update",
       "targetClassification": "local",
@@ -4892,13 +4437,11 @@
       "equivalentCommands": [],
       "feature": "workspace.read-source-range@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.read-source-range@1",
       "targetClassification": "direct",
@@ -4910,13 +4453,11 @@
       "equivalentCommands": [],
       "feature": "workspace.revert-patch@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.revert-patch@1",
       "targetClassification": "direct",
@@ -4928,13 +4469,11 @@
       "equivalentCommands": [],
       "feature": "workspace.run-tests@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.run-tests@1",
       "targetClassification": "direct",
@@ -4946,13 +4485,11 @@
       "equivalentCommands": [],
       "feature": "workspace.sign-openharmony-hap@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.sign-openharmony-hap@1",
       "targetClassification": "direct",
@@ -4964,13 +4501,11 @@
       "equivalentCommands": [],
       "feature": "workspace.sweep-isolated-copies@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.sweep-isolated-copies@1",
       "targetClassification": "direct",
@@ -4982,13 +4517,11 @@
       "equivalentCommands": [],
       "feature": "workspace.symbolize-crash@1",
       "implementationStatusByPlatform": {
-        "macos": "implemented",
-        "windows": "implemented"
+        "macos": "implemented"
       },
       "lifecycle": "current",
       "requiredPlatforms": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "source": "catalog:workspace.symbolize-crash@1",
       "targetClassification": "direct",
@@ -5002,8 +4535,7 @@
     "removed"
   ],
   "platformVocabulary": [
-    "macos",
-    "windows"
+    "macos"
   ],
   "schemaVersion": "arkdeck.cli.feature-coverage/1",
   "summary": {

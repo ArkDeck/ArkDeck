@@ -139,6 +139,7 @@ package struct PendingRecoveryAbandonment: Equatable, Sendable {
   package let phase: RecoveryAbandonmentPhase
   package let outcomeEventID: String?
   package let releaseAuthorized: Bool?
+  package let retainedRisk: Bool
   package let deviceHazards: [String]
   public let outcomeCertainty: JournalOutcomeCertainty
 }
@@ -158,6 +159,7 @@ public struct JournalReplay: Equatable, Sendable {
   public let lastConfirmedStepID: String?
   package let lastReconcileOutcomeCertainty: JournalOutcomeCertainty?
   package let resourceReleaseAuthorized: Bool
+  package let retainedRiskArchive: Bool
   package let requiresUnknownFinalizedOutcome: Bool
   package let pendingAbandonment: PendingRecoveryAbandonment?
   public let finalized: Bool
@@ -221,7 +223,7 @@ package enum DurableJournalRecovery {
     return (try inspect(data: data), finalMetadata)
   }
 
-  static func inspect(data: Data) throws -> JournalReplay {
+  package static func inspect(data: Data) throws -> JournalReplay {
     guard !data.isEmpty else {
       return JournalReplay(
         events: [], hasTornTail: false, schemaVersion: nil, executionMode: nil,
@@ -231,6 +233,7 @@ package enum DurableJournalRecovery {
         requiredAbandonmentHazards: [],
         latestBindingRevision: nil, lastConfirmedStepID: nil,
         lastReconcileOutcomeCertainty: nil, resourceReleaseAuthorized: false,
+        retainedRiskArchive: false,
         requiresUnknownFinalizedOutcome: false,
         pendingAbandonment: nil, finalized: false, pendingReconcileTransition: nil)
     }
@@ -291,7 +294,9 @@ package enum DurableJournalRecovery {
     var activeAbandonOutcomeCertainty: JournalOutcomeCertainty?
     var pendingAbandonOutcomeID: String?
     var pendingAbandonNextState: JobState?
+    var pendingAbandonRetainedRisk = false
     var resourceReleaseAuthorized = false
+    var retainedRiskArchive = false
     var requiresUnknownFinalizedOutcome = false
     var recoveryAttemptIDs: Set<String> = []
     var completedRecoveryAttemptIDs: Set<String> = []
@@ -400,9 +405,14 @@ package enum DurableJournalRecovery {
               "state transition does not persist abandon outcome")
           }
           if nextState == .interrupted {
-            resourceReleaseAuthorized = true
-            if activeAbandonOutcomeCertainty == .outcomeUnknown {
+            if pendingAbandonRetainedRisk {
+              retainedRiskArchive = true
               requiresUnknownFinalizedOutcome = true
+            } else {
+              resourceReleaseAuthorized = true
+              if activeAbandonOutcomeCertainty == .outcomeUnknown {
+                requiresUnknownFinalizedOutcome = true
+              }
             }
           }
           activeAbandonIntentID = nil
@@ -410,6 +420,7 @@ package enum DurableJournalRecovery {
           activeAbandonOutcomeCertainty = nil
           pendingAbandonOutcomeID = nil
           pendingAbandonNextState = nil
+          pendingAbandonRetainedRisk = false
         } else if transition.from == .userAbandonRequested {
           throw DurableFileError.sequenceViolation(
             "abandon transition has no durable correlated outcome")
@@ -431,7 +442,7 @@ package enum DurableJournalRecovery {
         if hasOutstandingIntent,
           transition.to == .finalizing || transition.to.isTerminal
         {
-          guard transition.to == .interrupted, resourceReleaseAuthorized else {
+          guard transition.to == .interrupted, (resourceReleaseAuthorized || retainedRiskArchive) else {
             throw DurableFileError.sequenceViolation(
               "unresolved intent cannot enter finalization or terminal state")
           }
@@ -541,13 +552,16 @@ package enum DurableJournalRecovery {
           completedAbandonIntentIDs.insert(correlation).inserted,
           correlation == activeAbandonIntentID,
           state == .userAbandonRequested,
+          let result = event.payload.string("result"),
           let releaseAuthorized = event.payload.bool("releaseAuthorized"),
           let unresolvedHazards = event.payload.journalStringArray("unresolvedHazards"),
           let activeAbandonHazards,
           Set(unresolvedHazards).isSuperset(of: Set(activeAbandonHazards))
         else { throw DurableFileError.sequenceViolation("orphan abandon outcome") }
+        let retained = result == "archivedWithHazards" && !releaseAuthorized
         pendingAbandonOutcomeID = event.eventID
-        pendingAbandonNextState = releaseAuthorized ? .interrupted : .waitingForRecovery
+        pendingAbandonRetainedRisk = retained
+        pendingAbandonNextState = (releaseAuthorized || retained) ? .interrupted : .waitingForRecovery
       case .finalized:
         guard pendingReconcileTransition == nil, pendingAbandonOutcomeID == nil,
           let state, state.isTerminal
@@ -564,7 +578,7 @@ package enum DurableJournalRecovery {
         }
         guard
           !hasOutstandingIntent
-            || (state == .interrupted && resourceReleaseAuthorized)
+            || (state == .interrupted && (resourceReleaseAuthorized || retainedRiskArchive))
         else {
           throw DurableFileError.sequenceViolation(
             "finalized record does not match a completed terminal lifecycle")
@@ -596,7 +610,8 @@ package enum DurableJournalRecovery {
           intentEventID: intentEventID,
           phase: .outcomeDurable,
           outcomeEventID: outcomeEventID,
-          releaseAuthorized: pendingAbandonNextState == .interrupted,
+          releaseAuthorized: pendingAbandonNextState == .interrupted && !pendingAbandonRetainedRisk,
+          retainedRisk: pendingAbandonRetainedRisk,
           deviceHazards: activeAbandonHazards ?? [],
           outcomeCertainty: activeAbandonOutcomeCertainty ?? .outcomeUnknown)
       } else {
@@ -605,6 +620,7 @@ package enum DurableJournalRecovery {
           phase: state == .userAbandonRequested ? .requested : .intentDurable,
           outcomeEventID: nil,
           releaseAuthorized: nil,
+          retainedRisk: false,
           deviceHazards: activeAbandonHazards ?? [],
           outcomeCertainty: activeAbandonOutcomeCertainty ?? .outcomeUnknown)
       }
@@ -626,6 +642,7 @@ package enum DurableJournalRecovery {
       lastConfirmedStepID: lastConfirmedStepID,
       lastReconcileOutcomeCertainty: lastReconcileOutcomeCertainty,
       resourceReleaseAuthorized: resourceReleaseAuthorized,
+      retainedRiskArchive: retainedRiskArchive,
       requiresUnknownFinalizedOutcome: requiresUnknownFinalizedOutcome,
       pendingAbandonment: pendingAbandonment,
       finalized: finalized,
@@ -659,7 +676,9 @@ struct JournalAppendValidationState {
   private var activeAbandonOutcomeCertainty: JournalOutcomeCertainty?
   private var pendingAbandonOutcomeID: String?
   private var pendingAbandonNextState: JobState?
+  private var pendingAbandonRetainedRisk: Bool
   private var resourceReleaseAuthorized: Bool
+  private var retainedRiskArchive: Bool
   private var requiresUnknownFinalizedOutcome: Bool
   private var finalized: Bool
 
@@ -699,14 +718,17 @@ struct JournalAppendValidationState {
     activeAbandonOutcomeCertainty = replay.pendingAbandonment?.outcomeCertainty
     if let pending = replay.pendingAbandonment, pending.phase == .outcomeDurable {
       pendingAbandonOutcomeID = pending.outcomeEventID
+      pendingAbandonRetainedRisk = pending.retainedRisk
       pendingAbandonNextState =
-        pending.releaseAuthorized == true
+        (pending.releaseAuthorized == true || pending.retainedRisk)
         ? .interrupted : .waitingForRecovery
     } else {
       pendingAbandonOutcomeID = nil
+      pendingAbandonRetainedRisk = false
       pendingAbandonNextState = nil
     }
     resourceReleaseAuthorized = replay.resourceReleaseAuthorized
+    retainedRiskArchive = replay.retainedRiskArchive
     requiresUnknownFinalizedOutcome = replay.requiresUnknownFinalizedOutcome
     finalized = replay.finalized
   }
@@ -907,7 +929,7 @@ struct JournalAppendValidationState {
       let hasOutstandingIntent = !outstanding.isEmpty
       guard
         !hasOutstandingIntent
-          || (state == .interrupted && resourceReleaseAuthorized)
+          || (state == .interrupted && (resourceReleaseAuthorized || retainedRiskArchive))
       else {
         throw DurableFileError.sequenceViolation(
           "finalized cannot hide an unresolved external-effect intent")
@@ -940,9 +962,14 @@ struct JournalAppendValidationState {
         pendingAbandonNextState == .interrupted,
         event.payload.string("triggerEventId") == pendingAbandonOutcomeID
       {
-        resourceReleaseAuthorized = true
-        if activeAbandonOutcomeCertainty == .outcomeUnknown {
+        if pendingAbandonRetainedRisk {
+          retainedRiskArchive = true
           requiresUnknownFinalizedOutcome = true
+        } else {
+          resourceReleaseAuthorized = true
+          if activeAbandonOutcomeCertainty == .outcomeUnknown {
+            requiresUnknownFinalizedOutcome = true
+          }
         }
       }
       if event.stateTransition?.from == .userAbandonRequested {
@@ -954,6 +981,7 @@ struct JournalAppendValidationState {
       pendingReconcileTransition = nil
       pendingAbandonOutcomeID = nil
       pendingAbandonNextState = nil
+      pendingAbandonRetainedRisk = false
     case .stepIntent:
       if let stepID = event.stepID, let attempt = event.attempt, let effect = event.stepEffect {
         let intent = OutstandingJournalIntent(
@@ -1017,9 +1045,13 @@ struct JournalAppendValidationState {
       if let correlation = event.payload.string("correlatesToAbandonIntentEventId") {
         completedAbandonIntents.insert(correlation)
       }
+      let retained =
+        event.payload.string("result") == "archivedWithHazards"
+        && event.payload.bool("releaseAuthorized") == false
       pendingAbandonOutcomeID = event.eventID
+      pendingAbandonRetainedRisk = retained
       pendingAbandonNextState =
-        event.payload.bool("releaseAuthorized") == true
+        (event.payload.bool("releaseAuthorized") == true || retained)
         ? .interrupted : .waitingForRecovery
     case .finalized:
       finalized = true

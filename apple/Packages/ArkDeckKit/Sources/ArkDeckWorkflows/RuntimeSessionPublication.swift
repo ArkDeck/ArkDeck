@@ -248,10 +248,26 @@ package enum RuntimeSessionManifestComposer {
         reason: .contractViolation,
         detail: "terminal state \(record.state) has no current Manifest status")
     }
-    guard !record.outcomeUnknown, !replay.requiresRecovery else {
-      throw Refusal(
-        reason: .contractViolation,
-        detail: "an unresolved Job cannot be sealed as a confirmed Session")
+    let retained =
+      status == "interrupted"
+      && ArkForgeFlashOperation.containsDurableRecordReference(record.operationReference)
+      && record.actualEffect == "destructive"
+      && record.outcomeUnknown
+      && replay.retainedRiskArchive
+      && !replay.resourceReleaseAuthorized
+      && !replay.requiredAbandonmentHazards.isEmpty
+    if !retained {
+      guard !record.outcomeUnknown,
+        replay.outstandingIntents.isEmpty,
+        replay.unknownOutcomes.isEmpty,
+        !replay.hasTornTail,
+        replay.lastReconcileOutcomeCertainty != .outcomeUnknown,
+        !replay.requiresUnknownFinalizedOutcome
+      else {
+        throw Refusal(
+          reason: .contractViolation,
+          detail: "an unresolved Job cannot be sealed as a confirmed Session")
+      }
     }
     guard let created = replay.events.first, created.kind == .jobCreated,
       let executionMode = created.payload.publicationString("executionMode"),
@@ -263,11 +279,18 @@ package enum RuntimeSessionManifestComposer {
         detail: "the Job Journal does not open with its own creation facts")
     }
 
-    let steps = try manifestSteps(replay: replay)
-    let compensations = try manifestCompensations(replay: replay)
-    var bindings = manifestBindings(replay: replay)
-    let device = try deviceContext(record: record, replay: replay)
-    if let device, bindings.isEmpty { bindings = [device.binding] }
+    let steps = try manifestSteps(replay: replay, unknownUnfinished: retained)
+    let compensations = try manifestCompensations(replay: replay, unknownUnfinished: retained)
+    let device: DeviceContext?
+    if retained {
+      device = try retainedDeviceContext(record: record, events: replay.events)
+    } else {
+      device = try deviceContext(record: record, replay: replay)
+    }
+    var bindings = retained ? [] : manifestBindings(replay: replay)
+    if let device, bindings.isEmpty, device.binding != .null {
+      bindings = [device.binding]
+    }
     let target =
       try device?.target
       ?? manifestTarget(record: record, replay: replay, bindings: bindings)
@@ -283,7 +306,7 @@ package enum RuntimeSessionManifestComposer {
       "status": .string(status),
       "executionMode": .string(executionMode),
       "executionAuthority": .string(executionAuthority),
-      "outcomeCertainty": .string("confirmed"),
+      "outcomeCertainty": .string(retained ? "outcomeUnknown" : "confirmed"),
       "sessionDisposition": .string("finalized"),
       "createdAt": .string(record.createdAtUTC),
       "completedAt": .string(completedAtUTC),
@@ -308,6 +331,113 @@ package enum RuntimeSessionManifestComposer {
       "warnings": .array([]),
       "recovery": .null,
     ]
+    if status == "interrupted" {
+      let expectedResult = retained ? "archivedWithHazards" : "archivedInterrupted"
+      guard
+        let outcome = replay.events.last(where: { event in
+          event.kind == .abandonOutcome
+            && event.payload.publicationString("result") == expectedResult
+            && event.payload["releaseAuthorized"] == .bool(!retained)
+        })
+      else {
+        throw Refusal(
+          reason: .sourceIntegrityFailed,
+          detail: "an interrupted Session requires a durable archive outcome")
+      }
+      guard
+        let intentID = outcome.payload.publicationString("correlatesToAbandonIntentEventId"),
+        let intent = replay.events.first(where: { event in
+          event.kind == .abandonIntent && event.eventID == intentID
+        })
+      else {
+        throw Refusal(
+          reason: .sourceIntegrityFailed,
+          detail: "the archive outcome has no original user decision")
+      }
+      guard
+        case .array(let intentHazards)? = intent.payload["deviceHazards"],
+        case .array(let unresolvedHazards)? = outcome.payload["unresolvedHazards"]
+      else {
+        throw Refusal(reason: .sourceIntegrityFailed, detail: "archive hazards are unavailable")
+      }
+      if !retained {
+        guard replay.resourceReleaseAuthorized,
+          intent.payload.publicationString("outcomeCertainty") == "confirmed",
+          intent.payload.publicationString("managedProcessState") == "notRunning",
+          intentHazards.isEmpty,
+          unresolvedHazards.isEmpty
+        else {
+          throw Refusal(
+            reason: .contractViolation,
+            detail: "the archive is not a confirmed quiescent decision")
+        }
+      } else {
+        let hazardStrings = unresolvedHazards.compactMap { value -> String? in
+          guard case .string(let s) = value else { return nil }
+          return s
+        }
+        guard intent.payload.publicationString("outcomeCertainty") == "outcomeUnknown",
+          intent.payload.publicationString("managedProcessState") == "unknown",
+          intentHazards == unresolvedHazards,
+          replay.requiredAbandonmentHazards.allSatisfy({ hazardStrings.contains($0) })
+        else {
+          throw Refusal(
+            reason: .contractViolation,
+            detail: "retained-risk archive lost an original uncertainty")
+        }
+      }
+      let hazards: [RecoveryManifestHazard] = try unresolvedHazards.map { value in
+        guard case .string(let summary) = value else {
+          throw Refusal(reason: .sourceIntegrityFailed, detail: "archive hazard must be string")
+        }
+        do {
+          return try RecoveryManifestHazard(
+            code: "archive.retainedHazard",
+            summary: summary,
+            severity: "blocking",
+            outcomeCertainty: "outcomeUnknown")
+        } catch {
+          throw Refusal(
+            reason: .contractViolation,
+            detail: "archive hazard failed contract validation: \(error)")
+        }
+      }
+      let confirmationID = intent.payload.publicationString("userConfirmationId") ?? ""
+      let recoveryRecord: RecoveryManifestRecord
+      do {
+        recoveryRecord = try RecoveryManifestRecord(
+          needsAttention: true,
+          interruptedReason:
+            "User archived the interrupted Job; no recovery or device cleanup was performed",
+          deviceHazards: hazards,
+          abandonAuditEventIDs: [intent.eventID, outcome.eventID],
+          lastConfirmedStepID: intent.payload.publicationString("lastConfirmedStep"),
+          lastDeviceMode: .unknown,
+          managedHostProcessState: retained ? "stillRunningUnknown" : "notRunning",
+          recoveryGuide: try RecoveryManifestGuide(
+            providerIdentity: record.providerID,
+            automaticRecoveryAvailable: false,
+            summary: retained
+              ? "Original unknown effects, recovery budget and all resource holds remain; conflicting device work stays blocked"
+              : "This Session records an interrupted Job, not successful recovery",
+            steps: [
+              "Inspect the retained Journal and Artifacts before starting independent work"
+            ]),
+          unexecutedCompensations: [],
+          userConfirmation: try RecoveryManifestAbandonConfirmation(
+            confirmationID: confirmationID, confirmedAt: intent.timestamp),
+          recoveryOfSessionID: nil,
+          recoveryOfJobID: nil)
+      } catch {
+        throw Refusal(
+          reason: .contractViolation,
+          detail: "recovery manifest failed contract validation: \(error)")
+      }
+      let recoveryData = try CanonicalJSONEncoders.canonical().encode(recoveryRecord)
+      manifest["sessionDisposition"] = .string("archived")
+      manifest["archivedAt"] = .string(outcome.timestamp)
+      manifest["recovery"] = try JSONDecoder().decode(JSONValue.self, from: recoveryData)
+    }
     if let device { manifest["runtimeAuthority"] = device.authority }
     if status == "failed" {
       guard let failure = record.operationFailure else {
@@ -336,7 +466,9 @@ package enum RuntimeSessionManifestComposer {
     }
   }
 
-  private static func manifestSteps(replay: JournalReplay) throws -> [JSONValue] {
+  private static func manifestSteps(
+    replay: JournalReplay, unknownUnfinished: Bool = false
+  ) throws -> [JSONValue] {
     var outcomesByIntent: [String: JournalEvent] = [:]
     for event in replay.events where event.kind == .stepOutcome {
       guard let intentID = event.correlatedIntentEventID else { continue }
@@ -369,7 +501,9 @@ package enum RuntimeSessionManifestComposer {
       step["sourceStepId"] = .null
       step["compensationTrigger"] = .null
       step["bindingRevision"] = event.bindingRevision.map { .integer(Int64($0)) } ?? .null
-      let tuple = try executionTuple(outcome: outcomesByIntent[event.eventID], context: stepID)
+      let tuple = try executionTuple(
+        outcome: outcomesByIntent[event.eventID], context: stepID,
+        unknownUnfinished: unknownUnfinished)
       step["disposition"] = .string(tuple.disposition)
       step["outcomeCertainty"] = .string(tuple.certainty)
       step["semanticResult"] = .string(tuple.result)
@@ -378,7 +512,9 @@ package enum RuntimeSessionManifestComposer {
     return steps
   }
 
-  private static func manifestCompensations(replay: JournalReplay) throws -> [JSONValue] {
+  private static func manifestCompensations(
+    replay: JournalReplay, unknownUnfinished: Bool = false
+  ) throws -> [JSONValue] {
     var outcomesByIntent: [String: JournalEvent] = [:]
     for event in replay.events where event.kind == .compensationOutcome {
       guard let intentID = event.correlatedIntentEventID else { continue }
@@ -394,7 +530,8 @@ package enum RuntimeSessionManifestComposer {
           detail: "Journal compensation intent \(event.eventID) is incomplete")
       }
       let outcome = outcomesByIntent[event.eventID]
-      let tuple = try executionTuple(outcome: outcome, context: descriptorID)
+      let tuple = try executionTuple(
+        outcome: outcome, context: descriptorID, unknownUnfinished: unknownUnfinished)
       var eventIDs = [event.eventID]
       if let outcome { eventIDs.append(outcome.eventID) }
       records.removeAll { value in
@@ -425,11 +562,17 @@ package enum RuntimeSessionManifestComposer {
   }
 
   /// The exact tuple the Journal cross-validator will recompute. It is derived
-  /// only from a recorded outcome; a Step with no outcome is not executed.
+  /// only from a recorded outcome; a retained unknown archive preserves an
+  /// unfinished intent as unknown.
   private static func executionTuple(
-    outcome: JournalEvent?, context: String
+    outcome: JournalEvent?, context: String, unknownUnfinished: Bool
   ) throws -> (disposition: String, certainty: String, result: String) {
-    guard let outcome else { return ("skipped", "notApplicable", "notRun") }
+    guard let outcome else {
+      if unknownUnfinished {
+        return ("outcomeUnknown", "outcomeUnknown", "unknown")
+      }
+      return ("skipped", "notApplicable", "notRun")
+    }
     guard let result = outcome.payload.publicationString("result"),
       let certainty = outcome.payload.publicationString("outcomeCertainty")
     else {
@@ -467,6 +610,94 @@ package enum RuntimeSessionManifestComposer {
     let binding: JSONValue
     let toolchain: JSONValue
     let authority: JSONValue
+  }
+
+  /// A retained unknown is an audit of the original obligation. It is not a
+  /// current device observation. Missing model, transport and tool facts stay
+  /// unavailable instead of being reconstructed from today's board.
+  package static func retainedArchiveLineageValid(
+    record: RuntimeJobRecord, events: [JournalEvent]
+  ) -> Bool {
+    (try? retainedDeviceContext(record: record, events: events)) != nil
+  }
+
+  private static func retainedDeviceContext(
+    record: RuntimeJobRecord, events: [JournalEvent]
+  ) throws -> DeviceContext {
+    func refused() -> Refusal {
+      Refusal(
+        reason: .sourceIntegrityFailed,
+        detail: "retained archive has inconsistent original target or capability lineage")
+    }
+    guard ArkForgeFlashOperation.containsDurableRecordReference(record.operationReference),
+      record.providerID == CatalogProvider.arkforge.rawValue
+    else { throw refused() }
+    let targetID = record.request.target.targetID
+    guard !targetID.isEmpty,
+      let identity = record.materializedStableTargetIdentitySHA256,
+      SHA256Hex.isLowercaseSHA256(identity),
+      let revision = record.materializedBindingRevision, revision > 0
+    else { throw refused() }
+    for event in events where event.kind == .stepIntent {
+      guard case .object(let step)? = event.payload["step"],
+        step.publicationString("bindingRequirement") == "confirmedDevice"
+      else { continue }
+      guard event.bindingRevision == revision,
+        case .object(let target)? = event.payload["target"],
+        target.publicationString("targetId") == targetID,
+        target.publicationString("identitySnapshotHash") == identity
+      else { throw refused() }
+    }
+    guard let evidence = record.admissionEvidence,
+      evidence.kind == .runtimeCapability,
+      !evidence.reference.isEmpty,
+      evidence.reference == record.request.authorization?.capabilityID,
+      let validUntil = evidence.validUntilUTC,
+      let fingerprint = evidence.consumptionFingerprintSHA256,
+      SHA256Hex.isLowercaseSHA256(fingerprint),
+      let correlation = evidence.runtimeCapabilityCorrelation,
+      !correlation.reservationID.isEmpty,
+      correlation.useOrdinal > 0,
+      correlation.planDigestSHA256 == record.materializedPlanDigest,
+      [
+        correlation.planDigestSHA256, correlation.stepSetDigestSHA256,
+        correlation.targetBindingDigestSHA256,
+      ].allSatisfy(SHA256Hex.isLowercaseSHA256),
+      correlation.artifactSHA256.map(SHA256Hex.isLowercaseSHA256) ?? true
+    else { throw refused() }
+    let authority: JSONValue = .object([
+      "kind": .string(evidence.kind.rawValue),
+      "reference": .string(evidence.reference),
+      "admittedAtUtc": .string(evidence.admittedAtUTC),
+      "validUntilUtc": .string(validUntil),
+      "consumptionFingerprintSha256": .string(fingerprint),
+      "reservationId": .string(correlation.reservationID),
+      "useOrdinal": .integer(Int64(correlation.useOrdinal)),
+      "planDigest": .string(correlation.planDigestSHA256),
+      "stepSetDigest": .string(correlation.stepSetDigestSHA256),
+      "targetBindingDigest": .string(correlation.targetBindingDigestSHA256),
+      "artifactDigest": correlation.artifactSHA256.map(JSONValue.string) ?? .null,
+    ])
+    return DeviceContext(
+      target: .object([
+        "kind": .string("unresolved"),
+        "connectKey": .null,
+        "transport": .string("unknown"),
+        "identitySnapshot": .object([
+          "source": .string("originalUnknownJob"),
+          "targetId": .string(targetID),
+          "stableIdentitySHA256": .string(identity),
+          "bindingRevision": .integer(Int64(revision)),
+        ]),
+      ]),
+      binding: .null,
+      toolchain: .object([
+        "kind": .string("unavailable"),
+        "providerIdentity": .string(record.providerID),
+        "profileIdentifier": .string(record.operationReference),
+        "reason": .string("archiveHasNoFreshDeviceOrToolProof"),
+      ]),
+      authority: authority)
   }
 
   private static func deviceContext(
@@ -508,6 +739,7 @@ package enum RuntimeSessionManifestComposer {
     var connectKey: String?
     var confirmedOutcome = false
     var hasMutation = false
+    var mutationTimes: [Date] = []
     let outcomes = Dictionary(
       uniqueKeysWithValues: replay.events.compactMap {
         event -> (String, JournalEvent)? in
@@ -535,52 +767,68 @@ package enum RuntimeSessionManifestComposer {
       if case .object(let step)? = intent.payload[
         intent.kind == .stepIntent ? "step" : "descriptor"]
       {
-        hasMutation =
-          hasMutation
-          || ["deviceMutation", "destructive"].contains(step.publicationString("effect") ?? "")
+        if ["deviceMutation", "destructive"].contains(step.publicationString("effect") ?? "") {
+          hasMutation = true
+          guard let intentTime = ISO8601Timestamps.parse(intent.timestamp) else {
+            throw refused("mutation intent time is unreadable")
+          }
+          mutationTimes.append(intentTime)
+        }
       }
     }
     guard let connectKey, confirmedOutcome else {
       throw refused("no confirmed device outcome substantiates the target")
     }
-    guard let evidence = record.admissionEvidence, !evidence.reference.isEmpty,
-      let admittedAt = ISO8601Timestamps.parse(evidence.admittedAtUTC), admittedAt <= confirmedAt,
-      evidence.completeOverwriteRecovery == nil
-    else { throw refused("missing admission audit or unsupported recovery provenance") }
-    var authority: [String: JSONValue] = [
-      "kind": .string(evidence.kind.rawValue), "reference": .string(evidence.reference),
-      "admittedAtUtc": .string(evidence.admittedAtUTC),
-      "validUntilUtc": evidence.validUntilUTC.map(JSONValue.string) ?? .null,
-      "consumptionFingerprintSha256": evidence.consumptionFingerprintSHA256.map(JSONValue.string)
-        ?? .null,
-      "reservationId": .null, "useOrdinal": .null, "planDigest": .null,
-      "stepSetDigest": .null, "targetBindingDigest": .null, "artifactDigest": .null,
-    ]
-    switch evidence.kind {
-    case .defaultReadOnlyPolicy:
-      guard !hasMutation, evidence.validUntilUTC == nil,
-        evidence.consumptionFingerprintSHA256 == nil, evidence.runtimeCapabilityCorrelation == nil
-      else { throw refused("read-only policy cannot substantiate a mutation") }
-    case .runtimeCapability:
-      guard let correlation = evidence.runtimeCapabilityCorrelation,
-        !correlation.reservationID.isEmpty, correlation.useOrdinal > 0,
-        let fingerprint = evidence.consumptionFingerprintSHA256,
-        SHA256Hex.isLowercaseSHA256(fingerprint),
-        let validUntil = evidence.validUntilUTC,
-        let expiresAt = ISO8601Timestamps.parse(validUntil), admittedAt < expiresAt,
-        correlation.planDigestSHA256 == record.materializedPlanDigest,
-        [
-          correlation.planDigestSHA256, correlation.stepSetDigestSHA256,
-          correlation.targetBindingDigestSHA256,
-        ].allSatisfy(SHA256Hex.isLowercaseSHA256),
-        correlation.artifactSHA256.map(SHA256Hex.isLowercaseSHA256) ?? true
-      else { throw refused("missing or inconsistent consumed Runtime capability audit") }
-      authority["reservationId"] = .string(correlation.reservationID)
-      authority["useOrdinal"] = .integer(Int64(correlation.useOrdinal))
-      authority["planDigest"] = .string(correlation.planDigestSHA256)
-      authority["stepSetDigest"] = .string(correlation.stepSetDigestSHA256)
-      authority["targetBindingDigest"] = .string(correlation.targetBindingDigestSHA256)
-      authority["artifactDigest"] = correlation.artifactSHA256.map(JSONValue.string) ?? .null
+    let authorityValue: JSONValue
+    if record.admissionEvidence == nil,
+      !hasMutation,
+      Self.isPreconsumeHAPFailure(record: record, replay: replay)
+    {
+      authorityValue = .null
+    } else {
+      guard let evidence = record.admissionEvidence, !evidence.reference.isEmpty,
+        let admittedAt = ISO8601Timestamps.parse(evidence.admittedAtUTC),
+        admittedAt <= finishedAt,
+        evidence.completeOverwriteRecovery == nil
+      else { throw refused("missing admission audit or unsupported recovery provenance") }
+      var authority: [String: JSONValue] = [
+        "kind": .string(evidence.kind.rawValue), "reference": .string(evidence.reference),
+        "admittedAtUtc": .string(evidence.admittedAtUTC),
+        "validUntilUtc": evidence.validUntilUTC.map(JSONValue.string) ?? .null,
+        "consumptionFingerprintSha256": evidence.consumptionFingerprintSHA256.map(JSONValue.string)
+          ?? .null,
+        "reservationId": .null, "useOrdinal": .null, "planDigest": .null,
+        "stepSetDigest": .null, "targetBindingDigest": .null, "artifactDigest": .null,
+      ]
+      switch evidence.kind {
+      case .defaultReadOnlyPolicy:
+        guard !hasMutation, admittedAt <= confirmedAt, evidence.validUntilUTC == nil,
+          evidence.consumptionFingerprintSHA256 == nil, evidence.runtimeCapabilityCorrelation == nil
+        else { throw refused("read-only policy cannot substantiate a mutation") }
+      case .runtimeCapability:
+        guard confirmedAt <= admittedAt,
+          mutationTimes.allSatisfy({ admittedAt <= $0 }),
+          let correlation = evidence.runtimeCapabilityCorrelation,
+          !correlation.reservationID.isEmpty, correlation.useOrdinal > 0,
+          let fingerprint = evidence.consumptionFingerprintSHA256,
+          SHA256Hex.isLowercaseSHA256(fingerprint),
+          let validUntil = evidence.validUntilUTC,
+          let expiresAt = ISO8601Timestamps.parse(validUntil), admittedAt < expiresAt,
+          correlation.planDigestSHA256 == record.materializedPlanDigest,
+          [
+            correlation.planDigestSHA256, correlation.stepSetDigestSHA256,
+            correlation.targetBindingDigestSHA256,
+          ].allSatisfy(SHA256Hex.isLowercaseSHA256),
+          correlation.artifactSHA256.map(SHA256Hex.isLowercaseSHA256) ?? true
+        else { throw refused("missing or inconsistent consumed Runtime capability audit") }
+        authority["reservationId"] = .string(correlation.reservationID)
+        authority["useOrdinal"] = .integer(Int64(correlation.useOrdinal))
+        authority["planDigest"] = .string(correlation.planDigestSHA256)
+        authority["stepSetDigest"] = .string(correlation.stepSetDigestSHA256)
+        authority["targetBindingDigest"] = .string(correlation.targetBindingDigestSHA256)
+        authority["artifactDigest"] = correlation.artifactSHA256.map(JSONValue.string) ?? .null
+      }
+      authorityValue = .object(authority)
     }
     let snapshot: JSONValue = .object([
       "targetId": .string(targetID), "stableIdentitySHA256": .string(identity),
@@ -606,7 +854,47 @@ package enum RuntimeSessionManifestComposer {
         "profileIdentifier": .string(record.operationReference),
         "reportedVersion": .string(observation.toolVersion),
         "sha256": .string(observation.toolSHA256),
-      ]), authority: .object(authority))
+      ]), authority: authorityValue)
+  }
+
+  /// Confirmed pre-consume failure branch for `debug.hap@1` where only the
+  /// bounded read-only evidence preflight ran and no capability was consumed.
+  package static func isPreconsumeHAPFailure(
+    record: RuntimeJobRecord, replay: JournalReplay
+  ) -> Bool {
+    guard record.operationReference == "debug.hap@1",
+      record.providerID == CatalogProvider.hdc.rawValue,
+      record.catalogDigest == RuntimeOperationCatalog.catalogDigest,
+      ["failed", "cancelled"].contains(record.state),
+      !record.outcomeUnknown,
+      record.outstandingResidueCount == 0,
+      record.admissionEvidence == nil,
+      record.recoveryStepID == nil,
+      record.recoveryIntentEventID == nil,
+      record.recoveryAction == nil,
+      !replay.hasTornTail,
+      replay.currentState?.rawValue == record.state,
+      replay.outstandingIntents.isEmpty,
+      replay.unknownOutcomes.isEmpty,
+      !replay.requiresUnknownFinalizedOutcome,
+      replay.executionMode == "execute"
+    else { return false }
+    let allowedKinds: Set<JournalEventKind> = [
+      .jobCreated, .stateTransition, .stepIntent, .stepOutcome, .finalized,
+    ]
+    let preflightStepIDs: Set<String> = [
+      "confirm-evidence-target", "read-evidence-model", "read-evidence-firmware",
+    ]
+    for event in replay.events {
+      guard event.jobID == record.jobID,
+        event.sessionID == record.sessionID,
+        allowedKinds.contains(event.kind)
+      else { return false }
+      if event.kind == .stepIntent || event.kind == .stepOutcome {
+        guard let stepID = event.stepID, preflightStepIDs.contains(stepID) else { return false }
+      }
+    }
+    return true
   }
 
   private static func manifestTarget(
@@ -750,6 +1038,22 @@ package struct RuntimeSessionPublicationWriter: RuntimeSessionPublicationWriting
 
     // 1. Reserve metadata and finalization headroom before anything is created.
     let replay = try DurableJournalRecovery.inspect(url: request.journalURL)
+    if RuntimeSessionManifestComposer.isPreconsumeHAPFailure(record: record, replay: replay) {
+      let unconsumed: Bool
+      do {
+        unconsumed = try RuntimeCapabilityStore.provesUnconsumedJob(
+          jobDirectory: request.jobDirectory, jobID: record.jobID)
+      } catch {
+        throw RuntimeSessionManifestComposer.Refusal(
+          reason: .sourceIntegrityFailed,
+          detail: "device Session: \(error)")
+      }
+      guard unconsumed else {
+        throw RuntimeSessionManifestComposer.Refusal(
+          reason: .sourceIntegrityFailed,
+          detail: "device Session: this Job has a durable capability consumption but no admission audit")
+      }
+    }
     let journalBytes = UInt64((try Data(contentsOf: request.journalURL)).count)
     let budget = try StorageBudget(
       metadataHeadroomBytes: max(journalBytes, 1) + 64 * 1_024,
@@ -799,13 +1103,14 @@ package struct RuntimeSessionPublicationWriter: RuntimeSessionPublicationWriting
 
     // 3. Freeze the checkpoint of the exact record and Journal prefix this
     //    proposal was built from, before any seal field is set.
+    let outcomeCertainty = replay.retainedRiskArchive ? "outcomeUnknown" : "confirmed"
     marker.checkpointSeal = RuntimeSessionPublicationSeal(
       sha256: SHA256Hex.string(of: try record.durableData()),
       byteCount: String(journalBytes),
       lastSequence: replay.events.last?.sequence ?? -1)
     marker.proposal = RuntimeSessionPublicationProposal(
       manifestSHA256: manifest.sha256, manifestByteCount: String(manifest.canonicalData.count),
-      terminalStatus: record.state, outcomeCertainty: "confirmed",
+      terminalStatus: record.state, outcomeCertainty: outcomeCertainty,
       completedAtUTC: record.finishedAtUTC ?? request.nowUTC)
     try DurableFileWriter.createOrReplaceAtomically(
       destination: request.jobDirectory.appending(path: "session-manifest.proposal.json"),
@@ -821,7 +1126,7 @@ package struct RuntimeSessionPublicationWriter: RuntimeSessionPublicationWriting
       payload: [
         "terminalStatus": .string(record.state),
         "manifestSha256": .string(manifest.sha256),
-        "outcomeCertainty": .string("confirmed"),
+        "outcomeCertainty": .string(outcomeCertainty),
       ])
     let sourceJournal = try FileDurableJournal(url: request.journalURL)
     if !replay.finalized { try sourceJournal.appendAndSynchronize(finalized) }

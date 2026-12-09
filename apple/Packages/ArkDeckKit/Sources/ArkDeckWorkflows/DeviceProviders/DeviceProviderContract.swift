@@ -17,6 +17,103 @@ import Foundation
 
 // MARK: - Typed actions (closed)
 
+public enum HDCKeyboardInputKey: String, CaseIterable, Sendable, Equatable {
+  case enter, backspace, tab, escape, arrowUp, arrowDown, arrowLeft, arrowRight, home, back
+
+  /// OpenHarmony KeyEvent constants matching the published provider contract.
+  public var keyCode: UInt32 {
+    switch self {
+    case .enter: return 2054
+    case .backspace: return 2055
+    case .tab: return 2049
+    case .escape: return 2070
+    case .arrowUp: return 2012
+    case .arrowDown: return 2013
+    case .arrowLeft: return 2014
+    case .arrowRight: return 2015
+    case .home: return 1
+    case .back: return 2
+    }
+  }
+}
+
+public enum HDCKeyboardInputPayload: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+  public static let maximumPayloadBytes = 4_096
+  public static let maximumTextBytes = 512
+  public static let mediaType = "application/vnd.arkdeck.keyboard-input+json"
+
+  case key(HDCKeyboardInputKey)
+  case text(String, allowDeviceClipboard: Bool)
+
+  public var description: String { "<redacted-keyboard-input>" }
+  public var debugDescription: String { "<redacted-keyboard-input>" }
+
+  public static func decode(_ bytes: Data) throws -> Self {
+    guard !bytes.isEmpty, bytes.count <= maximumPayloadBytes else {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact is invalid")
+    }
+    let object: [String: JSONValue]
+    do {
+      object = try ControlFrameJSON.decodeObject(bytes, maximumBytes: maximumPayloadBytes)
+    } catch {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact is invalid")
+    }
+    guard case .string(let kind)? = object["kind"] else {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact is invalid")
+    }
+    switch kind {
+    case "key":
+      guard Set(object.keys) == ["kind", "key"],
+        case .string(let rawKey)? = object["key"],
+        let key = HDCKeyboardInputKey(rawValue: rawKey)
+      else {
+        throw DeviceProviderError.unsupportedAction("keyboard Artifact is invalid")
+      }
+      return .key(key)
+    case "text":
+      guard Set(object.keys) == ["kind", "text", "allowDeviceClipboard"],
+        case .string(let text)? = object["text"],
+        case .bool(let allowed)? = object["allowDeviceClipboard"],
+        allowed,
+        !text.isEmpty,
+        text.utf8.count <= maximumTextBytes,
+        !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+      else {
+        throw DeviceProviderError.unsupportedAction("keyboard Artifact is invalid")
+      }
+      return .text(text, allowDeviceClipboard: allowed)
+    default:
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact is invalid")
+    }
+  }
+}
+
+public struct HDCKeyboardInputAction: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+  public let sourceArtifactID: String
+  public let sourceSHA256: String
+  package let payload: HDCKeyboardInputPayload?
+
+  public var description: String {
+    "HDCKeyboardInputAction(sourceArtifactID: \(sourceArtifactID), sourceSHA256: \(sourceSHA256))"
+  }
+  public var debugDescription: String { description }
+
+  public init(
+    sourceArtifactID: String,
+    sourceSHA256: String,
+    payload: HDCKeyboardInputPayload?
+  ) throws {
+    guard !sourceArtifactID.isEmpty, sourceArtifactID.count <= 128,
+      SHA256Hex.isLowercaseSHA256(sourceSHA256)
+    else {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact identity is invalid")
+    }
+    self.sourceArtifactID = sourceArtifactID
+    self.sourceSHA256 = sourceSHA256
+    self.payload = payload
+  }
+}
+
 /// The closed HDC action vocabulary. MU-2 delivered the observation
 /// family; MU-3 (T10) completes the E0 pack. Every payload is a validated
 /// typed request - extension is a catalog + provider decision, never a
@@ -27,6 +124,8 @@ public enum HDCProviderAction: Sendable, Equatable {
   case listDeviceCandidates
   case observeDevice(connectKey: String)
   case queryProperty(HDCAllowlistedProperty)
+  /// Coherent kernel boot facts and an optional RAM-only fault marker.
+  case observeBootContext
   case observeStorage(HDCStoragePreflightRequest)
   case captureHilog(HDCHilogCaptureRequest)
   case captureUIDump(HDCUIDumpRequest)
@@ -36,6 +135,9 @@ public enum HDCProviderAction: Sendable, Equatable {
   case captureCrashIndex(byteBudget: Int)
   case captureCrashLog(HDCFaultLogName, byteBudget: Int)
   case captureTrace(HDCTraceCaptureRequest, into: HDCOwnedRemotePath)
+  /// Interactive bounded Diagnostic Session trace (`capture.diagnostic-session@1`).
+  /// Uses the ring-buffered trace recipe with a Runtime-owned monotonic host wait.
+  case captureDiagnosticSessionTrace(HDCTraceCaptureRequest, into: HDCOwnedRemotePath)
   /// The component tree, which `uitest` writes to a device file rather
   /// than to stdout. That product shape — not a missing windowId — is why
   /// it cannot ride the stdout UI dump action (CHG-2026-053 r2).
@@ -90,6 +192,10 @@ public enum HDCProviderAction: Sendable, Equatable {
   // gesture has no observable readback: an unknown outcome stays unknown
   // and is never replayed.
   case injectPointerInput(HDCPointerInputSpec)
+  /// One private key or UTF-8 text input resolved from an immutable sensitive
+  /// keyboard-input Import. Never replayed when uncertain; private text never
+  /// enters persisted audit fields.
+  case injectKeyboardInput(HDCKeyboardInputAction)
   // App-owned native-library deployment. The deployment value carries a
   // provider-derived namespace and host-verified ELF facts, never a caller
   // path. Every mutation has a dedicated typed inspection used both in the
@@ -436,7 +542,7 @@ public enum TypedProviderAction: Sendable, Equatable {
     case .hdc(.observeTool), .hdc(.observeServer):
       return .hostOnly
     case .hdc(.listDeviceCandidates), .hdc(.observeDevice), .hdc(.queryProperty),
-      .hdc(.observeStorage),
+      .hdc(.observeBootContext), .hdc(.observeStorage),
       .hdc(.captureHilog), .hdc(.captureUIDump), .hdc(.receiveOwnedArtifact),
       .hdc(.captureCrashIndex), .hdc(.captureCrashLog):
       return .readOnly
@@ -449,7 +555,8 @@ public enum TypedProviderAction: Sendable, Equatable {
       .hdc(.runDebugTemplate),
       .hdc(.inspectNativeLibrary):
       return .readOnly
-    case .hdc(.captureTrace), .hdc(.captureComponentTree), .hdc(.captureScreenshot),
+    case .hdc(.captureTrace), .hdc(.captureDiagnosticSessionTrace),
+      .hdc(.captureComponentTree), .hdc(.captureScreenshot),
       .hdc(.captureScreenSequence), .hdc(.cleanupScreenSequence),
       .hdc(.cleanupOwnedRemotePath),
       .hdc(.sendArtifactToStaging), .hdc(.installPackage), .hdc(.startAbility),
@@ -457,6 +564,7 @@ public enum TypedProviderAction: Sendable, Equatable {
       .hdc(.cleanupStagedPackageSet),
       .hdc(.stopAbility), .hdc(.uninstallPackage), .hdc(.createPortForward),
       .hdc(.removePortForward), .hdc(.injectPointerInput),
+      .hdc(.injectKeyboardInput),
       .hdc(.sendNativeLibraryToStaging),
       .hdc(.backupNativeLibrary), .hdc(.publishNativeLibrary),
       .hdc(.stopNativeTarget), .hdc(.startNativeTarget),
@@ -600,6 +708,8 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
     case .hdc(.queryProperty(let property)):
       self.init(
         kind: "hdc.queryProperty", arguments: ["property": .string(property.rawValue)])
+    case .hdc(.observeBootContext):
+      self.init(kind: "hdc.observeBootContext", arguments: [:])
     case .hdc(.runDebugTemplate(let template)):
       self.init(
         kind: "hdc.runDebugTemplate", arguments: ["templateId": .string(template.rawValue)])
@@ -640,6 +750,15 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
       arguments["categories"] = .array(request.categories.map(JSONValue.string))
       arguments["bufferKB"] = .integer(Int64(request.bufferKB))
       self.init(kind: "hdc.captureTrace", arguments: arguments)
+    case .hdc(.captureDiagnosticSessionTrace(let request, let path)):
+      var arguments = pathArguments(path)
+      arguments["durationSeconds"] = .integer(Int64(request.durationSeconds))
+      arguments["categories"] = .array(request.categories.map(JSONValue.string))
+      arguments["bufferKB"] = .integer(Int64(request.bufferKB))
+      if let anchor = request.coverageAnchor {
+        arguments["coverageAnchor"] = .string(anchor)
+      }
+      self.init(kind: "hdc.captureDiagnosticSessionTrace", arguments: arguments)
     case .hdc(.captureComponentTree(let path)):
       self.init(kind: "hdc.captureComponentTree", arguments: pathArguments(path))
     case .hdc(.captureScreenshot(let imageType, let path)):
@@ -757,6 +876,13 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
       arguments["displayHeight"] = .integer(Int64(spec.displayHeight))
       if let epoch = spec.screenEpochUTC { arguments["screenEpochUtc"] = .string(epoch) }
       self.init(kind: "hdc.injectPointerInput", arguments: arguments)
+    case .hdc(.injectKeyboardInput(let input)):
+      self.init(
+        kind: "hdc.injectKeyboardInput",
+        arguments: [
+          "sourceArtifactId": .string(input.sourceArtifactID),
+          "sourceSha256": .string(input.sourceSHA256),
+        ])
     case .hdc(.createPortForward(let spec)):
       self.init(
         kind: "hdc.createPortForward",
@@ -1176,6 +1302,11 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
         throw DeviceProviderError.unsupportedAction("persisted query property is not allowlisted")
       }
       return .hdc(.queryProperty(property))
+    case "hdc.observeBootContext":
+      guard arguments.isEmpty else {
+        throw DeviceProviderError.unsupportedAction("persisted boot context action accepts no arguments")
+      }
+      return .hdc(.observeBootContext)
     case "hdc.observeStorage":
       return .hdc(
         .observeStorage(
@@ -1211,6 +1342,14 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
           try HDCTraceCaptureRequest(
             durationSeconds: integer("durationSeconds"),
             categories: stringArray("categories"), bufferKB: integer("bufferKB")),
+          into: try path()))
+    case "hdc.captureDiagnosticSessionTrace":
+      return .hdc(
+        .captureDiagnosticSessionTrace(
+          try HDCTraceCaptureRequest(
+            durationSeconds: integer("durationSeconds"),
+            categories: stringArray("categories"), bufferKB: integer("bufferKB"),
+            ringBuffered: true, coverageAnchor: try optionalString("coverageAnchor")),
           into: try path()))
     case "hdc.captureComponentTree":
       return .hdc(.captureComponentTree(into: try path()))
@@ -1285,6 +1424,13 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
             durationMs: optionalInteger("durationMs"),
             displayID: optionalInteger("displayId"),
             screenEpochUTC: optionalString("screenEpochUtc"))))
+    case "hdc.injectKeyboardInput":
+      return .hdc(
+        .injectKeyboardInput(
+          try HDCKeyboardInputAction(
+            sourceArtifactID: try string("sourceArtifactId"),
+            sourceSHA256: try string("sourceSha256"),
+            payload: nil)))
     case "hdc.createPortForward":
       return .hdc(
         .createPortForward(

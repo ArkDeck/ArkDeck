@@ -85,6 +85,8 @@ enum CLIControlMethodRegistry {
     "job.result",
     "job.timeline",
     "job.evidence",
+    "job.archive.preview",
+    "diagnostic.session.status",
     "cleanupDebt.list",
     "artifact.quota",
     "artifact.import.list",
@@ -168,6 +170,9 @@ enum CLIControlMethodRegistry {
     "job.run",
     "job.cancel",
     "job.reconcile",
+    "job.archive",
+    "diagnostic.session.mark",
+    "diagnostic.session.stop",
     "cleanupDebt.continue",
     "artifact.export",
   ]

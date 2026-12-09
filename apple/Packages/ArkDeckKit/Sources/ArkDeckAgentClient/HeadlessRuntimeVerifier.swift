@@ -136,6 +136,9 @@ package struct RuntimeHeadlessVerifier: Sendable {
   private static let requiredArtifactNames: Set<String> = [
     "binding-snapshot.json", "device-facts.json", "tool-facts.json",
   ]
+  private static let observeAllowedArtifactNames = requiredArtifactNames.union([
+    "boot-context.json"
+  ])
   private static let requiredStepKinds: Set<String> = [
     "probeDevice", "probeHDCServer", "probeHostTool", "runApprovedRemoteRead",
   ]
@@ -423,20 +426,33 @@ package struct RuntimeHeadlessVerifier: Sendable {
       blockers.append("trustedEvidence:daemon-owned target/tool observation is incomplete")
     }
 
-    let requiredNames = Set(inventory.map(\.name))
+    let allNames = Set(inventory.map(\.name))
     let inventoryIDs = Set(inventory.map(\.artifactID))
     let evidenceReferences = Set(trustedFacts.artifacts.map(\.reference))
     let observedIdentity = observation?.stableIdentitySHA256
+    let requiredSet = profile?.requiredArtifactNames ?? []
+    let allowedSet = profile?.allowedArtifactNames ?? []
+    let publishedInventory = inventory.filter { $0.status == "published" }
+    let publishedNames = Set(publishedInventory.map(\.name))
     let artifactsVerified =
       profile != nil
-      && !inventory.isEmpty
-      && requiredNames.isSuperset(of: profile?.requiredArtifactNames ?? [])
-      && requiredNames.isSubset(of: profile?.allowedArtifactNames ?? [])
-      && requiredNames.count == inventory.count
-      && inventory.count == trustedFacts.artifacts.count
+      && !publishedInventory.isEmpty
+      && publishedNames.isSuperset(of: requiredSet)
+      && allNames.isSubset(of: allowedSet)
+      && allNames.count == inventory.count
+      && publishedInventory.count == trustedFacts.artifacts.count
       && inventoryIDs.count == inventory.count
       && evidenceReferences.count == trustedFacts.artifacts.count
       && inventory.allSatisfy { artifact in
+        let ownershipMatches =
+          artifact.sourceOperation == trustedFacts.operationReference
+          && artifact.jobID == trustedFacts.jobID
+          && artifact.targetID == trustedFacts.targetID
+          && artifact.bindingRevision == trustedFacts.bindingRevision
+          && artifact.stableIdentitySHA256 == observedIdentity
+        if artifact.status == "missing" && !requiredSet.contains(artifact.name) {
+          return ownershipMatches
+        }
         let reference = "arkdeck-artifact://\(artifact.jobID)/\(artifact.artifactID)"
         guard let evidence = trustedFacts.artifacts.first(where: {
           $0.reference == reference
@@ -444,11 +460,7 @@ package struct RuntimeHeadlessVerifier: Sendable {
           return false
         }
         return artifact.status == "published"
-          && artifact.sourceOperation == trustedFacts.operationReference
-          && artifact.jobID == trustedFacts.jobID
-          && artifact.targetID == trustedFacts.targetID
-          && artifact.bindingRevision == trustedFacts.bindingRevision
-          && artifact.stableIdentitySHA256 == observedIdentity
+          && ownershipMatches
           && Self.validSHA256(artifact.sha256)
           && artifact.sha256 == evidence.sha256
           && artifact.byteCount == evidence.byteCount
@@ -502,7 +514,7 @@ package struct RuntimeHeadlessVerifier: Sendable {
       return PersistedOperationProfile(
         effect: .readOnly, authority: .defaultReadOnlyPolicy,
         requiredArtifactNames: Self.requiredArtifactNames,
-        allowedArtifactNames: Self.requiredArtifactNames,
+        allowedArtifactNames: Self.observeAllowedArtifactNames,
         requiredStepKinds: Self.requiredStepKinds)
     }
     if ArkForgeFlashOperation.contains(operationReference) {
@@ -599,27 +611,36 @@ package struct RuntimeHeadlessVerifier: Sendable {
       blockers.append("trustedEvidence:daemon-owned target/tool observation is incomplete")
     }
 
-    let requiredNames = Set(inventory.map(\.name))
+    let allNames = Set(inventory.map(\.name))
     let inventoryIDs = Set(inventory.map(\.artifactID))
     let evidenceReferences = Set(receipt.artifacts.map(\.reference))
     let observedIdentity = observation?.stableIdentitySHA256
+    let publishedInventory = inventory.filter { $0.status == "published" }
+    let publishedNames = Set(publishedInventory.map(\.name))
     let artifactsVerified =
-      !inventory.isEmpty
-      && requiredNames == Self.requiredArtifactNames
-      && inventory.count == receipt.artifacts.count
+      !publishedInventory.isEmpty
+      && publishedNames.isSuperset(of: Self.requiredArtifactNames)
+      && allNames.isSubset(of: Self.observeAllowedArtifactNames)
+      && allNames.count == inventory.count
+      && publishedInventory.count == receipt.artifacts.count
       && inventoryIDs.count == inventory.count
       && evidenceReferences.count == receipt.artifacts.count
       && inventory.allSatisfy { artifact in
+        let ownershipMatches =
+          artifact.sourceOperation == Self.operationReference
+          && artifact.jobID == receipt.jobID
+          && artifact.targetID == receipt.targetID
+          && artifact.bindingRevision == receipt.bindingRevision
+          && artifact.stableIdentitySHA256 == observedIdentity
+        if artifact.status == "missing" && !Self.requiredArtifactNames.contains(artifact.name) {
+          return ownershipMatches
+        }
         let reference = "arkdeck-artifact://\(artifact.jobID)/\(artifact.artifactID)"
         guard let evidence = receipt.artifacts.first(where: { $0.reference == reference }) else {
           return false
         }
         return artifact.status == "published"
-          && artifact.sourceOperation == Self.operationReference
-          && artifact.jobID == receipt.jobID
-          && artifact.targetID == receipt.targetID
-          && artifact.bindingRevision == receipt.bindingRevision
-          && artifact.stableIdentitySHA256 == observedIdentity
+          && ownershipMatches
           && Self.validSHA256(artifact.sha256)
           && artifact.sha256 == evidence.sha256
           && artifact.byteCount == evidence.byteCount

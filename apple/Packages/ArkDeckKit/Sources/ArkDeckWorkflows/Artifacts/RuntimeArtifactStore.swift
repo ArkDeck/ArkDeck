@@ -558,6 +558,8 @@ public struct RuntimeArtifactLeaseResolution: Sendable, Equatable {
   package let name: String
   package let sourceOperation: String
   package let providerID: String
+  package let mediaType: String
+  package let privacy: CatalogArtifactPrivacy
 
   public init(
     artifactID: String,
@@ -567,7 +569,9 @@ public struct RuntimeArtifactLeaseResolution: Sendable, Equatable {
     bindingSnapshot: ArtifactBindingSnapshot,
     name: String = "",
     sourceOperation: String = "",
-    providerID: String = ""
+    providerID: String = "",
+    mediaType: String = "",
+    privacy: CatalogArtifactPrivacy = .standard
   ) {
     self.artifactID = artifactID
     self.fileURL = fileURL
@@ -577,6 +581,8 @@ public struct RuntimeArtifactLeaseResolution: Sendable, Equatable {
     self.name = name
     self.sourceOperation = sourceOperation
     self.providerID = providerID
+    self.mediaType = mediaType
+    self.privacy = privacy
   }
 }
 
@@ -1462,7 +1468,8 @@ public actor RuntimeArtifactStore {
       artifactID: artifactID, fileURL: fileURL, sha256: metadata.sha256,
       byteCount: metadata.byteCount, bindingSnapshot: metadata.bindingSnapshot,
       name: metadata.name, sourceOperation: metadata.sourceOperation,
-      providerID: metadata.providerID)
+      providerID: metadata.providerID, mediaType: metadata.mediaType,
+      privacy: metadata.privacy)
   }
 
   // MARK: - Durable imported inputs (not Jobs)
@@ -1620,10 +1627,12 @@ public actor RuntimeArtifactStore {
     let record = try store.startCommit(id: id, generation: generation, validation: facts, now: nowUTC())
     let kind = record.intent.kind
     let media = kind == "hap" ? (record.intent.name.hasSuffix(".hsp") ? "application/vnd.openharmony.hsp" : "application/vnd.openharmony.hap")
+      : kind == "keyboard-input" ? "application/vnd.arkdeck.keyboard-input+json"
       : kind == "workspace-patch" ? "text/x-diff" : kind == "native-library" ? "application/x-elf" : "application/gzip"
-    // A patch is exact source input, not redacted diagnostic text. Its privacy
-    // requires explicit sensitive read/export permission; bytes never change.
-    let privacy: CatalogArtifactPrivacy = kind == "workspace-patch" ? .sensitive : .standard
+    // A patch or private keyboard input is exact input, not redacted diagnostic
+    // text. Its privacy requires explicit sensitive read/export permission;
+    // bytes never change.
+    let privacy: CatalogArtifactPrivacy = ["workspace-patch", "keyboard-input"].contains(kind) ? .sensitive : .standard
     let metadata = try publishFile(.init(jobID: record.importID, sessionID: "import-" + record.importID,
       stepID: "import-" + kind, name: record.intent.name, mediaType: media, privacy: privacy,
       retentionClass: .pinnedUntilVerified, sourceOperation: "artifact.import-" + kind, providerID: "host",

@@ -111,8 +111,11 @@ public enum AppProductCapabilityRegistry {
       "device.rename", "Local display name", "Device", .local,
       ["arkdeck device display-name set ...", "arkdeck target display-name set ..."]),
     entry(
-      "device.control", "Typed pointer input", "Device", .direct,
-      ["arkdeck input tap ...", "arkdeck input long-press ...", "arkdeck input swipe ..."]),
+      "device.control", "Typed pointer and private keyboard input", "Device", .direct,
+      [
+        "arkdeck input tap ...", "arkdeck input long-press ...", "arkdeck input swipe ...",
+        "arkdeck artifact import keyboard-input ...", "arkdeck input keyboard --inputs-file <path>",
+      ]),
     entry(
       "device.recording", "Screen capture and recording", "Device", .direct,
       ["arkdeck screen capture", "arkdeck screen record --inputs-file <path>"]),
