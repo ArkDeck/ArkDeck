@@ -1,13 +1,15 @@
 ---
 id: CHG-2026-078-windows-hdc-registration
 revision: 3
-status: approved # r2 (2026-10-04): samples processed (#2456), maintainer ruling 2026-10-04 applied. r3 (2026-10-04): the Windows server-startup listing; effective only when the maintainer reviews and merges the r3 PR
+status: rejected # Superseded by CHG-2026-089-macos-pure-swift-convergence (Windows platform support retired)
 class: integration
 core_change_level: none
 owner: lvye
 core_baseline: CORE-3.0.0
 platforms: [windows]
 ---
+
+> **Superseded / Rejected (CHG-2026-089):** Windows support has been retired; ArkDeck targets macOS exclusively. See [CHG-2026-089](../chg-2026-089-macos-pure-swift-convergence/proposal.md).
 
 # Register Windows HDC tuples, output families and the Windows USB relation census
 

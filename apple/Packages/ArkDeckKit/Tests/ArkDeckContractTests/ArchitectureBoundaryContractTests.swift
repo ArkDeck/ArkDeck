@@ -5,21 +5,22 @@
 // import, a target or a token crosses a boundary that the compiler alone
 // cannot see.
 //
-// The shape they defend (CHG-2026-064, CHG-2026-074):
+// The shape they defend (CHG-2026-064, CHG-2026-089):
 //
-//   External agent decides -> Rust Runtime admits and executes -> Provider
-//   operates -> Artifact proves
+//   External agent / macOS App decides -> Pure Swift Runtime admits and
+//   executes -> Provider operates -> Artifact proves
 //
 // Concretely:
-//   - The Runtime is Rust. Swift carries no Runtime semantics: the Swift CLI
-//     (TASK-XPA-018) and the Swift daemon, engine, storage, process, provider
-//     and composition targets (TASK-XPA-017) are deleted, the manifest holds
-//     exactly the targets listed below, and none may return under its name.
-//   - What stays in ArkDeckKit is the App's side: ClientKit (the App's typed
-//     client of the Rust daemon), Core (shared value contracts) and the Trace
-//     adapter. The Swift runtime client, runtime contracts and bootstrap
-//     registry that only tests still linked are deleted too (TASK-XPA-017).
-//   - There is no in-process decision plane and no model surface.
+//   - ArkDeck targets macOS exclusively with a pure Swift architecture
+//     (CHG-2026-089 supersedes CHG-2026-074 / CHG-2026-078). The layered Swift
+//     Runtime, Daemon (arkdeck-agentd), and CLI (arkdeck) live in ArkDeckKit
+//     under the dependency matrix below.
+//   - ArkDeck.app stands strictly on ArkDeckClientKit, ArkDeckCore, and
+//     ArkDeckTraceAdapter and talks to arkdeck-agentd over signed XPC
+//     (com.arkdeck.agentd). Linking or importing ArkDeckWorkflows or any other
+//     Runtime layer from the GUI App is forbidden.
+//   - There is no in-process decision plane (ArkDeckHarness stays permanently
+//     forbidden) and no model surface or raw shell command API.
 //
 // When one of these tests fails, the fix is almost never to edit the test.
 // Widening a matrix entry is an architecture decision and belongs in the same
@@ -32,119 +33,155 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
 
   // MARK: - Layer matrix (single source of truth for these tests)
 
-  /// The ArkDeckKit library targets that remain, and the ArkDeck modules each
-  /// may import. A target may import strictly fewer modules than listed.
+  /// Allowed `import` edges between ArkDeck modules, keyed by target name.
+  /// A target may import strictly fewer modules than listed, never more.
+  /// Executable composition roots are deliberately wide; library layers are
+  /// deliberately narrow.
   private static let allowedImports: [String: Set<String>] = [
     "ArkDeckCore": [],
     "ArkDeckClientKit": ["ArkDeckCore"],
     "ArkDeckTraceAdapter": [],
+    "ArkDeckProcess": ["ArkDeckCore"],
+    "ArkDeckRuntime": ["ArkDeckCore"],
+    "ArkDeckOpenHarmony": ["ArkDeckCore", "ArkDeckProcess"],
+    "ArkDeckStorage": ["ArkDeckCore"],
+    // ArkForgeProtocol and ArkForgeClient are external SDK products owned by
+    // ArkForge. This matrix lists only ArkDeck-to-ArkDeck edges.
+    "ArkDeckWorkflows": [
+      "ArkDeckClientKit",
+      "ArkDeckCore", "ArkDeckProcess", "ArkDeckRuntime", "ArkDeckOpenHarmony", "ArkDeckStorage",
+    ],
+    "ArkDeckAgentComposition": [
+      "ArkDeckCore", "ArkDeckProcess", "ArkDeckRuntime", "ArkDeckStorage",
+      "ArkDeckWorkflows", "ArkDeckAgentClient",
+    ],
+    "ArkDeckAgentClient": ["ArkDeckCore"],
+    "ArkDeckBootstrap": ["ArkDeckCore"],
+    "ArkDeckLaunchAgent": ["ArkDeckCore"],
+    "ArkDeckAgentDaemon": [
+      "ArkDeckClientKit", "ArkDeckCore", "ArkDeckStorage", "ArkDeckWorkflows",
+    ],
+    "ArkDeckCLI": [
+      "ArkDeckClientKit", "ArkDeckCore", "ArkDeckRuntime", "ArkDeckWorkflows",
+      "ArkDeckAgentComposition", "ArkDeckAgentClient", "ArkDeckBootstrap", "ArkDeckLaunchAgent",
+    ],
+    "ArkDeckAgentDaemonMain": [
+      "ArkDeckAgentDaemon", "ArkDeckAgentComposition", "ArkDeckClientKit", "ArkDeckCore",
+      "ArkDeckBootstrap", "ArkDeckLaunchAgent", "ArkDeckRuntime", "ArkDeckStorage",
+      "ArkDeckTraceAdapter", "ArkDeckWorkflows",
+    ],
   ]
 
-  /// Test-only executables the remaining tests and the App UI tests run.
-  private static let fixtureTargets: Set<String> = ["ArkDeckFakeHDCFixture"]
+  /// Test-only executables and their permitted ArkDeckKit dependencies.
+  private static let fixtureTargets: [String: Set<String>] = [
+    "ArkDeckFakeHDCFixture": [],
+    "ArkDeckFakeHapSignerFixture": [],
+    "ArkDeckJournalCrashFixture": ["ArkDeckCore", "ArkDeckStorage"],
+    "ArkDeckRuntimePortFixture": ["ArkDeckRuntime"],
+    "ArkDeckEngineCrashFixture": [
+      "ArkDeckBootstrap", "ArkDeckCore", "ArkDeckOpenHarmony", "ArkDeckStorage",
+      "ArkDeckWorkflows", "ArkDeckLaunchAgent",
+    ],
+    "ArkDeckRuntimeSoakFixture": [
+      "ArkDeckAgentClient", "ArkDeckAgentDaemon", "ArkDeckCore", "ArkDeckOpenHarmony",
+      "ArkDeckStorage", "ArkDeckWorkflows",
+    ],
+  ]
 
-  /// The package's test targets and the ArkDeckKit modules each may link.
+  /// The package's test targets and the maximum ArkDeckKit modules each may link.
   private static let testTargets: [String: Set<String>] = [
     "ArkDeckClientKitTests": ["ArkDeckClientKit", "ArkDeckCore"],
     "ArkDeckCoreTests": ["ArkDeckCore"],
     "ArkDeckTraceAdapterTests": ["ArkDeckTraceAdapter"],
-    "ArkDeckContractTests": ["ArkDeckClientKit", "ArkDeckCore", "ArkDeckFakeHDCFixture"],
+    "ArkDeckContractTests": [
+      "ArkDeckClientKit", "ArkDeckCore", "ArkDeckProcess", "ArkDeckRuntime",
+      "ArkDeckOpenHarmony", "ArkDeckWorkflows", "ArkDeckAgentComposition", "ArkDeckStorage",
+      "ArkDeckAgentDaemon", "ArkDeckAgentClient", "ArkDeckBootstrap", "ArkDeckLaunchAgent",
+      "ArkDeckCLI", "ArkDeckFakeHDCFixture", "ArkDeckFakeHapSignerFixture",
+    ],
   ]
 
-  /// Deleted targets whose names and source directories must never return:
-  /// the Swift CLI (TASK-XPA-018), the Swift daemon, engine, storage,
-  /// process, provider, composition and launchd targets with their crash and
-  /// soak fixtures, the test-only runtime contract, runtime client and
-  /// bootstrap registry libraries (TASK-XPA-017), and the in-process decision
-  /// plane (CHG-2026-064). Their recorded oracles live on as Rust replays.
-  private static let deletedTargets: [(target: String, path: String)] = [
-    ("ArkDeckCLI", "Sources/ArkDeckCLI"),
-    ("ArkDeckAgentDaemon", "Sources/ArkDeckAgentDaemon"),
-    ("ArkDeckAgentDaemonMain", "Sources/ArkDeckAgentDaemonMain"),
-    ("ArkDeckWorkflows", "Sources/ArkDeckWorkflows"),
-    ("ArkDeckAgentComposition", "Sources/ArkDeckWorkflows/AgentComposition"),
-    ("ArkDeckStorage", "Sources/ArkDeckStorage"),
-    ("ArkDeckProcess", "Sources/ArkDeckProcess"),
-    ("ArkDeckOpenHarmony", "Sources/ArkDeckOpenHarmony"),
-    ("ArkDeckLaunchAgent", "LaunchAgents/LaunchAgentService.swift"),
-    ("ArkDeckJournalCrashFixture", "Tests/ArkDeckJournalCrashFixture"),
-    ("ArkDeckEngineCrashFixture", "Tests/ArkDeckEngineCrashFixture"),
-    ("ArkDeckRuntimeSoakFixture", "Tests/ArkDeckRuntimeSoakFixture"),
-    ("ArkDeckRuntimePortFixture", "Tests/ArkDeckRuntimePortFixture"),
-    ("ArkDeckFakeHapSignerFixture", "Tests/ArkDeckFakeHapSignerFixture"),
+  /// Permanently forbidden targets whose names and source directories must never
+  /// return: the in-process decision plane removed by CHG-2026-064.
+  private static let forbiddenTargets: [(target: String, path: String)] = [
     ("ArkDeckHarness", "Sources/ArkDeckHarness"),
-    ("ArkDeckRuntime", "Sources/ArkDeckRuntime"),
-    ("ArkDeckAgentClient", "Sources/ArkDeckAgentClient"),
-    ("ArkDeckBootstrap", "Sources/ArkDeckBootstrap"),
   ]
 
-  /// Where each remaining library target's sources live.
-  private static let targetRoots: [(target: String, path: String)] = [
-    ("ArkDeckCore", "Sources/ArkDeckCore"),
-    ("ArkDeckClientKit", "Sources/ArkDeckClientKit"),
-    ("ArkDeckTraceAdapter", "Sources/ArkDeckTraceAdapter"),
+  /// Where each allowed non-test target's sources live, relative to the package
+  /// root, plus any subdirectories belonging to a carved-out target.
+  private static let targetRoots: [(target: String, path: String, carveOuts: [String])] = [
+    ("ArkDeckCore", "Sources/ArkDeckCore", []),
+    ("ArkDeckClientKit", "Sources/ArkDeckClientKit", []),
+    ("ArkDeckTraceAdapter", "Sources/ArkDeckTraceAdapter", []),
+    ("ArkDeckProcess", "Sources/ArkDeckProcess", []),
+    ("ArkDeckRuntime", "Sources/ArkDeckRuntime", []),
+    ("ArkDeckOpenHarmony", "Sources/ArkDeckOpenHarmony", []),
+    ("ArkDeckStorage", "Sources/ArkDeckStorage", []),
+    ("ArkDeckWorkflows", "Sources/ArkDeckWorkflows", ["AgentComposition"]),
+    ("ArkDeckAgentComposition", "Sources/ArkDeckWorkflows/AgentComposition", []),
+    ("ArkDeckAgentClient", "Sources/ArkDeckAgentClient", []),
+    ("ArkDeckBootstrap", "Sources/ArkDeckBootstrap", []),
+    ("ArkDeckLaunchAgent", "LaunchAgents", []),
+    ("ArkDeckAgentDaemon", "Sources/ArkDeckAgentDaemon", []),
+    ("ArkDeckCLI", "Sources/ArkDeckCLI", []),
+    ("ArkDeckAgentDaemonMain", "Sources/ArkDeckAgentDaemonMain", []),
   ]
 
-  // MARK: - 1. The package holds no Swift Runtime
+  // MARK: - 1. Manifest targets and layer matrix
 
-  /// The manifest declares exactly the remaining libraries, the one fixture
-  /// and the test targets.
-  func testThePackageDeclaresOnlyTheRemainingTargets() throws {
+  /// Every declared target in Package.swift must belong to the approved pure-Swift
+  /// macOS layer matrix, fixtures, or test targets, and ArkDeckHarness may never return.
+  func testThePackageDeclaresOnlyAllowedTargets() throws {
     let targets = try Self.parseTargets(manifest: manifestText())
     XCTAssertFalse(targets.isEmpty, "no targets parsed from Package.swift")
-    let known = Set(Self.allowedImports.keys).union(Self.fixtureTargets)
+    let known = Set(Self.allowedImports.keys)
+      .union(Self.fixtureTargets.keys)
       .union(Self.testTargets.keys)
+    let unknown = Set(targets.keys).subtracting(known)
     XCTAssertEqual(
-      Set(targets.keys), known,
-      "Package.swift's targets drifted; Swift carries no Runtime semantics (CHG-2026-074)")
-    for (name, path) in Self.deletedTargets {
-      XCTAssertNil(targets[name], "\(name) returned to Package.swift")
+      unknown, [],
+      "Package.swift declares unknown target(s) outside docs/ArchitectureRules.md: \(unknown.sorted())")
+    for coreTarget in ["ArkDeckCore", "ArkDeckClientKit", "ArkDeckTraceAdapter"] {
+      XCTAssertNotNil(targets[coreTarget], "\(coreTarget) is missing from Package.swift")
+    }
+    for (name, path) in Self.forbiddenTargets {
+      XCTAssertNil(targets[name], "\(name) is permanently forbidden (CHG-2026-064)")
       XCTAssertFalse(
         FileManager.default.fileExists(atPath: packageRoot().appending(path: path).path),
-        "\(path) returned; it was deleted")
+        "\(path) returned; the in-process decision plane is permanently forbidden (CHG-2026-064)")
     }
-    let manifest = try manifestText()
-    XCTAssertFalse(
-      manifest.contains(#".executable(name: "arkdeck","#),
-      "the Rust arkdeck is the only CLI (TASK-XPA-018)")
-    XCTAssertFalse(
-      manifest.contains(#".executable(name: "arkdeck-agentd","#),
-      "the Rust arkdeck-agentd is the only daemon (TASK-XPA-017)")
-    XCTAssertFalse(
-      manifest.contains("ArkDeck/ArkForge"),
-      "ArkDeck consumes ArkForge through its Rust crates only (rust/Cargo.toml)")
   }
 
-  /// The remaining libraries and tests keep their layer edges.
-  func testRemainingTargetsLinkOnlyTheLayerMatrix() throws {
+  /// Every present library, executable, fixture, and test target links only its
+  /// permitted ArkDeckKit dependencies.
+  func testPresentTargetsLinkOnlyTheLayerMatrix() throws {
     let targets = try Self.parseTargets(manifest: manifestText())
-    for (name, allowed) in Self.allowedImports {
-      let dependencies = try XCTUnwrap(targets[name], "\(name) is missing from Package.swift")
+    for (name, dependencies) in targets {
       let arkdeck = dependencies.filter { $0.hasPrefix("ArkDeck") }
-      XCTAssertEqual(
-        arkdeck.subtracting(allowed), [],
-        "\(name) declares forbidden dependencies; allowed: \(allowed.sorted())")
-    }
-    for (name, allowed) in Self.testTargets {
-      let dependencies = try XCTUnwrap(targets[name], "\(name) is missing from Package.swift")
-      let arkdeck = dependencies.filter { $0.hasPrefix("ArkDeck") }
-      XCTAssertEqual(
-        arkdeck.subtracting(allowed), [],
-        "test target \(name) links \(arkdeck.subtracting(allowed).sorted()); tests of the "
-          + "deleted Swift Runtime live on as Rust replays of their recorded fixtures")
-    }
-    for name in Self.fixtureTargets {
-      let dependencies = try XCTUnwrap(targets[name], "\(name) is missing from Package.swift")
-      XCTAssertEqual(dependencies.filter { $0.hasPrefix("ArkDeck") }, [])
+      if let allowed = Self.allowedImports[name] {
+        XCTAssertEqual(
+          arkdeck.subtracting(allowed), [],
+          "\(name) declares forbidden dependencies; allowed: \(allowed.sorted())")
+      } else if let allowed = Self.testTargets[name] {
+        XCTAssertEqual(
+          arkdeck.subtracting(allowed), [],
+          "test target \(name) links forbidden targets \(arkdeck.subtracting(allowed).sorted())")
+      } else if let allowed = Self.fixtureTargets[name] {
+        XCTAssertEqual(
+          arkdeck.subtracting(allowed), [],
+          "fixture target \(name) links forbidden targets \(arkdeck.subtracting(allowed).sorted())")
+      }
     }
   }
 
-  /// Every remaining source file's ArkDeck imports respect the matrix.
+  /// Every present source file's ArkDeck imports respect the matrix.
   func testSourceImportsRespectLayerMatrix() throws {
+    let presentTargets = Set(try Self.parseTargets(manifest: manifestText()).keys)
     var checkedFiles = 0
-    for (target, path) in Self.targetRoots {
+    for (target, path, carveOuts) in Self.targetRoots {
+      guard presentTargets.contains(target) else { continue }
       let allowed = Self.allowedImports[target] ?? []
-      for file in try swiftFiles(under: path) {
+      for file in try swiftFiles(under: path, excluding: carveOuts) {
         checkedFiles += 1
         let violations = try arkdeckImports(of: file).subtracting(allowed).subtracting([target])
         XCTAssertTrue(
@@ -191,6 +228,7 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
   // MARK: - 2. No decision plane, no model, no raw command
 
   func testNoModelSurfaceOrRawCommandAPIExists() throws {
+    let presentTargets = Set(try Self.parseTargets(manifest: manifestText()).keys)
     let modelTokens = [
       "HarnessAgentModelGateway", "HarnessAgentOpenAIGateway", "HarnessAgentLoop",
       "ARKDECK_HARNESS_MODEL_", "api.openai.com", "Authorization: Bearer", "chat/completions",
@@ -200,8 +238,9 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
       "public\\s+(func|init)[^{]*\\b(command|shellCommand|shellScript|commandLine|rawCommand)"
       + "\\s*:\\s*String"
     var scanned = 0
-    for (_, path) in Self.targetRoots {
-      for file in try swiftFiles(under: path) {
+    for (target, path, carveOuts) in Self.targetRoots {
+      guard presentTargets.contains(target) else { continue }
+      for file in try swiftFiles(under: path, excluding: carveOuts) {
         scanned += 1
         let code = try codeWithoutComments(of: file)
         for token in modelTokens {
@@ -217,7 +256,7 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
     XCTAssertGreaterThan(scanned, 100, "the scan covered almost nothing")
   }
 
-  /// The App admits only the standalone Rust daemon's identity; the retired
+  /// The App admits only the standalone daemon's identity; the retired
   /// façade's identifier may not return to its code requirement.
   func testTheAppAdmitsOnlyTheStandaloneDaemonIdentity() throws {
     let code = try codeWithoutComments(
@@ -226,11 +265,10 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
     XCTAssertFalse(code.contains("com.arkdeck.agentd.facade"))
   }
 
-  // MARK: - 3. The App stands on ClientKit
+  // MARK: - 3. The App stands on ClientKit (never links Workflows or Runtime)
 
   /// The ArkDeckKit products each target of `apple/ArkDeck.xcodeproj` may link, and
-  /// so import. The App reaches the Rust Runtime through ClientKit alone
-  /// (CHG-2026-074, TASK-XPA-019).
+  /// so import. The App reaches the Swift Runtime daemon through ClientKit + XPC alone.
   private static let xcodeTargetProducts: [String: Set<String>] = [
     "ArkDeck": ["ArkDeckClientKit", "ArkDeckCore", "ArkDeckTraceAdapter"],
     "ArkDeckHDCUITests": ["ArkDeckClientKit", "ArkDeckCore"],
@@ -420,8 +458,15 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
     return path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
   }
 
-  private func swiftFiles(under relativePath: String) throws -> [URL] {
-    try swiftFiles(in: packageRoot().appending(path: relativePath), named: relativePath)
+  private func swiftFiles(under relativePath: String, excluding carveOuts: [String] = []) throws
+    -> [URL]
+  {
+    let root = packageRoot().appending(path: relativePath)
+    let excludedPrefixes = carveOuts.map { root.appending(path: $0).standardizedFileURL.path + "/" }
+    return try swiftFiles(in: root, named: relativePath).filter { url in
+      let path = url.standardizedFileURL.path
+      return !excludedPrefixes.contains(where: { path.hasPrefix($0) })
+    }
   }
 
   private func repositorySwiftFiles(under directory: String) throws -> [URL] {

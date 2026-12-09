@@ -1,13 +1,15 @@
 ---
 id: CHG-2026-074-shared-rust-runtime-core
 revision: 13
-status: proposed # r9 approval remains historical; the r10–r13 deltas require maintainer review
+status: rejected # Superseded by CHG-2026-089-macos-pure-swift-convergence (maintainer converged ArkDeck to pure macOS + pure Swift)
 class: platform
 core_change_level: none
 owner: fuhanfeng
 core_baseline: CORE-3.0.0
 platforms: [macos, windows]
 ---
+
+> **Superseded / Rejected (CHG-2026-089):** The maintainer decided to drop cross-platform support (Windows/Linux) and converge ArkDeck exclusively on macOS with a pure Swift architecture. See [CHG-2026-089](../chg-2026-089-macos-pure-swift-convergence/proposal.md).
 
 # CHG-2026-074 — Shared Rust runtime core with native SwiftUI and WinUI 3 clients
 

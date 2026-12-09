@@ -1,8 +1,8 @@
 # ArkDeck Project Context
 
 > Product spec：1.0.0  
-> Core baseline：CORE-2.0.0（ratification 状态见 `openspec/baselines/CORE-2.0.0.yaml`）  
-> Declared target platforms：macOS、Windows、Linux（同一 Core，不另建产品规则）  
+> Core baseline：CORE-3.0.0（ratification 状态见 `openspec/baselines/`）  
+> Declared target platforms：macOS（CHG-2026-089 收敛为纯 macOS + 纯 Swift 架构；Windows 与 Linux 支持已退役）  
 > Delivery/support lifecycle source：`platforms/PLATFORM-PROFILES.lock.yaml`
 
 平台的 current delivery、not started 与 conformance 状态记录在 `platforms/PLATFORM-PROFILES.lock.yaml`，不写入 Core baseline。新增平台实现或推进既有端口发布新的 Platform 状态与平台 evidence，并继承相同 Core Requirement、AC 和 release gate。
@@ -80,4 +80,4 @@ check-sdd 做双向 drift 校验。新 operation、新 provider、新 profile �
 
 ## 规范与实现边界
 
-Cross-platform spec 只描述可观察行为、状态、数据 contract 和验收。Swift Actor、SwiftUI、WinUI、GTK/Qt、Foundation Process、Windows Process API、POSIX spawn、flock/Mutex、IOPM/Power Request/systemd inhibitor 等内容属于 platform profile 或 design。Core 的物理复用模型是共享 language-neutral contracts/fixtures/conformance vectors、各平台 native conforming implementation；见 `architecture/core-portability.md`。
+Core spec 描述可观察行为、状态、数据 contract 和验收，不与具体 UI 控件实现耦合。ArkDeck 的唯一目标平台为 macOS（CHG-2026-089 废止 CHG-2026-074 / CHG-2026-078），采用纯 Swift 实现（SwiftUI `ArkDeck.app` + `ArkDeckClientKit` + `ArkDeckCore` + 纯 Swift Runtime / `arkdeck-agentd` / `arkdeck` CLI），消费共享 language-neutral contracts/fixtures/conformance vectors；见 `architecture/core-portability.md`。
