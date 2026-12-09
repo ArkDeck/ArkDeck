@@ -2,6 +2,14 @@
   "originHash" : "a24fb76fc7493c2c6a9b66e1b5248f4a84c2d72df5f4c45a7a6744615e2934d0",
   "pins" : [
     {
+      "identity" : "arkforge",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ArkDeck/ArkForge.git",
+      "state" : {
+        "revision" : "7acffa36dee527e9b2679b93d922cde54c369971"
+      }
+    },
+    {
       "identity" : "arktrace",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ArkDeck/ArkTrace.git",
