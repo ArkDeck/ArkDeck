@@ -189,8 +189,8 @@ struct ArkDeckCommandLine {
             "export",
             rest: Array(arguments.dropFirst()),
             command: "trace.export",
-            requiredSourceOperation:
-              DiagnosticSessionOfflineInspector.operationReference,
+            requiredSourceOperations:
+              DiagnosticSessionOfflineInspector.supportedOperations,
             requiredArtifactName: "trace.htrace",
             requiredMediaType: "application/octet-stream",
             requiredPrivacy: "sensitive")
@@ -327,6 +327,8 @@ struct ArkDeckCommandLine {
     case "device-access", "bootloader-status", "prerequisites", "lane-preview", "bind-loader",
       "reconcile-alias":
       try RuntimeCLI.runFlashObservation(subcommand, Array(arguments.dropFirst()))
+    case "verify", "restore-boot-loop":
+      try RuntimeCLI.runFlashMaintenance(subcommand, Array(arguments.dropFirst()))
     default:
       // The retired verbs (plan, preview, execute, continue, postflight) are
       // registry tombstones now, answered before dispatch with an exact

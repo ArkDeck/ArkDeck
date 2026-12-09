@@ -146,6 +146,12 @@ public struct AgentClient: Sendable {
             continue
           } else if result < 0, let activeDeadline, errno == EAGAIN || errno == EWOULDBLOCK {
             try Self.waitForSocket(fd, events: Int16(POLLOUT), deadline: activeDeadline)
+          } else if result < 0, errno == EPIPE || errno == ENOTCONN {
+            // An oversized or invalid frame may be rejected before trailing
+            // bytes finish sending. Darwin reports EPIPE or ENOTCONN for that
+            // closed peer; drain the refusal from this connection without
+            // replaying the request.
+            break
           } else {
             throw AgentClientError.transport("short write")
           }
@@ -216,10 +222,23 @@ public struct AgentClient: Sendable {
         throw AgentClientError.transport("cannot restore socket mode")
       }
       var timeout = timeval(tv_sec: timeoutSeconds ?? 0, tv_usec: 0)
-      guard setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0,
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0 else {
+      func configureSocketTimeout(_ option: Int32) throws {
+        if setsockopt(fd, SOL_SOCKET, option, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0 {
+          return
+        }
+        // Darwin refuses setsockopt with EINVAL after a Unix peer closes even
+        // while its final frame is still buffered. Permit draining only when
+        // poll proves POLLHUP on this descriptor.
+        if errno == EINVAL {
+          var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+          if poll(&descriptor, 1, 0) == 1, descriptor.revents & Int16(POLLHUP) != 0 {
+            return
+          }
+        }
         throw AgentClientError.transport("cannot configure socket timeout")
       }
+      try configureSocketTimeout(SO_SNDTIMEO)
+      try configureSocketTimeout(SO_RCVTIMEO)
     }
     return try exchangeOnConnection(frame)
   }

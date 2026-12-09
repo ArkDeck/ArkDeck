@@ -153,6 +153,10 @@ public struct RuntimeTargetRecord: Sendable, Equatable, Codable {
   public let toolVersion: String
   public let adoptedAtUTC: String
 
+  public var isLoaderAdoption: Bool {
+    toolVersion == "arkforge.native-rockusb"
+  }
+
   public init(
     targetID: String,
     stablePhysicalIdentitySHA256: String,
@@ -672,6 +676,49 @@ public final class RuntimeTargetStore: @unchecked Sendable {
             && $0.routedHDCIdentitySHA256 == identitySHA256
         }
       }
+    }
+  }
+
+  /// First contact in RockUSB Loader (TASK-LFF-001). Refuses any identity or
+  /// serial already owned by a durable Target and revalidates the live Loader
+  /// under the target-store queue before persisting.
+  package func adoptLoaderIdentity(
+    stableIdentitySHA256: String,
+    serial: String,
+    nowUTC: String,
+    revalidate: () throws -> Void
+  ) throws -> RuntimeTargetRecord {
+    try queue.sync {
+      try revalidate()
+      guard SHA256Hex.isLowercaseSHA256(stableIdentitySHA256),
+        SHA256Hex.string(of: Data(serial.utf8)) == stableIdentitySHA256
+      else {
+        throw BootstrapError.storeFailure("Loader adoption identity is invalid")
+      }
+      var document = try load()
+      guard
+        !document.targets.contains(where: {
+          $0.stablePhysicalIdentitySHA256 == stableIdentitySHA256 || $0.connectKey == serial
+        })
+      else {
+        throw BootstrapError.storeFailure(
+          "Loader adoption identity changed or already has an owner")
+      }
+      let result = try materializeAdoption(
+        stableIdentitySHA256: stableIdentitySHA256,
+        connectKey: serial,
+        toolVersion: "arkforge.native-rockusb",
+        nowUTC: nowUTC,
+        document: &document)
+      guard result.created,
+        result.record.stablePhysicalIdentitySHA256 == stableIdentitySHA256,
+        result.record.bindingRevision == 1
+      else {
+        throw BootstrapError.storeFailure(
+          "Loader adoption does not identify a unique new Target")
+      }
+      try persist(document)
+      return result.record
     }
   }
 

@@ -157,7 +157,15 @@ struct CLIRegistryError: Error {
   var lifecycle: CLILifecycleStatus = .current
   var replacementArgvPattern: String?
 
-  var exitCode: Int32 { code.exitCode }
+  var exitCode: Int32 {
+    if command == "flash.restore-boot-loop" {
+      return (code == .invalidOption || code == .invalidInput) ? 2 : 1
+    }
+    if command == "flash.verify" {
+      return 7
+    }
+    return code.exitCode
+  }
 }
 
 /// The four versions §12 keeps independent of one another, and the individually

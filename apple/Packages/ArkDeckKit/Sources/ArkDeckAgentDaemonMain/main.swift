@@ -1112,8 +1112,26 @@ let startupTask = Task.detached {
     let dispatcher = RuntimeProcessDispatcherRouter(
       hdc: hdcDispatcher, rockchip: rockchipDispatcher, workspace: workspaceDispatcher,
       analyzer: analyzerDispatcher)
+    let configuredArtifactQuota: ArtifactQuota
+    if let rawQuota = ProcessInfo.processInfo.environment["ARKDECK_ARTIFACT_QUOTA_BYTES"] {
+      guard !rawQuota.isEmpty,
+        rawQuota.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
+        let parsedQuota = Int(rawQuota),
+        parsedQuota > 0
+      else {
+        FileHandle.standardError.write(
+          Data(
+            "ARKDECK_ARTIFACT_QUOTA_BYTES must be a decimal integer from 1 to 9223372036854775807; nothing was started\n"
+              .utf8))
+        exit(2)
+      }
+      configuredArtifactQuota = ArtifactQuota(totalBytes: parsedQuota)
+    } else {
+      configuredArtifactQuota = ArtifactQuota()
+    }
     let artifactStore = try RuntimeArtifactStore(
       rootURL: resolvedStateDirectory.appending(path: "artifacts", directoryHint: .isDirectory),
+      quota: configuredArtifactQuota,
       nowUTC: utcNow)
     // The ArkForge lane. Absent unless an operator installed one validated
     // release bundle, and absence is written to the log with what it means for

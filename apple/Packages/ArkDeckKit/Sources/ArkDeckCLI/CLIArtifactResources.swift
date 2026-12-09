@@ -12,6 +12,7 @@ extension RuntimeCLI {
     rest original: [String],
     command: String? = nil,
     requiredSourceOperation: String? = nil,
+    requiredSourceOperations: Set<String>? = nil,
     requiredArtifactName: String? = nil,
     requiredMediaType: String? = nil,
     requiredPrivacy: String? = nil
@@ -54,13 +55,16 @@ extension RuntimeCLI {
       fields["artifactId"] = .string(id)
       let metadata = try ArtifactResourceProjection(session.request("artifact.inspect", fields))
       guard metadata.owner == owner, metadata.id == id else { throw session.fail(.recordUnreadable, "Artifact metadata belongs to another owner or identity") }
-      if let requiredSourceOperation {
+      let allowedSourceOperations: Set<String>? =
+        requiredSourceOperations ?? requiredSourceOperation.map { [$0] }
+      if let allowedSourceOperations {
         guard case .object(let inventory) = metadata.value,
-          inventory["sourceOperation"] == .string(requiredSourceOperation)
+          case .string(let sourceOperation)? = inventory["sourceOperation"],
+          allowedSourceOperations.contains(sourceOperation)
         else {
           throw session.fail(
             .invalidInput,
-            "selected Artifact does not belong to \(requiredSourceOperation)")
+            "selected Artifact does not belong to \(allowedSourceOperations.sorted().joined(separator: " or "))")
         }
       }
       if requiredArtifactName != nil || requiredMediaType != nil || requiredPrivacy != nil {

@@ -396,7 +396,7 @@ enum JournalEventSemanticValidator {
     _ = try event.payload.requiredNonemptyString(
       "correlatesToAbandonIntentEventId", context: "abandonOutcome")
     let result = try event.payload.requiredString("result", context: "abandonOutcome")
-    guard ["archivedInterrupted", "deferred", "failed"].contains(result),
+    guard ["archivedInterrupted", "archivedWithHazards", "deferred", "failed"].contains(result),
       let release = event.payload.bool("releaseAuthorized")
     else { throw payload(event, "invalid abandon result") }
     guard release == (result == "archivedInterrupted") else {

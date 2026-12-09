@@ -54,6 +54,8 @@ enum CLIValueGrammar: Equatable {
   case hexDigest(length: Int)
   /// §8.1's correlation identity: `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`.
   case controlRequestID
+  /// An explicit anchored regular-expression pattern.
+  case pattern(String)
   /// §5.2's duration: `^[1-9][0-9]*(ms|s|m|h)$`, no larger than the ceiling.
   ///
   /// The unit is part of the value rather than a convention, because a bare
@@ -549,6 +551,9 @@ enum CLICommandRegistry {
         "long-press", "input.long-press", "input.long-press@1",
         "long-press at typed coordinates"),
       domainLeaf("swipe", "input.swipe", "input.swipe@1", "swipe between typed coordinates"),
+      domainLeaf(
+        "keyboard", "input.keyboard", "input.keyboard@1",
+        "send one private typed keyboard input through Runtime admission"),
     ])
 
   private static let diagnosticsNode = CLINodeSpec(
@@ -599,6 +604,47 @@ enum CLICommandRegistry {
           waitTimeoutOption,
         ]),
         connectsToRuntime: true),
+    ],
+    groups: [
+      CLINodeSpec(
+        token: "session",
+        summary: "live Diagnostic Session status, Runtime-timed markers, and stop control",
+        leaves: [
+          CLILeafSpec(
+            token: "status",
+            canonicalCommand: "diagnostics.session.status",
+            summary: "read one Diagnostic Session state",
+            options: runtimeClientOptions([jobIDOption, waitTimeoutOption]),
+            connectsToRuntime: true),
+          CLILeafSpec(
+            token: "mark",
+            canonicalCommand: "diagnostics.session.mark",
+            summary: "append one bounded Runtime-timed host marker",
+            options: runtimeClientOptions([
+              jobIDOption,
+              CLIOptionSpec(
+                name: "--marker-id",
+                form: .value(
+                  placeholder: "id",
+                  grammar: .pattern("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")),
+                summary: "unique marker identity; repeats with the same label are idempotent",
+                isRequired: true),
+              CLIOptionSpec(
+                name: "--label",
+                form: .value(
+                  placeholder: "text",
+                  grammar: .pattern("^[A-Za-z0-9 ._-]{1,64}$")),
+                summary: "bounded host marker label"),
+              waitTimeoutOption,
+            ]),
+            connectsToRuntime: true),
+          CLILeafSpec(
+            token: "stop",
+            canonicalCommand: "diagnostics.session.stop",
+            summary: "end the admitted recording wait and save the session",
+            options: runtimeClientOptions([jobIDOption, waitTimeoutOption]),
+            connectsToRuntime: true),
+        ])
     ])
 
   private static let analyzeNode = CLINodeSpec(
@@ -1021,7 +1067,7 @@ enum CLICommandRegistry {
         canonicalCommand: "runtime.health",
         summary: "control protocol, catalog digest and provider health",
         options: runtimeClientOptions([
-
+          inventoryTimeoutOption,
         ]),
         connectsToRuntime: true)
     ],
@@ -1145,7 +1191,7 @@ enum CLICommandRegistry {
         token: "status",
         canonicalCommand: "runtime.storage.status",
         summary: "report Session and Artifact storage domains without combining their quotas",
-        options: runtimeClientOptions([]),
+        options: runtimeClientOptions([inventoryTimeoutOption]),
         connectsToRuntime: true),
       CLILeafSpec(
         token: "policy",
@@ -1943,6 +1989,38 @@ enum CLICommandRegistry {
         summary: "settle an unknown outcome by readback; never replays the effect",
         options: runtimeClientOptions([jobIDOption]),
         connectsToRuntime: true),
+    ],
+    groups: [
+      CLINodeSpec(
+        token: "archive",
+        summary: "review and record an explicit archive decision for an unsettled Job",
+        leaves: [
+          CLILeafSpec(
+            token: "preview",
+            canonicalCommand: "job.archive.preview",
+            summary: "inspect the Runtime proof and exact Job/journal review for archive",
+            options: runtimeClientOptions([jobIDOption]),
+            connectsToRuntime: true),
+          CLILeafSpec(
+            token: "apply",
+            canonicalCommand: "job.archive.apply",
+            summary:
+              "record the user archive decision against an unchanged Runtime review; never recover or replay an effect",
+            options: runtimeClientOptions([
+              jobIDOption,
+              CLIOptionSpec(
+                name: "--user-confirmation-id",
+                form: .value(placeholder: "id", grammar: .opaque),
+                summary: "the user decision identity; keep an existing archive confirmation unchanged",
+                isRequired: true),
+              CLIOptionSpec(
+                name: "--expected-review-sha256",
+                form: .value(placeholder: "sha256", grammar: .hexDigest(length: 64)),
+                summary: "the exact SHA-256 returned by job archive preview",
+                isRequired: true),
+            ]),
+            connectsToRuntime: true),
+        ])
     ])
 
   /// §5.2: how long this CLI process waits, and nothing else.
@@ -1963,6 +2041,11 @@ enum CLICommandRegistry {
     name: "--timeout",
     form: .value(placeholder: "30s", grammar: .duration(maximumMilliseconds: 86_400_000)),
     summary: "how long to wait before giving up; the job keeps running")
+
+  private static let inventoryTimeoutOption = CLIOptionSpec(
+    name: "--timeout",
+    form: .value(placeholder: "duration", grammar: .duration(maximumMilliseconds: 86_400_000)),
+    summary: "total client wait for startup, authentication and the read; the Runtime keeps running")
 
   private static let jobIDOption = CLIOptionSpec(
     name: "--job",
@@ -2001,7 +2084,7 @@ enum CLICommandRegistry {
         token: "quota",
         canonicalCommand: "artifact.quota",
         summary: "store total, used and remaining bytes; the store refuses rather than evicts",
-        options: runtimeClientOptions([]),
+        options: runtimeClientOptions([inventoryTimeoutOption]),
         connectsToRuntime: true),
       CLILeafSpec(
         token: "list",
@@ -2069,9 +2152,11 @@ enum CLICommandRegistry {
 
   private static let durableImportNode = CLINodeSpec(
     token: "import", summary: "durable, resumable typed input uploads; no device dispatch",
-    leaves: ["hap", "workspace-patch", "flash-bundle", "native-library"].map { kind in
+    leaves: ["hap", "workspace-patch", "flash-bundle", "native-library", "keyboard-input"].map { kind in
       CLILeafSpec(token: kind, canonicalCommand: "artifact.import.\(kind)",
-        summary: "upload and commit a registered \(kind) input; retry the same identity to resume",
+        summary: kind == "keyboard-input"
+          ? "upload and commit a bounded sensitive keyboard JSON file"
+          : "upload and commit a registered \(kind) input; retry the same identity to resume",
         options: runtimeClientOptions([
           CLIOptionSpec(name: "--import-request-id", form: .value(placeholder: "id", grammar: .controlRequestID),
             summary: "stable Import identity; never reused for different metadata", isRequired: true),
@@ -2518,16 +2603,57 @@ enum CLICommandRegistry {
       CLILeafSpec(
         token: "bind-loader",
         canonicalCommand: "flash.bind-loader",
-        summary: "bind the currently attached Loader to this target, CAS on its revision",
+        summary: "bind the selected target and revision, or adopt one fresh Loader with --adopt",
         options: runtimeClientOptions([
-          targetIDOption,
+          CLIOptionSpec(
+            name: "--adopt",
+            form: .flag,
+            summary: "adopt one fresh Loader without a previous Normal target"),
+          CLIOptionSpec(
+            name: "--target",
+            form: .value(placeholder: "target-id", grammar: .opaque),
+            summary: "durable target identity"),
           CLIOptionSpec(
             name: "--expected-binding-revision",
             form: .value(placeholder: "n", grammar: .positiveInteger(1...Int.max)),
-            summary: "revision the caller expects; a drift fails closed",
-            isRequired: true),
+            summary: "revision the caller expects; a drift fails closed"),
         ]),
+        requiresExactlyOneOf: [["--adopt", "--target"], ["--adopt", "--expected-binding-revision"]],
         connectsToRuntime: true),
+      CLILeafSpec(
+        token: "verify",
+        canonicalCommand: "flash.verify",
+        summary: "submit and run typed maintenance once; never retry an unknown outcome",
+        options: [
+          CLIOptionSpec(
+            name: "--request-file",
+            form: .value(placeholder: "path", grammar: .opaque),
+            summary: "complete typed request document, passed through verbatim",
+            isRequired: true),
+          waitTimeoutOption,
+          outputOption,
+          controlRequestIDOption,
+          socketOption,
+        ],
+        connectsToRuntime: true,
+        catalogOperation: "flash.verify@1"),
+      CLILeafSpec(
+        token: "restore-boot-loop",
+        canonicalCommand: "flash.restore-boot-loop",
+        summary: "submit and run typed maintenance once; never retry an unknown outcome",
+        options: [
+          CLIOptionSpec(
+            name: "--request-file",
+            form: .value(placeholder: "path", grammar: .opaque),
+            summary: "complete typed request document, passed through verbatim",
+            isRequired: true),
+          waitTimeoutOption,
+          outputOption,
+          controlRequestIDOption,
+          socketOption,
+        ],
+        connectsToRuntime: true,
+        catalogOperation: "flash.restore-boot-loop@1"),
       CLILeafSpec(
         token: "plan",
         canonicalCommand: "flash.plan",
@@ -2853,7 +2979,7 @@ enum CLICommandRegistry {
           CLIOptionSpec(
             name: "--contracts-directory",
             form: .value(placeholder: "directory", grammar: .opaque),
-            summary: "absolute `openspec/contracts` directory to write into",
+            summary: "absolute `api/contracts` directory to write into",
             isRequired: true),
           CLIOptionSpec(
             name: "--fixtures-directory",
@@ -2871,7 +2997,7 @@ enum CLICommandRegistry {
           CLIOptionSpec(
             name: "--contracts-directory",
             form: .value(placeholder: "directory", grammar: .opaque),
-            summary: "absolute `openspec/contracts` directory to compare",
+            summary: "absolute `api/contracts` directory to compare",
             isRequired: true),
           CLIOptionSpec(
             name: "--fixtures-directory",

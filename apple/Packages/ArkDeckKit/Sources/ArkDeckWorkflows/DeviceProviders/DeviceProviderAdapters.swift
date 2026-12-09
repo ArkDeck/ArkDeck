@@ -152,10 +152,11 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
     for operation: CatalogOperationDescriptor
   ) -> ProviderOperationAvailability {
     switch operation.reference {
-    case "observe.device@1", "capture.diagnostics@1", "capture.screen-sequence@1",
+    case "observe.device@1", "capture.diagnostics@1", "capture.diagnostic-session@1",
+      "capture.screen-sequence@1",
       "debug.hap@1", "debug.template@1",
       "port-forward.create@1", "port-forward.remove@1",
-      "input.tap@1", "input.long-press@1", "input.swipe@1":
+      "input.tap@1", "input.long-press@1", "input.swipe@1", "input.keyboard@1":
       return .available
     case "deploy.native-library.app-owned@1":
       return appOwnedNativeLibraryAvailability
@@ -185,7 +186,9 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
     inputs: [String: JSONValue],
     context: ProviderExecutionContext
   ) throws -> TypedProviderAction {
-    if descriptorIsAppOwnedNativeLibrary(operation) {
+    if descriptorIsAppOwnedNativeLibrary(operation),
+      !RuntimeJobEngine.isEvidencePreflightStep(step)
+    {
       return try nativeLibraryAction(
         for: step, inputs: inputs, context: context)
     }
@@ -204,6 +207,8 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       return .hdc(.removePortForward(try portForwardSpec(inputs)))
     case .injectPointerInput:
       return .hdc(.injectPointerInput(try pointerInputSpec(operation, inputs, context)))
+    case .injectKeyboardInput:
+      return .hdc(.injectKeyboardInput(try keyboardInputAction(inputs, context)))
     case .runApprovedRemoteRead:
       if operation.reference == "debug.template@1", step.stepID == "run-debug-template" {
         return .hdc(.runDebugTemplate(try debugTemplate(inputs)))
@@ -264,6 +269,14 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
             into: try mintStableOwnedRemotePath(
               jobID: context.jobID, stepID: "capture-ui-tree")))
       }
+      if step.stepID == "capture-session-trace" {
+        return .hdc(
+          .captureDiagnosticSessionTrace(
+            try diagnosticSessionTraceRequest(
+              from: inputs, jobID: context.jobID, stepID: "capture-session-trace"),
+            into: try mintStableOwnedRemotePath(
+              jobID: context.jobID, stepID: "capture-session-trace")))
+      }
       return .hdc(
         .captureTrace(
           try traceRequest(from: inputs, jobID: context.jobID, stepID: "capture-trace"),
@@ -272,7 +285,8 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
     case .receiveFile:
       // Each receive leg re-mints its own producer's owned path, which is
       // what keeps the received bytes bound to the step that wrote them.
-      let producer = Self.fileProducerStepID(for: step.stepID)
+      let producer = Self.fileProducerStepID(
+        for: step.stepID, operationReference: operation.reference)
       let receivedType = Self.screenshotImageType(inputs: inputs)
       return .hdc(
         .receiveOwnedArtifact(
@@ -302,7 +316,8 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
         }
         ownerStepID = "send-hap"
       } else {
-        ownerStepID = Self.fileProducerStepID(for: step.stepID)
+        ownerStepID = Self.fileProducerStepID(
+          for: step.stepID, operationReference: operation.reference)
       }
       return .hdc(
         .cleanupOwnedRemotePath(
@@ -409,6 +424,45 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
     return spec
   }
 
+  private func keyboardInputAction(
+    _ inputs: [String: JSONValue],
+    _ context: ProviderExecutionContext
+  ) throws -> HDCKeyboardInputAction {
+    guard case .string(let epoch)? = inputs["inputEpochUtc"],
+      let captured = ISO8601Timestamps.parse(epoch),
+      let current = ISO8601Timestamps.parse(context.nowUTC),
+      current >= captured,
+      current.timeIntervalSince(captured) <= 10.0
+    else {
+      throw DeviceProviderError.unsupportedAction(
+        "inputExpired: keyboard intent is invalid or older than ten seconds")
+    }
+    guard let artifact = context.resolvedInputArtifact else {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact is unreadable")
+    }
+    guard artifact.byteCount > 0,
+      artifact.byteCount <= HDCKeyboardInputPayload.maximumPayloadBytes
+    else {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact is invalid")
+    }
+    let bytes: Data
+    do {
+      bytes = try Data(contentsOf: artifact.fileURL, options: [.uncached])
+    } catch {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact is unreadable")
+    }
+    guard bytes.count <= HDCKeyboardInputPayload.maximumPayloadBytes,
+      SHA256Hex.string(of: bytes) == artifact.sha256
+    else {
+      throw DeviceProviderError.unsupportedAction("keyboard Artifact integrity check failed")
+    }
+    let payload = try HDCKeyboardInputPayload.decode(bytes)
+    return try HDCKeyboardInputAction(
+      sourceArtifactID: artifact.artifactID,
+      sourceSHA256: artifact.sha256,
+      payload: payload)
+  }
+
   private func portForwardSpec(
     _ inputs: [String: JSONValue]
   ) throws -> HDCPortForwardSpec {
@@ -452,6 +506,8 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       return .hdc(.queryProperty(.productName))
     case "firmwareBuild":
       return .hdc(.queryProperty(.fullBuildVersion))
+    case "bootContext":
+      return .hdc(.observeBootContext)
     case "packageInfo":
       guard case .string(let bundleName)? = inputs["bundleName"] else {
         throw DeviceProviderError.unsupportedAction("bundleName input is required")
@@ -865,6 +921,15 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
           argumentSummary: try deviceArguments(
             ["shell", "param", "get", property.rawValue], context: context),
           timeoutSeconds: 15))
+    case .observeBootContext:
+      return TypedProcessPlan(
+        action: action,
+        kind: .process(
+          executableSHA256: "resolved-at-dispatch",
+          argumentSummary: try deviceArguments(
+            ["shell", Self.bootContextQuery], context: context),
+          timeoutSeconds: 15),
+        outputByteBudget: Self.bootContextCaptureBytes)
     case .runDebugTemplate(let template):
       // The tokens come from the template table, the connect key from the
       // binding, and the budget travels with the plan so the dispatcher's
@@ -956,6 +1021,46 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
               context: context),
             timeoutSeconds: 30))
       }
+    case .captureDiagnosticSessionTrace(let request, let path):
+      guard request.ringBuffered, let anchor = request.coverageAnchor else {
+        throw DeviceProviderError.unsupportedAction(
+          "interactive trace requires a unique ring coverage anchor")
+      }
+      let invocations: [TypedProcessInvocation] = [
+        // Arm phase (3 invocations): begin ring, write anchor, read anchor count.
+        TypedProcessInvocation(
+          arguments: try deviceArguments(
+            ["shell", "hitrace", "--trace_begin", "-b", String(request.bufferKB)]
+              + request.categories,
+            context: context),
+          timeoutSeconds: 30),
+        TypedProcessInvocation(
+          arguments: try deviceArguments(
+            ["shell", "echo \(anchor) > \(Self.traceMarkerPath)"], context: context),
+          timeoutSeconds: 15),
+        TypedProcessInvocation(
+          arguments: try deviceArguments(
+            ["shell", "grep -c \(anchor) \(Self.traceRingPath)"], context: context),
+          timeoutSeconds: 15),
+        // Finalize phase (3 invocations): dump, finish, readback.
+        TypedProcessInvocation(
+          arguments: try deviceArguments(
+            ["shell", "hitrace", "--trace_dump", "-o", path.remotePath], context: context),
+          timeoutSeconds: 120,
+          continueAfterNonZero: true),
+        TypedProcessInvocation(
+          arguments: try deviceArguments(
+            ["shell", "hitrace", "--trace_finish_nodump"], context: context),
+          timeoutSeconds: 30,
+          continueAfterNonZero: true),
+        TypedProcessInvocation(
+          arguments: try deviceArguments(["shell", "ls", "-l", path.remotePath], context: context),
+          timeoutSeconds: 15),
+      ]
+      return TypedProcessPlan(
+        action: action,
+        kind: .processSequence(
+          executableSHA256: "resolved-at-dispatch", invocations: invocations))
     case .captureTrace(let request, let path) where request.ringBuffered:
       // Arm, let the window pass, snapshot, stop. What this buys is when the
       // decision to keep a trace can be made: `-t N` has to be started before
@@ -1374,6 +1479,29 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
                 ["shell", "bm", "dump", "-n", bundle.bundleName], context: context),
               timeoutSeconds: 30),
           ]))
+    case .injectKeyboardInput(let input):
+      guard let payload = input.payload else {
+        throw DeviceProviderError.unsupportedAction(
+          "keyboard input payload is unavailable for lowering")
+      }
+      var remote: [String] = ["shell", "uitest", "uiInput"]
+      switch payload {
+      case .key(let key):
+        remote += ["keyEvent", String(key.keyCode)]
+      case .text(let text, _):
+        // HDC adds another quote layer around argv containing spaces.
+        // All bytes are octal data and this fixed expansion contains no
+        // literal spaces: one UTF-8 argument survives both boundaries.
+        let octal = text.utf8.map { String(format: "\\0%03o", $0) }.joined()
+        remote += ["text", "\"$(printf${IFS}%b${IFS}'\(octal)')\""]
+      }
+      return TypedProcessPlan(
+        action: action,
+        kind: .process(
+          executableSHA256: "resolved-at-dispatch",
+          argumentSummary: try deviceArguments(remote, context: context),
+          timeoutSeconds: 30),
+        outputByteBudget: 4_096)
     case .injectPointerInput(let spec):
       // `uinput -T` argv is positional. The display selector, when present,
       // has to precede the device option; the touch commands follow it.
@@ -1783,7 +1911,9 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
   /// Which step wrote the file a receive/cleanup step is talking about.
   /// The owned remote path is minted from the *producer's* step ID, so the
   /// two legs of a file product cannot drift onto different paths.
-  static func fileProducerStepID(for stepID: String) -> String {
+  static func fileProducerStepID(
+    for stepID: String, operationReference: String? = nil
+  ) -> String {
     switch stepID {
     case "receive-ui-tree", "cleanup-ui-tree-temp":
       return "capture-ui-tree"
@@ -1792,8 +1922,41 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
     case "receive-screen-sequence":
       return "capture-screen-sequence"
     default:
+      if operationReference == RuntimeDiagnosticSessionDocument.operationReference {
+        return "capture-session-trace"
+      }
       return "capture-trace"
     }
+  }
+
+  private func diagnosticSessionTraceRequest(
+    from inputs: [String: JSONValue], jobID: String, stepID: String
+  ) throws -> HDCTraceCaptureRequest {
+    guard case .integer(let duration)? = inputs["durationSeconds"],
+      let durationSeconds = Int(exactly: duration),
+      (1...120).contains(durationSeconds)
+    else {
+      throw DeviceProviderError.unsupportedAction(
+        "Diagnostic Session requires durationSeconds in 1...120")
+    }
+    var categories: [String] = []
+    if case .array(let raw)? = inputs["traceCategories"] {
+      for case .string(let item) in raw { categories.append(item) }
+    }
+    guard !categories.isEmpty else {
+      throw DeviceProviderError.unsupportedAction(
+        "Diagnostic Session requires at least one trace category")
+    }
+    var bufferKB = 8_192
+    if case .integer(let requested)? = inputs["traceBufferKB"],
+      let value = Int(exactly: requested)
+    {
+      bufferKB = value
+    }
+    return try HDCTraceCaptureRequest(
+      durationSeconds: durationSeconds, categories: categories, bufferKB: bufferKB,
+      ringBuffered: true,
+      coverageAnchor: HDCTraceCaptureRequest.anchor(sessionID: jobID, stepID: stepID))
   }
 
   /// The host path a received artifact must land on. Provider-owned exactly
@@ -2051,6 +2214,8 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
         return .unknown(reason: "property value empty or oversized")
       }
       return .verified(summary: ["value": value])
+    case .observeBootContext:
+      return Self.verifyBootContext(receipt)
     case .observeStorage(let request):
       guard !receipt.stdoutTruncated else {
         return .failed(code: "truncated", detail: "storage output exceeded budget")
@@ -2136,6 +2301,36 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
         "faultLogName": name.value, "byteCount": String(receipt.stdout.count),
       ])
 
+    case .captureDiagnosticSessionTrace(let request, let path):
+      guard receipt.subprocesses.count == 6,
+        let readback = receipt.subprocesses.last
+      else {
+        return .unknown(reason: "interactive trace capture did not produce its readback sequence")
+      }
+      let counted = String(decoding: receipt.subprocesses[2].stdout, as: UTF8.self)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      guard let occurrences = Int(counted), occurrences > 0 else {
+        return .unknown(
+          reason: "the ring did not answer whether it was holding the coverage anchor")
+      }
+      guard let byteCount = Self.remoteRegularFileByteCount(readback) else {
+        return .unknown(
+          reason: "trace readback did not describe \(path.remotePath) as a regular file")
+      }
+      guard byteCount > 0 else {
+        return .failed(
+          code: "emptyTrace",
+          detail: "hitrace left a zero-byte file at \(path.remotePath)")
+      }
+      var summary: [String: String] = [
+        "remotePath": path.remotePath,
+        "remoteByteCount": String(byteCount),
+        "ringHeldCoverageAnchor": "true",
+      ]
+      if let anchor = request.coverageAnchor {
+        summary["coverageAnchor"] = anchor
+      }
+      return .verified(summary: summary)
     case .captureTrace(let request, let path):
       // Judged by the paired `ls -l` readback, never by hitrace's exit
       // status: `hdc shell` reports the client's status, so a clean exit
@@ -2752,6 +2947,17 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
         return .failed(code: "portForwardFailed", detail: "tcp:\(spec.localPort)")
       }
       return .verified(summary: ["localPort": String(spec.localPort)])
+    case .injectKeyboardInput:
+      if receipt.exitStatus == 0,
+        !receipt.stdoutTruncated,
+        receipt.stderr.isEmpty,
+        receipt.stdout == Data("No Error\n".utf8) || receipt.stdout == Data("No Error\r\n".utf8)
+      {
+        return .verified(summary: ["keyboardInput": "injectorAccepted"])
+      }
+      // Never interpolate stdout/stderr or input bytes into diagnostics.
+      return .unknown(
+        reason: "keyboard injector acknowledgement unavailable; input is never replayed")
     case .injectPointerInput(let spec):
       // `uinput` reports differently from the surface it replaced. A malformed
       // invocation exits non-zero with `parameter error, unable to run`. An
@@ -3613,14 +3819,16 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
     // stillUnknown unless positive evidence exists.
     switch intent.action {
     case .hdc(.observeTool), .hdc(.observeServer), .hdc(.listDeviceCandidates),
-      .hdc(.observeDevice), .hdc(.queryProperty), .hdc(.observeStorage), .hdc(.captureHilog),
+      .hdc(.observeDevice), .hdc(.queryProperty), .hdc(.observeBootContext),
+      .hdc(.observeStorage), .hdc(.captureHilog),
       .hdc(.captureUIDump), .hdc(.receiveOwnedArtifact), .hdc(.runDebugTemplate):
       // Read-only families: re-observation is always safe.
       return .confirmedNotExecuted
     case .hdc(.queryPackageReadback), .hdc(.verifyProcessState),
       .hdc(.observeApplicationLiveness):
       return .confirmedNotExecuted
-    case .hdc(.captureTrace), .hdc(.captureComponentTree), .hdc(.captureScreenshot),
+    case .hdc(.captureTrace), .hdc(.captureDiagnosticSessionTrace),
+      .hdc(.captureComponentTree), .hdc(.captureScreenshot),
       .hdc(.cleanupOwnedRemotePath):
       // Remote-temp mutations reconcile by re-listing the owned path in a
       // later read; without that evidence the outcome stays unknown.
@@ -3644,11 +3852,209 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       // replayed; the caller surfaces it as an unknown input result.
       return .stillUnknown(
         reason: "an injected pointer gesture has no observable readback")
+    case .hdc(.injectKeyboardInput):
+      return .stillUnknown(
+        reason: "keyboard injector acknowledgement unavailable; input is never replayed")
     case .hdc(.inspectNativeLibrary):
       return .confirmedNotExecuted
     default:
       return .stillUnknown(reason: "no reconcile evidence source for \(intent.action)")
     }
+  }
+
+  // MARK: - Boot context readback (TASK-AFM-003 / recovery acceptance)
+
+  package static let bootContextCaptureBytes = 4_096
+
+  package static let bootContextQuery = #"""
+set -eu
+t=/system/bin/toybox
+printf 'ARKDECK_BOOT_CONTEXT_V1\n'
+$t cat /proc/sys/kernel/random/boot_id
+$t cat /proc/uptime
+holder=
+for p in /proc/[0-9]*; do
+    bytes=$($t od -An -v -tx1 -N 30 "$p/cmdline" 2>/dev/null) || continue
+    command=
+    for byte in $bytes; do command=$command$byte; done
+    if test "$command" = 2f61726b6465636b2d626f6f742d6c6f6f702f636f6e74726f6c6c657200; then
+        test -z "$holder"
+        holder=$p
+    fi
+done
+if test -n "$holder"; then
+    report=$holder/fd/9
+    test -f "$report"
+    path=$($t readlink "$report")
+    case "$path" in '/arkdeck-boot-loop/report'|'/arkdeck-boot-loop/report (deleted)') ;; *) exit 1;; esac
+    test "$($t stat -L -c '%u:%a' "$report")" = 0:400
+    size=$($t stat -L -c '%s' "$report")
+    test "$size" -gt 0
+    test "$size" -le 256
+    filesystem=$($t stat -L -f -c '%t' "$report")
+    case "$filesystem" in 858458f6|1021994) ;; *) exit 1;; esac
+    $t cat "$report"
+else
+    printf 'none\n'
+fi
+$t cat /proc/sys/kernel/random/boot_id
+"""#
+
+  package static func verifyBootContext(_ receipt: ProviderProcessReceipt) -> ProviderSemanticOutcome {
+    guard receipt.exitStatus == 0, !receipt.stdoutTruncated,
+      receipt.stdout.count <= bootContextCaptureBytes
+    else {
+      return .failed(
+        code: "bootContextUnavailable",
+        detail: "boot context read failed or exceeded its byte budget")
+    }
+    guard let output = String(data: receipt.stdout, encoding: .utf8),
+      let facts = parseBootContext(output)
+    else {
+      return .failed(
+        code: "invalidBootContext",
+        detail: "boot context is incomplete, incoherent or malformed")
+    }
+    return .verified(summary: facts)
+  }
+
+  private static func parseBootContext(_ output: String) -> [String: String]? {
+    func isBootUUID(_ value: String) -> Bool {
+      let bytes = Array(value.utf8)
+      guard bytes.count == 36, value != "00000000-0000-0000-0000-000000000000" else { return false }
+      for (index, byte) in bytes.enumerated() {
+        if index == 8 || index == 13 || index == 18 || index == 23 {
+          if byte != 0x2D { return false }
+        } else if !((byte >= 0x30 && byte <= 0x39) || (byte >= 0x61 && byte <= 0x66)) {
+          return false
+        }
+      }
+      return true
+    }
+    func parseMilliseconds(_ value: Substring) -> UInt64? {
+      let parts = value.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+      guard parts.count == 2 else { return nil }
+      let seconds = parts[0]
+      let fraction = parts[1]
+      guard !seconds.isEmpty, seconds.count <= 12, fraction.count == 2,
+        seconds.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+        fraction.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+        let sec = UInt64(seconds), let centis = UInt64(fraction)
+      else { return nil }
+      let (millis, overflow1) = sec.multipliedReportingOverflow(by: 1_000)
+      guard !overflow1 else { return nil }
+      let (total, overflow2) = millis.addingReportingOverflow(centis * 10)
+      guard !overflow2 else { return nil }
+      return total
+    }
+
+    var rawLines = output.split(separator: "\n", omittingEmptySubsequences: false)
+    if rawLines.last?.isEmpty == true { rawLines.removeLast() }
+    let lines = rawLines.map { line -> String in
+      line.hasSuffix("\r") ? String(line.dropLast()) : String(line)
+    }
+    guard lines.count == 5,
+      lines[0] == "ARKDECK_BOOT_CONTEXT_V1",
+      isBootUUID(lines[1]),
+      lines[1] == lines[4]
+    else { return nil }
+    let times = lines[2].split(whereSeparator: { $0 == " " || $0 == "\t" })
+    guard times.count == 2,
+      let uptime = parseMilliseconds(times[0]),
+      let idle = parseMilliseconds(times[1])
+    else { return nil }
+    var facts: [String: String] = [
+      "bootId": lines[1],
+      "uptimeMilliseconds": String(uptime),
+      "idleMilliseconds": String(idle),
+      "faultPresent": String(lines[3] != "none"),
+    ]
+    if lines[3] != "none" {
+      let marker = lines[3].split(separator: " ", omittingEmptySubsequences: false)
+      guard marker.count == 4,
+        marker[0] == "arkdeck-reboot-v1",
+        marker[1].count == 32,
+        marker[1].utf8.allSatisfy({ ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }),
+        String(marker[2]) == lines[1],
+        !marker[3].isEmpty,
+        marker[3].utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+        let period = UInt64(marker[3]),
+        (60...600).contains(period)
+      else { return nil }
+      facts["faultNonce"] = String(marker[1])
+      facts["faultRebootAfterSeconds"] = String(period)
+    }
+    return facts
+  }
+
+  // MARK: - Native library verified readback evidence (TASK-XPA-011)
+
+  package func verifiedNativeReadbackEvidence(
+    action: TypedProviderAction,
+    receipt: ProviderProcessReceipt,
+    context: ProviderExecutionContext
+  ) -> String? {
+    guard case .hdc(let hdcAction) = action else { return nil }
+    let deployment: HDCAppOwnedNativeLibraryDeployment
+    let isBackup: Bool
+    switch hdcAction {
+    case .backupNativeLibrary(let value):
+      deployment = value
+      isBackup = true
+    case .rollbackNativeLibrary(let value):
+      deployment = value
+      isBackup = false
+    default:
+      return nil
+    }
+    guard case .verified = (try? verify(receipt: receipt, action: action, context: context)) else {
+      return nil
+    }
+    var evidence: [String: JSONValue] = [
+      "schemaVersion": .string("arkdeck.native-library.readback/1"),
+      "inputABI": .string(deployment.artifactFacts.abi.rawValue),
+      "inputBuildId": .string(deployment.artifactFacts.buildID),
+      "inputSha256": .string(deployment.artifactFacts.sha256),
+    ]
+    if isBackup {
+      guard receipt.subprocesses.count == 8,
+        let currentHash = sha256(receipt.subprocesses[2]),
+        let backupHash = sha256(receipt.subprocesses[5])
+      else { return nil }
+      evidence["phase"] = .string("backup")
+      evidence["currentSha256"] = .string(currentHash)
+      evidence["backupSha256"] = .string(backupHash)
+    } else {
+      guard receipt.subprocesses.count == 13,
+        let backupHash = sha256(receipt.subprocesses[0]),
+        let restoredHash = sha256(receipt.subprocesses[8]),
+        let pids = processIDs(receipt.subprocesses[11]),
+        let mapsText = String(data: receipt.subprocesses[12].stdout, encoding: .utf8)
+      else { return nil }
+      let mapsLines = mapsText.split(whereSeparator: \.isNewline)
+      func matches(_ line: Substring, pid: UInt32) -> Bool {
+        line.hasPrefix("/proc/\(pid)/maps:") && line.contains(deployment.loaderVisiblePath)
+      }
+      let mapped = pids.filter { pid in mapsLines.contains { matches($0, pid: pid) } }
+      let matchCount = mapsLines.filter { line in pids.contains { matches(line, pid: $0) } }.count
+      let verifiedMaps = mapsContain(
+        receipt.subprocesses[12], targetPath: deployment.loaderVisiblePath, pids: pids)
+      evidence["phase"] = .string("rollback")
+      evidence["backupSha256"] = .string(backupHash)
+      evidence["restoredSha256"] = .string(restoredHash)
+      evidence["processIds"] = .array(pids.map { .integer(Int64($0)) })
+      evidence["mappedProcessIds"] = .array(mapped.map { .integer(Int64($0)) })
+      evidence["mapsVerified"] = .bool(verifiedMaps)
+      evidence["mapsSha256"] = .string(SHA256Hex.string(of: receipt.subprocesses[12].stdout))
+      evidence["mapsByteCount"] = .integer(Int64(receipt.subprocesses[12].stdout.count))
+      evidence["matchingMapLineCount"] = .integer(Int64(matchCount))
+      evidence["loaderPathSha256"] = .string(
+        SHA256Hex.string(of: Data(deployment.loaderVisiblePath.utf8)))
+    }
+    guard let data = try? CanonicalJSONEncoders.canonical().encode(JSONValue.object(evidence)),
+      let json = String(data: data, encoding: .utf8)
+    else { return nil }
+    return json
   }
 }
 
@@ -3676,7 +4082,11 @@ package struct ArkForgeFlashProviderAdapter: DeviceProvider {
   package func runtimeAvailability(
     for operation: CatalogOperationDescriptor
   ) -> ProviderOperationAvailability {
-    guard ArkForgeFlashOperation.contains(operation.reference) else {
+    let supported =
+      ArkForgeFlashOperation.contains(operation.reference)
+      || FlashMaintenanceConstants.isMaintenanceOperation(operation.reference)
+      || operation.reference == RockchipRecommissionAllocation.operationReference
+    guard supported else {
       return .unavailable(
         code: .operationNotSupported,
         reason: "ArkForge provider has no typed Flash plan for \(operation.reference)")

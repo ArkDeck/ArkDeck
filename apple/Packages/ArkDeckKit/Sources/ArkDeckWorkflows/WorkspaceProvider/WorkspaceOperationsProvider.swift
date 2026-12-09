@@ -1814,7 +1814,8 @@ package struct WorkspaceOperationsProvider: DeviceProvider {
     if case .workspace(.signOpenHarmonyHap(let signing)) = action {
       guard signing.output == signingAttempts?.paths(jobID: context.jobID),
         signing.jobID == context.jobID,
-        signing.projectRef == profile.projectRef
+        let owningProfile = profileRegistry.profile(for: signing.projectRef),
+        owningProfile.kind == .primary
       else {
         throw DeviceProviderError.unsupportedAction(
           "workspace signing action is not owned by this Job/Profile")

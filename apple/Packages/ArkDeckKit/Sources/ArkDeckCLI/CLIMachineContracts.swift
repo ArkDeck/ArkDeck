@@ -383,7 +383,7 @@ enum CLIMachineContracts {
   enum FeatureCoverage {
     static let classificationVocabulary = ProductCoverageClassification.allCases.map(\.rawValue)
     static let lifecycleVocabulary = ["current", "deprecated", "legacy", "removed"]
-    static let platformVocabulary = ["macos", "windows"]
+    static let platformVocabulary = ["macos"]
 
     struct Entry {
       var feature: String
@@ -502,6 +502,9 @@ enum CLIMachineContracts {
       "device.observations": .leaf(
         "device.wait", note: "observation snapshot read by `device wait` and `device list`",
         also: ["device.list"]),
+      "diagnostic.session.mark": .leaf("diagnostics.session.mark"),
+      "diagnostic.session.status": .leaf("diagnostics.session.status"),
+      "diagnostic.session.stop": .leaf("diagnostics.session.stop"),
       "doctor": .leaf("doctor"),
       "flash.bind-current-loader": .leaf("flash.bind-loader"),
       "flash.bootloader-status": .leaf("flash.bootloader-status"),
@@ -516,6 +519,8 @@ enum CLIMachineContracts {
       "human-action.list": .leaf("human-action.list"),
       "human-action.resume": .leaf("human-action.resume"),
       "human-action.show": .leaf("human-action.show"),
+      "job.archive": .leaf("job.archive.apply"),
+      "job.archive.preview": .leaf("job.archive.preview"),
       "job.cancel": .leaf("job.cancel"),
       "job.events": .leaf("job.events"),
       "job.evidence": .leaf("job.evidence"),
@@ -542,7 +547,7 @@ enum CLIMachineContracts {
       "runtime.tool.list": .leaf("runtime.tool.list"),
       "runtime.tool.remove": .leaf("runtime.tool.remove"),
       "runtime.tool.register": .leaf("runtime.tool.register", note: "Only --kind deveco is served by this RPC; --kind hdc retains its in-process Bootstrap registration."),
-      "runtime.bundle.register": .leaf("runtime.bundle.register", note: "The Rust CLI uses this typed RPC; the Swift bootstrap CLI retains its local registration owner."),
+      "runtime.bundle.register": .leaf("runtime.bundle.register", note: "Typed RPC for daemon bundle registration; the Swift bootstrap CLI retains its local registration owner."),
       "runtime.bundle.inspect": .leaf("runtime.bundle.inspect"),
       "runtime.bundle.list": .leaf("runtime.bundle.list"),
       "runtime.bundle.remove": .leaf("runtime.bundle.remove"),
@@ -590,6 +595,7 @@ enum CLIMachineContracts {
       "trace.cache.status", "trace.cache.purge", "trace.inspect", "trace.export",
       "ui-dump.inspect", "ui-dump.hit-test",
       "diagnostics.inspect", "diagnostics.preview", "diagnostics.export",
+      "diagnostics.session.status", "diagnostics.session.mark", "diagnostics.session.stop",
       "artifact.quota", "artifact.list", "artifact.inspect", "artifact.read", "artifact.export",
       "device.display-name.set", "device.display-name.clear",
       "target.display-name.set", "target.display-name.clear",
@@ -964,6 +970,10 @@ enum CLIMachineContracts {
       case .enumeration(let values): return values.first ?? "sample"
       case .hexDigest(let length): return String(repeating: "0", count: length)
       case .controlRequestID: return fixtureControlRequestID
+      case .pattern(let pattern):
+        if pattern == "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" { return "marker-1" }
+        if pattern == "^[A-Za-z0-9 ._-]{1,64}$" { return "slow frame" }
+        return fixtureControlRequestID
       case .duration(let maximumMilliseconds): return maximumMilliseconds >= 1000 ? "1s" : "1ms"
       }
     }
@@ -1055,6 +1065,12 @@ enum CLIMachineContracts {
         if leaf.canonicalCommand == "runtime.tool.register" {
           cases.append(("devecoSocket", path + ["--kind", "deveco", "--root", "/Applications/DevEco-Studio.app/Contents", "--socket", "/private/tmp/arkdeck.sock"]))
           cases.append(("hdcSocketRefused", valid + ["--socket", "/private/tmp/arkdeck.sock"]))
+        }
+        if leaf.canonicalCommand == "flash.bind-loader" {
+          cases.append(("selectedTarget", path + ["--target", "sample", "--expected-binding-revision", "1"]))
+          cases.append(("adoptionWithTargetRefused", valid + ["--target", "sample"]))
+          cases.append(("adoptionWithRevisionRefused", valid + ["--expected-binding-revision", "1"]))
+          cases.append(("duplicateOption", valid + ["--adopt"]))
         }
         let parsed = CLIArgumentParser.parse(valid)
         guard case .success(let invocation) = parsed else {

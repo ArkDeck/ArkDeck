@@ -565,6 +565,24 @@ enum CLIArgumentParser {
           command: leaf.canonicalCommand)
       }
       return nil
+    case .pattern(let pattern):
+      let valid: Bool
+      if let regex = try? NSRegularExpression(pattern: pattern) {
+        let range = NSRange(value.startIndex..., in: value)
+        valid = regex.firstMatch(in: value, range: range)?.range == range
+      } else {
+        valid = false
+      }
+      guard valid else {
+        return CLIRegistryError(
+          code: .invalidOption,
+          message: "`\(name)` \(label) must match \(pattern)",
+          details: [
+            "command": .string(leaf.canonicalCommand), "option": .string(label),
+          ],
+          command: leaf.canonicalCommand)
+      }
+      return nil
     case .hexDigest(let length):
       let isLowercaseHex =
         value.count == length

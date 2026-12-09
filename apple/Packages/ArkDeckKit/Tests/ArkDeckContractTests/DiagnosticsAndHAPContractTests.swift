@@ -571,6 +571,12 @@ final class DiagnosticsAndHAPContractTests: XCTestCase {
         // status back (measured), so a fake that answered only an exit code
         // would be testing something the real channel cannot do.
         return receipt(script.pointerAck)
+      case .injectKeyboardInput:
+        note("injectKeyboardInput")
+        return receipt("No Error\n")
+      case .observeBootContext:
+        note("observeBootContext")
+        return receipt("ARKDECK_BOOT_CONTEXT_V1\n01234567-89ab-cdef-0123-456789abcdef\n42.31 17.20\nnone\n01234567-89ab-cdef-0123-456789abcdef\n")
       case .observeTool:
         note("observeTool")
         return receipt("Ver: 3.2.0f\n")
@@ -682,7 +688,7 @@ final class DiagnosticsAndHAPContractTests: XCTestCase {
           stdout: Data("DumpLayout saved to:/data/local/tmp/tree.json\n".utf8),
           stderr: Data(), stdoutTruncated: false, durationSeconds: 0.02,
           subprocesses: [treeSub(""), treeSub(treeListing)])
-      case .captureTrace:
+      case .captureTrace, .captureDiagnosticSessionTrace:
         note("captureTrace")
         // hitrace, then the `ls -l` readback that actually decides the
         // verdict. The listing is what a device answers for a written

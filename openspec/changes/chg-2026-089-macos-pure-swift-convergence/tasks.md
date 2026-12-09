@@ -22,7 +22,7 @@
 
 ## TASK-MPS-003 — Port 32db20b10..HEAD macOS backend capabilities to Swift Runtime and CLI
 
-- Status:ready
+- Status:done
 - Objective: audit non-Windows commits in `32db20b10..HEAD` and port all missing macOS control-plane methods, catalog operations, flash/recovery increments, ArkForge maintenance/recommission logic, image verification/locking, and storage/transport fixes into the Swift Runtime and CLI so the backend aligns 100% with `HEAD` UI, `ArkDeckClientKit`, `catalog/operations/**`, and `api/control/methods/**`.
 - Scope: restored Swift Runtime/Daemon/CLI modules and tests in `apple/Packages/ArkDeckKit/**`.
 - Allowed paths: `apple/Packages/ArkDeckKit/**`, `openspec/changes/chg-2026-089-macos-pure-swift-convergence/**`.

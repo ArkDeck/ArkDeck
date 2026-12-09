@@ -657,6 +657,19 @@ struct RuntimeRecoveryService {
     var inspection = try DurableJournalRecovery.inspect(url: journalURL)
     var nextSequence = Int((inspection.lastDurableSequence ?? -1) + 1)
 
+    // Complete an already-durable user archive decision before considering any
+    // reconcile or park projection. Never dispatches a provider or alters
+    // capability lineage for a retained-risk archive.
+    if try RuntimeJobArchiveService.completePending(
+      record: &record, journal: journal, journalURL: journalURL, at: nowUTC())
+    {
+      inspection = try DurableJournalRecovery.inspect(url: journalURL)
+      nextSequence = Int((inspection.lastDurableSequence ?? -1) + 1)
+      return RuntimeRecoveredJob(
+        record: record, journal: journal, nextSequence: nextSequence,
+        completedStepIDs: confirmedSucceededStepIDs(in: inspection))
+    }
+
     // A crash after reconcileOutcome may leave its mandatory triggered
     // transition unwritten. Finish that journal-only decision before
     // considering any provider work.

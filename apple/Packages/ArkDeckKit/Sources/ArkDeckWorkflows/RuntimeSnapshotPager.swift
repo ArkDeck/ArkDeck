@@ -18,8 +18,20 @@ package final class RuntimeSnapshotPager: @unchecked Sendable {
   }
 
   private let directory: URL
+  private static let directoryLocksGuard = NSLock()
+  private nonisolated(unsafe) static var directoryLocks: [String: NSLock] = [:]
   private static let maximumSnapshotBytes = 16 * 1024 * 1024
   private static let maximumPageBytes = 1024 * 1024
+
+  private static func lock(for directory: URL) -> NSLock {
+    let key = directory.standardizedFileURL.path
+    directoryLocksGuard.lock()
+    defer { directoryLocksGuard.unlock() }
+    if let existing = directoryLocks[key] { return existing }
+    let created = NSLock()
+    directoryLocks[key] = created
+    return created
+  }
 
   package init(directory: URL) throws {
     try DurableFilePrimitives.requireAbsoluteFileURL(directory)
@@ -43,6 +55,9 @@ package final class RuntimeSnapshotPager: @unchecked Sendable {
     method: String, filters: [String: JSONValue], order: String, pageSize: Int,
     cursor: String?, items: () throws -> [JSONValue]
   ) throws -> JSONValue {
+    let directoryLock = Self.lock(for: directory)
+    directoryLock.lock()
+    defer { directoryLock.unlock() }
     guard (1...1000).contains(pageSize) else {
       throw AgentExecutionControlFailure("invalidInput", "pageSize must be between 1 and 1000")
     }

@@ -202,7 +202,8 @@ final class CLICommandRegistryCoverageContractTests: XCTestCase {
     XCTAssertEqual(
       declared.subtracting(published), [], "a mapping points at nothing published")
     XCTAssertEqual(
-      published.subtracting(declared), ["flash.dayu200"],
+      published.subtracting(declared),
+      ["capture.diagnostic-session@1", "flash.dayu200", "flash.recommission@1"],
       "an operation gained or lost a convenience name; name it or record why it has none")
   }
 
@@ -215,9 +216,16 @@ final class CLICommandRegistryCoverageContractTests: XCTestCase {
       "--target", "--inputs-file", "--capability", "--execution-id",
       "--output", "--json", "--control-request-id", "--socket",
     ]
+    let requestFileMaintenanceAllowed: Set<String> = [
+      "--request-file", "--timeout", "--output", "--control-request-id", "--socket",
+    ]
     for (path, leaf) in CLICommandRegistry.allLeaves() {
       guard leaf.catalogOperation != nil else { continue }
-      let extra = leaf.options.map(\.name).filter { !allowed.contains($0) }.sorted()
+      let permitted =
+        ["flash.verify", "flash.restore-boot-loop"].contains(leaf.canonicalCommand)
+        ? requestFileMaintenanceAllowed
+        : allowed
+      let extra = leaf.options.map(\.name).filter { !permitted.contains($0) }.sorted()
       XCTAssertEqual(
         extra, [],
         "\(path.joined(separator: " ")) restates operation inputs as flags: "

@@ -93,7 +93,7 @@ final class AgentXPCTransportContractTests: XCTestCase {
         // identifier, no bytes. It is here so a workspace can be refused
         // before it starts work rather than after (TASK-IDC-002).
         "artifact.inspect", "artifact.list", "artifact.quota", "artifact.read",
-        "debug.probe",
+        "debug.probe", "diagnostic.session.status",
         // flash.lanePlanPreview is read-only by contract (CHG-2026-068
         // LPP-AC-1): exactly inspect/discover/materialize on the daemon,
         // no import, no permit, nothing durable.
@@ -131,8 +131,13 @@ final class AgentXPCTransportContractTests: XCTestCase {
         "session.unpin"],
       "Session access must remain on the closed Runtime catalog owner")
     XCTAssertEqual(
-      ArkDeckAgentXPC.gatedAppJobMethods, ["job.cancel", "job.run", "job.submit"],
+      ArkDeckAgentXPC.gatedAppJobMethods,
+      ["job.archive", "job.archive.preview", "job.cancel", "job.reconcile", "job.run", "job.submit"],
       "generic job names must stay behind the payload and ownership gate")
+    XCTAssertEqual(
+      ArkDeckAgentXPC.forwardableDiagnosticSessionMethods,
+      ["diagnostic.session.mark", "diagnostic.session.stop"],
+      "diagnostic session control must remain bound to an App-owned Job")
     for removed in ["task.cancel", "task.list", "task.pause", "task.reconcile", "task.submit"] {
       XCTAssertNotEqual(
         AgentXPCEndpoint.admission(of: frame(method: removed)), .direct(method: removed),

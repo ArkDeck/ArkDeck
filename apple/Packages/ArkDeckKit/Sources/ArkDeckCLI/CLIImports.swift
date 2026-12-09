@@ -59,7 +59,9 @@ extension RuntimeCLI {
       guard let requestID, let target = options.value("--target"), let path = options.value("--file") else {
         throw session.fail(.invalidInput, "Import requires a stable request identity, target and file")
       }
-      let maximum = verb == "flash-bundle" ? 8 * 1024 * 1024 * 1024 : verb == "workspace-patch" ? 512 * 1024 : 64 * 1024 * 1024
+      let maximum = verb == "flash-bundle" ? 8 * 1024 * 1024 * 1024
+        : verb == "workspace-patch" ? 512 * 1024
+        : verb == "keyboard-input" ? 4096 : 64 * 1024 * 1024
       let source = try CLIImportSource(path: path, maximumBytes: maximum, deadline: deadline)
       let existing: CLIImportProjection?
       do { existing = try CLIImportProjection(session.request("artifact.import.inspect", ["importRequestId": .string(requestID)])) }
@@ -79,6 +81,7 @@ extension RuntimeCLI {
         "kind": .string(verb), "targetId": .string(target), "bindingRevision": .string(String(revision)),
         "deviceProfile": verb == "flash-bundle" ? .string(options.value("--device-profile") ?? "dayu200") : .null,
         "name": .string(verb == "flash-bundle" ? "images.tar.gz"
+          : verb == "keyboard-input" ? "keyboard-input.json"
           : verb == "native-library" ? try canonicalNativeLibraryImportName(source.name) : source.name),
         "byteCount": .string(String(source.byteCount)), "sha256": .string(source.sha256),
       ])

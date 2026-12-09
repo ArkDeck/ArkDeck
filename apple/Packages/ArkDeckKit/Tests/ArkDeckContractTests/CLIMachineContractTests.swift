@@ -22,8 +22,8 @@ final class CLIMachineContractTests: XCTestCase {
   private static let fixturesDirectory = repositoryRoot.appending(
     path: "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/CLI")
   private static let regenerate =
-    "regenerate with `arkdeck maintainer contracts export --contracts-directory openspec/contracts "
-    + "--fixtures-directory Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/CLI`"
+    "regenerate with `arkdeck maintainer contracts export --contracts-directory api/contracts "
+    + "--fixtures-directory apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/CLI`"
 
   // MARK: Drift
 
