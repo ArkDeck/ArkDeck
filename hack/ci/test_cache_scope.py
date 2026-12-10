@@ -45,11 +45,14 @@ class CandidateRetentionTests(unittest.TestCase):
                 "version": kind, "size_in_bytes": size, "created_at": f"2026-10-{number:02d}"}
 
     def test_retains_paired_swiftpm_and_xcode_caches_for_a_branch_within_budget(self):
+        mc1_entry = self.entry(3, branch="agent/a", kind="swiftpm", size=900_000_000)
+        mc1_entry["key"] = mc1_entry["key"].replace("-xcode-27.0-image-", "-xcode-27.0-mc1-image-")
         pair = [
-            self.entry(1, branch="agent/a", kind="xcode", size=920_000_000),
-            self.entry(2, branch="agent/a", kind="swiftpm", size=1_280_000_000),
+            self.entry(1, branch="agent/a", kind="xcode", size=780_000_000),
+            self.entry(2, branch="agent/a", kind="swiftpm", size=940_000_000),
+            mc1_entry,
         ]
-        self.assertEqual(retention.candidate_removals(pair), [])
+        self.assertEqual([e["id"] for e in retention.candidate_removals(pair)], [2])
 
     def test_retains_latest_per_branch_format_with_a_total_budget(self):
         entries = [self.entry(1), self.entry(2), self.entry(3, kind="xcode"), self.entry(4, branch="agent/b")]

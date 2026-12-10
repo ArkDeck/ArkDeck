@@ -166,14 +166,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: a-k
+          - shard: a-d
             mode: --skip
-            pattern: ArkDeckContractTests\.[L-Z]
+            pattern: ArkDeckContractTests\.[E-Z]
             primary: "true"
-          - shard: l-z
+            run-release-tests: "false"
+          - shard: e-o
             mode: --filter
-            pattern: ArkDeckContractTests\.[L-Z]
+            pattern: ArkDeckContractTests\.[E-O]
             primary: "false"
+            run-release-tests: "true"
+          - shard: p-z
+            mode: --filter
+            pattern: ArkDeckContractTests\.[P-Z]
+            primary: "false"
+            run-release-tests: "false"
     env:
       CI: "true"
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
@@ -198,7 +205,6 @@ jobs:
         run: |
           set -eu
           test -d "$DEVELOPER_DIR"
-          xcodebuild -version
           swift --version
 
       - name: ClientKit generated wire model checks
@@ -212,7 +218,7 @@ jobs:
         run: python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py
 
       - name: macOS release pipeline contract tests
-        if: matrix.primary == 'true' && needs.plan.outputs.release == 'true'
+        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true'
         run: python3 hack/release/test_build_macos_release.py
 
       # llbuild re-runs a C compile when any discovered input changed identity,
@@ -242,10 +248,12 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         with:
           path: ${{ runner.temp }}/arkdeck-swiftpm
-          key: ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-${{ github.sha }}
+          key: ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-
+            ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-
+            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-
             arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-
+            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-image-${{ steps.runner-image.outputs.version }}-
             arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-image-${{ steps.runner-image.outputs.version }}-
             arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-
 
@@ -268,12 +276,32 @@ jobs:
           ARKDECK_SWIFTPM_CACHE_ROOT: ${{ runner.temp }}/arkdeck-swiftpm
           ARKDECK_TEST_MODE: ${{ matrix.mode }}
           ARKDECK_TEST_PATTERN: ${{ matrix.pattern }}
-        run: >-
-          sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh
-          test
-          --parallel
-          --num-workers 4
-          "$ARKDECK_TEST_MODE" "$ARKDECK_TEST_PATTERN"
+        run: |
+          set -eu
+          mode="$ARKDECK_TEST_MODE"
+          pattern="$ARKDECK_TEST_PATTERN"
+          stable_tmp="$RUNNER_TEMP/arkdeck-test-tmp"
+          rm -rf "$stable_tmp"
+          mkdir -p "$stable_tmp"
+          # SwiftPM hashes the entire process environment into MANIFEST_CACHE keys.
+          # Running under a deterministic environment across commits, runners, and
+          # shards preserves manifest.db hits and eliminates ~43s of cold
+          # Package.swift recompilation per shard.
+          env -i \
+            HOME="$HOME" \
+            USER="${USER:-runner}" \
+            LOGNAME="${LOGNAME:-runner}" \
+            PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin" \
+            LANG="en_US.UTF-8" \
+            CI="true" \
+            DEVELOPER_DIR="$DEVELOPER_DIR" \
+            TMPDIR="$stable_tmp" \
+            ARKDECK_SWIFTPM_CACHE_ROOT="$ARKDECK_SWIFTPM_CACHE_ROOT" \
+            sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh \
+            test \
+            --parallel \
+            --num-workers 4 \
+            "$mode" "$pattern"
 
       - name: Save SwiftPM dependency clones
         if: >-
@@ -291,9 +319,19 @@ jobs:
             ${{ runner.temp }}/arkdeck-swiftpm/build/checkouts
           key: arkdeck-swiftpm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved') }}
 
+      - name: Prune redundant SwiftPM bare-repository mirror before upload
+        if: >-
+          success() &&
+          matrix.primary == 'true' &&
+          steps.cache-scope.outputs.can-save == 'true' &&
+          steps.swift-build-cache.outputs.cache-hit != 'true' &&
+          (github.ref == 'refs/heads/main' ||
+            !contains(steps.swift-build-cache.outputs.cache-matched-key, format('-mc1-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
+        run: rm -rf "$RUNNER_TEMP/arkdeck-swiftpm/dependencies/repositories"
+
       # Main always refreshes the baseline build cache. Agent branches save a
-      # candidate entry only when no warm same-image + same-manifest cache was
-      # matched, avoiding a 40-50s 1 GB re-upload after a 15s incremental build.
+      # candidate entry only when no warm same-image + same-manifest mc1 cache
+      # was matched, avoiding a 40-50s 1 GB re-upload after an incremental build.
       - name: Save successful stable SwiftPM cache
         if: >-
           success() &&
@@ -301,12 +339,12 @@ jobs:
           steps.cache-scope.outputs.can-save == 'true' &&
           steps.swift-build-cache.outputs.cache-hit != 'true' &&
           (github.ref == 'refs/heads/main' ||
-            !contains(steps.swift-build-cache.outputs.cache-matched-key, format('-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
+            !contains(steps.swift-build-cache.outputs.cache-matched-key, format('-mc1-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         with:
           path: ${{ runner.temp }}/arkdeck-swiftpm
-          key: ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-${{ github.sha }}
+          key: ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-image-${{ steps.runner-image.outputs.version }}-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-${{ github.sha }}
 
   app-build:
     needs: plan

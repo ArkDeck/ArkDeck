@@ -20,7 +20,7 @@ SDD_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "sdd-guard.yml"
 SWIFT_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "swift-ci.yml"
 RELEASE_RC_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "release-rc.yml"
 SWIFTPM_CACHE_KEY = (
-    "          key: ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0"
+    "          key: ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1"
     "-image-${{ steps.runner-image.outputs.version }}"
     "-${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-${{ github.sha }}\n"
 )
@@ -439,16 +439,23 @@ def validate_automatic_check_contract(
         "python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py",
-        "        if: matrix.primary == 'true' && needs.plan.outputs.release == 'true'\n"
+        "        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true'\n"
         "        run: python3 hack/release/test_build_macos_release.py\n",
-        "          - shard: a-k\n"
+        "          - shard: a-d\n"
         "            mode: --skip\n"
-        "            pattern: ArkDeckContractTests\\.[L-Z]\n"
+        "            pattern: ArkDeckContractTests\\.[E-Z]\n"
         '            primary: "true"\n'
-        "          - shard: l-z\n"
+        '            run-release-tests: "false"\n'
+        "          - shard: e-o\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[L-Z]\n"
-        '            primary: "false"\n',
+        "            pattern: ArkDeckContractTests\\.[E-O]\n"
+        '            primary: "false"\n'
+        '            run-release-tests: "true"\n'
+        "          - shard: p-z\n"
+        "            mode: --filter\n"
+        "            pattern: ArkDeckContractTests\\.[P-Z]\n"
+        '            primary: "false"\n'
+        '            run-release-tests: "false"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is
         # invalidated by SDK inputs that differ between image builds, so a
         # cross-image restore recompiles every C unit. Restore order is exact
@@ -461,18 +468,23 @@ def validate_automatic_check_contract(
         "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
         SWIFTPM_CACHE_KEY,
         "          restore-keys: |\n"
-        "            ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
+        "            ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-"
+        "image-${{ steps.runner-image.outputs.version }}-"
+        "${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-\n"
+        "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-"
         "image-${{ steps.runner-image.outputs.version }}-"
         "${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-\n"
         "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
         "image-${{ steps.runner-image.outputs.version }}-"
         "${{ hashFiles('apple/Packages/ArkDeckKit/Package.swift') }}-\n"
+        "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-mc1-"
+        "image-${{ steps.runner-image.outputs.version }}-\n"
         "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
         "image-${{ steps.runner-image.outputs.version }}-\n"
         "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-\n",
         "sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh",
         "--num-workers 4",
-        '"$ARKDECK_TEST_MODE" "$ARKDECK_TEST_PATTERN"',
+        '"$mode" "$pattern"',
         "        if: >-\n"
         "          success() &&\n"
         "          matrix.primary == 'true' &&\n"

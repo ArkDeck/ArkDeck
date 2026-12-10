@@ -99,6 +99,7 @@ class RunSwiftPMTests(unittest.TestCase):
         )
         self.assertTrue((cache_root / "workspace").is_dir())
         self.assertFalse((cache_root / "workspace").is_symlink())
+        self.assertTrue((cache_root / "ModuleCache").is_dir())
         self.assertEqual(
             (
                 cache_root / "workspace/apple/Packages/ArkDeckKit/.build"
@@ -127,6 +128,43 @@ class RunSwiftPMTests(unittest.TestCase):
         result, _ = self.invoke("build", cache_root=cache_root)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((cache_root / "api-baseline-build").exists())
+
+    def test_module_cache_environment_overrides_point_into_cache_root(self) -> None:
+        temporary_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        script, _ = self.make_runner_repo(
+            temporary_path / "repo", "public let value = 1\n", 1_700_000_000
+        )
+        cache_root = temporary_path / "cache"
+        inspector = temporary_path / "inspect-swift"
+        inspector.write_text(
+            "#!/bin/sh\n"
+            "printf 'CLANG=%s\\nSWIFTPM=%s\\n' \"$CLANG_MODULE_CACHE_PATH\" \"$SWIFTPM_MODULECACHE_OVERRIDE\"\n",
+            encoding="utf-8",
+        )
+        inspector.chmod(0o700)
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "ARKDECK_SWIFTPM_CACHE_ROOT": str(cache_root),
+                "ARKDECK_SWIFT_EXECUTABLE": str(inspector),
+            }
+        )
+        result = subprocess.run(
+            ["/bin/sh", str(script), "build"],
+            text=True,
+            capture_output=True,
+            env=environment,
+            check=False,
+        )
+        canonical_module_cache = cache_root.resolve() / "ModuleCache"
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                f"CLANG={canonical_module_cache}",
+                f"SWIFTPM={canonical_module_cache}",
+            ],
+        )
 
     def test_stale_index_store_is_removed_from_the_owned_scratch_only(self) -> None:
         temporary_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -467,6 +505,7 @@ class RunSwiftPMTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((cache_root / "workspace").is_dir())
         self.assertFalse((cache_root / "workspace").is_symlink())
+        self.assertTrue((cache_root / "ModuleCache").is_dir())
 
 
 if __name__ == "__main__":
