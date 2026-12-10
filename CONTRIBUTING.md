@@ -85,10 +85,9 @@ The macOS app build is separate: `just build-app`, or
 
 1. Branch from the latest `main`. Use an `agent/<short-topic>` branch for
    agent-drafted work. The name must not be `agent/host-loop/**`.
-2. Keep the branch independent, or follow the stacked PR rules in
-   [hack/agent-guides/contributing.md](hack/agent-guides/contributing.md).
-   An agent commit that must stay on `main` includes exactly one trailer line:
-   `Stack-Base: main`.
+2. Keep the branch independent, or stack dependent `agent/**` branches from their
+   unmerged parent branch. An agent commit that must stay on `main` includes
+   exactly one trailer line: `Stack-Base: main`.
 3. Push the branch. [`.github/workflows/agent-pr.yml`](.github/workflows/agent-pr.yml)
    opens the pull request as `github-actions[bot]`. Do not open a second pull
    request for the same branch.

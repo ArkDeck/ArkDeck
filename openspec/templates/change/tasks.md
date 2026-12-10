@@ -4,8 +4,8 @@
 
 ## TASK-MX-NNN — Objective
 
-- Status:ready | in_progress | done | blocked
-- Platform:macos | windows | linux
+- Status:ready | in-progress | done | blocked
+- Platform:macos
 - Requirements:REQ-...
 - Acceptance:AC-...
 - Depends on:TASK-...(或 none)
@@ -20,11 +20,7 @@
 
   实例化新的 readiness 时,必须把 info string 改为 `yaml pins`,并将示例值
   替换为完整、真实的 40-hex Git OID 或 64-hex sha256。
-- Applicable failure patterns:AF-NNN...(可多选) | none(附可审查理由)
-
-  见 `../../planning/agent-failure-patterns.md`(非权威索引;与 canonical rule
-  冲突时以 canonical 为准)。填 `none` 不是自动通过,reviewer 可要求改为相关
-  AF ID;本行只用于让相关问题在开工前被显式回答,不改变任务状态或批准语义。
+- Failure modes & safety boundary checks: list relevant Constitution `POL-*` or contract-test invariants | none(附可审查理由)
 - Production reachability:root → authority → effect | not applicable(附理由)
 
   写出 production composition root、authority/permit 的产生点与 effect dispatch

@@ -22,20 +22,17 @@ openspec/
 ├── constitution.md
 ├── project.md
 ├── config.yaml
-├── MIGRATION_MAP.md
 ├── architecture/                # system / platform-ports / core-portability / exclusive-resources
 ├── specs/                       # 当前有效、跨平台的行为规格
 │   └── <capability>/spec.md
-├── contracts/                   # 机器可校验的数据与 Provider 契约、capability registry、catalogs
 ├── governance/                  # enforcement.md(信任模型与 CI 校验)
 ├── integrations/                # OpenHarmony/HDC/工具的版本化 Adapter 输入
-├── platforms/                   # 平台 profile 与交付状态(macos active;windows/linux future)
+├── platforms/                   # 平台 profile 与交付状态(macos)
 ├── verification/                # policy / acceptance-index / acceptance-cases / traceability / hardware-matrix
 ├── baselines/                   # Core baseline 版本记录
 ├── changes/                     # change packages 与 archive/
 ├── templates/change/
-├── delivery/                    # roadmap
-├── planning/                    # backlog / open-questions / postmortem
+├── planning/                    # open-questions / postmortem
 └── references/
 ```
 
@@ -56,7 +53,7 @@ openspec/
 ```text
 Spec:     draft → review → accepted → superseded | retired
 Change:   proposed → approved → implementing → verified → archived(└→ rejected)
-Task:     ready → in_progress → done(└→ blocked)
+Task:     ready → in-progress → done(└→ blocked)
 Platform: notStarted | verified | needsReverification | nonConformant
 ```
 
@@ -116,19 +113,6 @@ AND SHALL NOT 派发任何 deviceMutation 或 destructive step。
 > 使用前人工运行一次 `hack/bootstrap-sdd.sh`**(在主 checkout 创建
 > ignored `.venv-sdd` 并安装 `hack/requirements-sdd.txt`;checker
 > 只提示、永不调用它)。
-2. 读取仓库根 `PRODUCT-LOOP.md`,确认当前阻塞最高优先级 Golden Journey 的产品缺陷;
-3. 按 `PRODUCT-LOOP.md` §4 组装一个垂直产品任务(根因 + 产品代码修复 + 必要测试 +
-   适用时真机验证 + 最小文档更新);仅安全内核治理(恰四类 Repo 审批与
-   `PRODUCT-LOOP.md` §3 安全条件)才进入 change package 流程;
-4. 真实运行结果随交付 PR 如实记录(simulation/fake 不得记为真实设备结果);
-   不能在实现中放宽 Constitution 安全不变量;
-5. 通过 `agent/**` 分支 → PR → 维护者 review 合入。commit subject 里的 Task ID 只作
-   追溯写进 PR 正文,不触发被声明任务的治理连锁义务;仓内没有按路径放行的机器门
-   (`check_pr_paths` 路径护栏已由 CHG-2026-077 退役,见 `PRODUCT-LOOP.md` §16)。
-
-> 兼容注记(2026-07-30):原步骤 2「选择 ready 任务」与步骤 4「更新 tasks.md
-> 状态」自产品闭环优先阶段起对产品工作不再适用,仅在安全内核治理 change 内保留。
-
-## 旧计划
-
-`docs/PLAN.md` 被保留为迁移依据。迁移覆盖关系记录在 `MIGRATION_MAP.md`;拆分完成后不得继续双写。
+2. 日常产品缺陷以一个垂直产品 PR 直接交付(根因 + 产品代码修复 + 必要测试 + 适用时真机验证 + 最小文档更新);仅四类安全内核治理变化(见 `AGENTS.md`)才进入 change package 流程;
+3. 真实运行结果随交付 PR 如实记录(simulation/fake 不得记为真实设备结果);不能在实现中放宽 Constitution 安全不变量;
+4. 通过 `agent/**` 分支 → PR → 维护者 review 合入。commit subject 里的 Task ID 只作追溯写进 PR 正文,仓内没有按路径放行的机器门。
