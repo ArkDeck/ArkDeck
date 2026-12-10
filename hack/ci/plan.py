@@ -49,41 +49,6 @@ APP_PACKAGE_TARGET_PREFIXES = (
     "apple/Packages/ArkDeckKit/Sources/ArkDeckCore/",
     "apple/Packages/ArkDeckKit/Sources/ArkDeckTraceAdapter/",
 )
-# The interaction suite reads the prototype, audit and coverage inventory, plus
-# the designInputs listed by that inventory. Acceptance records under
-# docs/design/cross-platform and references do not affect those assertions.
-# PR #1606 merged all-green from apple/ArkDeckApp/ alone while breaking two of them.
-DS_INTERACTION_INPUT_PREFIXES = (
-    "apple/ArkDeckApp/",
-    "apple/ArkDeckAppUITests/",
-    "apple/Packages/",
-    "docs/design/arkdeck-ds/",
-    ".design-sync/",
-    "catalog/operations/",
-)
-DS_INTERACTION_INPUT_FILES = frozenset({
-    "docs/design/prototype.html",
-    "docs/design/implementation-coverage.json",
-    "docs/design/implementation-audit-2026-08-27.md",
-    "docs/design/arktrace-migration-spec.md",
-    "docs/design/arktrace-real-device-verification-2026-08-24.md",
-    "docs/design/arktrace-trace-streamer.md",
-    "docs/design/arktrace-user-guide.en.md",
-    "docs/design/arktrace-user-guide.md",
-    "docs/design/design-agent-briefs.md",
-    "docs/design/device-control-design.md",
-    "docs/design/diagnostic-mode-design.md",
-    "docs/design/macos-ux-interaction-spec.md",
-    "docs/design/overview-redesign.html",
-    "docs/design/overview-redesign.md",
-    "docs/design/rockchip-read-domain.md",
-    "docs/design/toolkit-device-control-design.md",
-    "docs/design/viewer-ui-implementation-task.md",
-    "docs/design/references/README.md",
-    "docs/design/session-components.html",
-    "apple/ArkDeck.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-})
-DS_PACKAGE_DIR = "docs/design/arkdeck-ds"
 
 
 class PlanError(RuntimeError):
@@ -94,7 +59,6 @@ class PlanError(RuntimeError):
 class LaneSelection:
     swift: bool
     app: bool
-    ds: bool
 
     @property
     def compiled(self) -> bool:
@@ -114,7 +78,6 @@ class CIPlan:
         return {
             "swift": self.lanes.swift,
             "app": self.lanes.app,
-            "ds": self.lanes.ds,
             "release": selects_release_tests(self),
             "compiled": self.lanes.compiled,
             "baseRevision": self.base_revision,
@@ -145,7 +108,6 @@ def selects_release_tests(plan: CIPlan) -> bool:
 def classify_paths(paths: Sequence[str]) -> LaneSelection:
     swift = False
     app = False
-    ds = False
     for raw_path in paths:
         if not raw_path or "\x00" in raw_path:
             raise PlanError("changed paths must be non-empty and NUL-free")
@@ -159,14 +121,10 @@ def classify_paths(paths: Sequence[str]) -> LaneSelection:
         ) or path.startswith(PLANNER_PREFIX):
             swift = True
             app = True
-            ds = True
             continue
 
         if path.startswith(SWIFT_LANE_INPUT_PREFIXES) or path.startswith("Package."):
             swift = True
-
-        if path.startswith(DS_INTERACTION_INPUT_PREFIXES) or path in DS_INTERACTION_INPUT_FILES:
-            ds = True
 
         # The desktop app links a precise subset of ArkDeckKit production
         # targets. Package tests, the agent client, bootstrap registries and
@@ -186,7 +144,7 @@ def classify_paths(paths: Sequence[str]) -> LaneSelection:
         ):
             app = True
 
-    return LaneSelection(swift=swift, app=app, ds=ds)
+    return LaneSelection(swift=swift, app=app)
 
 
 def _git(
@@ -293,7 +251,7 @@ def _all_lanes_plan(
     *, head_revision: str, base_kind: str, reason: str
 ) -> CIPlan:
     return CIPlan(
-        lanes=LaneSelection(swift=True, app=True, ds=True),
+        lanes=LaneSelection(swift=True, app=True),
         base_revision=None,
         head_revision=head_revision,
         base_kind=base_kind,
@@ -520,7 +478,6 @@ def _append_github_output(path: pathlib.Path, plan: CIPlan) -> None:
     values = {
         "swift": str(plan.lanes.swift).lower(),
         "app": str(plan.lanes.app).lower(),
-        "ds": str(plan.lanes.ds).lower(),
         "release": str(selects_release_tests(plan)).lower(),
         "compiled": str(plan.lanes.compiled).lower(),
         "base": plan.base_revision or "unavailable",
@@ -579,13 +536,6 @@ def local_commands(repo_root: pathlib.Path, plan: CIPlan) -> tuple[tuple[str, ..
         ),
         (python, "hack/catalog_gen/generate.py", "--check"),
     ]
-    if plan.lanes.ds:
-        commands.extend(
-            [
-                ("npm", "--prefix", DS_PACKAGE_DIR, "ci"),
-                ("npm", "--prefix", DS_PACKAGE_DIR, "test"),
-            ]
-        )
     if plan.lanes.swift:
         commands.extend(
             [

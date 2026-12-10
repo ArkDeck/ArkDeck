@@ -21,7 +21,7 @@ public enum ProductCoverageClassification: String, CaseIterable, Sendable {
 /// tests noticing (§14 "orphan or unknown ID fails closed").
 public struct AppProductCapability: Sendable, Equatable {
   public let id: String
-  /// The surface identity from `docs/design/implementation-coverage.json`,
+  /// The surface identity from `docs/archive/web-prototype/implementation-coverage.json`,
   /// or a `menu.*` identity for a menu command.
   public let surface: String
   public let title: String

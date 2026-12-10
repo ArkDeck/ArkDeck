@@ -207,13 +207,12 @@ ARKDECK=/absolute/path/to/ArkDeckCLI.app/Contents/MacOS/arkdeck
 | --- | --- |
 | [`apple/`](./apple/) | Xcode 工程、SwiftUI macOS 应用及其 UI 测试，以及 `ArkDeckKit` Swift 包（应用侧库、纯 Swift 运行时、Provider、`arkdeck-agentd` 和 `arkdeck` CLI） |
 | [`catalog/`](./catalog/) | 已发布的操作、Profile 与 Schema |
-| [`api/`](./api/) | 控制面、恢复和 UI 语义契约 |
+| [`api/`](./api/) | 控制面与恢复契约 |
 | [`openspec/`](./openspec/) | 产品契约、安全不变量与变更历史 |
 | [`docs/`](./docs/) | 架构规则、ADR、设计笔记、发布设计笔记和归档 |
 | [`hack/`](./hack/) | 仓库检查、CI 规划器、发布链路与工具脚本 |
 | [`test/fixtures/`](./test/fixtures/) | 宿主侧产品 demo 与离线契约夹具 |
 | [`tools/experiments/`](./tools/experiments/) | 不属于产品布局的实验；CI 仍会运行 `host_loop` 与 `gj_record` |
-| [`.design-sync/`](./.design-sync/) | `@arkdeck/ds` token 的 design-sync 笔记 |
 | [`.github/`](./.github/) | 工作流、CODEOWNERS，以及 issue 与 pull request 模板 |
 
 ## 文档

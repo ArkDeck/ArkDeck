@@ -99,7 +99,7 @@ push 前本地只跑针对性检查（目标 10 分钟内；不拿门锁，不�
 - 改了 `openspec/**`、`docs/**`、`AGENTS.md` 才跑 `sh hack/check-sdd.sh`。
 
 统一门是 PR 上的 GitHub CI：push 到 `agent/**` 自动开 PR，CI 里的 `hack/ci/plan.py` 按完整 diff
-选择 Swift、App build-for-testing、design-system 车道（可信 base 不可得时选择全部车道），与本地
+选择 Swift 与 App build-for-testing 车道（可信 base 不可得时选择全部车道），与本地
 `--run-local` 是同一套逻辑。
 
 - 本地不跑完整统一门。CI 红且需要本地复现时，只跑红的那一道车道：按 `plan.py` 的 `local_commands`

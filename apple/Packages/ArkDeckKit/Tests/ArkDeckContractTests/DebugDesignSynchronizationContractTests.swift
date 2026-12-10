@@ -1,16 +1,8 @@
 import Foundation
 import XCTest
 
-/// The interactive design draft is a mirror of the shipped Debug workbench.
-///
-/// The draft fell two designs behind the product once already: it still drew
-/// the v0.9 multi-connector source browser with batch selection and a
-/// standalone device restart while the App had shipped a single signed
-/// app-owned `.so` per request. These identifiers and localized strings are a
-/// narrow synchronization seam, the same one `ViewerTraceDesignSynchronization`
-/// holds for Viewer and Trace: when the product surface changes, the same
-/// change must update the draft instead of letting an older dashboard become
-/// the input for a later redesign.
+/// Preserves the shipped Debug workbench identifiers, policy boundaries, and
+/// localized copy now that the historical HTML prototype mirror is archived.
 final class DebugDesignSynchronizationContractTests: XCTestCase {
   private var repositoryRoot: URL {
     URL(filePath: #filePath)
@@ -20,19 +12,6 @@ final class DebugDesignSynchronizationContractTests: XCTestCase {
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
-  }
-
-  private func source(_ path: String) throws -> String {
-    try String(contentsOf: repositoryRoot.appending(path: path), encoding: .utf8)
-  }
-
-  private func debugDraft(_ prototype: String) throws -> String {
-    let start = try XCTUnwrap(prototype.range(of: "/* ---------- Debug ---------- */"))
-    let end = try XCTUnwrap(
-      prototype.range(
-        of: "/* ---------- Flash ---------- */",
-        range: start.upperBound..<prototype.endIndex))
-    return String(prototype[start.lowerBound..<end.lowerBound])
   }
 
   private func localizedValue(
@@ -52,9 +31,6 @@ final class DebugDesignSynchronizationContractTests: XCTestCase {
     return try XCTUnwrap(unit["value"] as? String)
   }
 
-  /// The Debug workbench is split across several view files. The synchronization
-  /// seam is the whole feature directory, not whichever file currently holds a
-  /// control.
   private func debugWorkbenchSource() throws -> String {
     let directory = repositoryRoot.appending(path: "apple/ArkDeckApp/Features/Debug")
     let files = try FileManager.default.contentsOfDirectory(
@@ -66,8 +42,7 @@ final class DebugDesignSynchronizationContractTests: XCTestCase {
     return try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
   }
 
-  func testPrototypeMirrorsShippedDebugIdentifiers() throws {
-    let prototype = try source("docs/design/prototype.html")
+  func testShippedDebugIdentifiersAndLifecyclePolicyBoundariesHold() throws {
     let debugSource = try debugWorkbenchSource()
 
     let identifiers = [
@@ -93,9 +68,6 @@ final class DebugDesignSynchronizationContractTests: XCTestCase {
 
     for identifier in identifiers {
       XCTAssertTrue(debugSource.contains("\"\(identifier)\""), "App lost \(identifier)")
-      XCTAssertTrue(
-        prototype.contains("data-sync-id=\"\(identifier)\""),
-        "Debug draft is no longer synchronized at \(identifier)")
     }
     for unpublishedPolicy in ["installFresh", "restorePrevious"] {
       XCTAssertFalse(
@@ -104,8 +76,7 @@ final class DebugDesignSynchronizationContractTests: XCTestCase {
     }
   }
 
-  func testPrototypeUsesCurrentDebugLocalizedCopy() throws {
-    let prototype = try source("docs/design/prototype.html")
+  func testDebugLocalizedCopyRemainsBilingual() throws {
     let keys = [
       "debug.scope",
       "debug.artifacts.source.title",
@@ -133,37 +104,10 @@ final class DebugDesignSynchronizationContractTests: XCTestCase {
     ]
 
     for key in keys {
-      let value = try localizedValue(key)
-      XCTAssertTrue(
-        prototype.contains(value),
-        "design draft does not contain the current DebugLocalizable value for \(key)")
-    }
-  }
-
-  func testDebugDraftKeepsTheShippedFlowAndNotTheRetiredOne() throws {
-    let prototype = try source("docs/design/prototype.html")
-    let draft = try debugDraft(prototype)
-
-    // Five tabs with Artifacts first, and the roving-focus model the App ships.
-    for shipped in [
-      "\"artifacts\"", "\"logs\"", "\"apps\"", "\"net\"", "\"cmd\"",
-      "debugTabKey", "ArrowRight", "Home", "End",
-      "debugValidatePlan", "startDebugDeployment", "debugBrowseRemote", "debugServerManager",
-    ] {
-      XCTAssertTrue(draft.contains(shipped), "Debug draft lost the shipped surface: \(shipped)")
-    }
-
-    // The draft must not restore the v0.9 surfaces the product never published.
-    for retired in [
-      "debugSelectVisible",
-      "debugArtifactRows",
-      "搜索编译产物",
-      "重启设备…",
-      "管理来源与根目录…",
-      "SMB 共享地址",
-      "WSL 发行版名称",
-    ] {
-      XCTAssertFalse(draft.contains(retired), "Debug draft restored retired surface: \(retired)")
+      for locale in ["zh-Hans", "en"] {
+        let value = try localizedValue(key, locale: locale)
+        XCTAssertFalse(value.isEmpty, "empty DebugLocalizable \(locale) value for \(key)")
+      }
     }
   }
 }

@@ -1,11 +1,11 @@
 name: Swift CI
 
-# Path-aware merge gate for the two compiled macOS surfaces and the
-# @arkdeck/ds interaction suite that cross-checks them against docs/design.
+# Path-aware merge gate for the two compiled macOS surfaces (`swift-tests` and
+# `app-build`).
 #
 # The always-present `swift` check is the stable merge gate. A small Linux
-# planner also runs selected interaction tests on its existing runner. When
-# that job succeeds with no compiled lanes, `swift` reports a successful skip
+# planner computes the path-aware selection on its existing runner. When that
+# job succeeds with no compiled lanes, `swift` reports a successful skip
 # without allocating a second runner. Otherwise it aggregates every lane.
 # Docs-only pushes never allocate a macOS runner. Agent branches compare their
 # cumulative head with the current origin/main merge base; this handles an all-zero first-push
@@ -64,7 +64,6 @@ jobs:
     outputs:
       swift: ${{ steps.paths.outputs.swift }}
       app: ${{ steps.paths.outputs.app }}
-      ds: ${{ steps.paths.outputs.ds }}
       release: ${{ steps.paths.outputs.release }}
       compiled: ${{ steps.paths.outputs.compiled }}
       base: ${{ steps.paths.outputs.base }}
@@ -137,25 +136,8 @@ jobs:
             echo "- Changed files: \`${{ steps.paths.outputs.changed-count }}\`"
             echo "- ArkDeckKit full tests: \`${{ steps.paths.outputs.swift }}\`"
             echo "- ArkDeck App build-for-testing: \`${{ steps.paths.outputs.app }}\`"
-            echo "- @arkdeck/ds interaction tests: \`${{ steps.paths.outputs.ds }}\`"
             echo "- macOS release pipeline contract tests: \`${{ steps.paths.outputs.release }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      # Reuse the planner's checkout and runner for the selected Linux suite.
-      # Failure here fails plan, so it cannot take the successful skip below.
-      - name: Runner Node version
-        if: steps.paths.outputs.ds == 'true'
-        run: node --version
-
-      - name: Install exact @arkdeck/ds dev dependencies
-        if: steps.paths.outputs.ds == 'true'
-        working-directory: docs/design/arkdeck-ds
-        run: npm ci
-
-      - name: "@arkdeck/ds interaction tests"
-        if: steps.paths.outputs.ds == 'true'
-        working-directory: docs/design/arkdeck-ds
-        run: npm test
 
   swift-tests:
     needs: plan
@@ -500,10 +482,8 @@ jobs:
             echo "### Swift CI"
             echo "- ArkDeckKit lane selected: \`${{ needs.plan.outputs.swift }}\`; result: \`${{ needs.swift-tests.result }}\`."
             echo "- ArkDeck App lane selected: \`${{ needs.plan.outputs.app }}\`; result: \`${{ needs.app-build.result }}\`."
-            echo "- @arkdeck/ds interaction lane selected: \`${{ needs.plan.outputs.ds }}\`; checked in plan (result: \`${{ needs.plan.result }}\`)."
             echo "- ArkDeckKit changes retain the full test suite; test-only changes do not rebuild the App."
             echo "- App/UI-test/project changes compile with build-for-testing; no simulator or device test is claimed."
-            echo "- Interaction-suite inputs run @arkdeck/ds tests in plan after an exact npm ci."
             echo "- Cache restore order is exact inputs, then the newest protected-main entry for the same toolchain (SwiftPM: for the same runner image build first); only protected main writes new entries."
             echo "- A green CI result is validation evidence, not maintainer approval."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,8 +1,8 @@
 import Foundation
 import XCTest
 
-/// Keep the design's interaction surface tied to the App. The previous draft
-/// exposed a live preview and timed recorder that the product did not have.
+/// Preserves the shipped Device interaction identifiers and bilingual boundary
+/// copy now that the historical HTML prototype mirror is archived.
 final class DeviceDesignSynchronizationContractTests: XCTestCase {
   private var root: URL {
     URL(filePath: #filePath)
@@ -11,13 +11,19 @@ final class DeviceDesignSynchronizationContractTests: XCTestCase {
       .deletingLastPathComponent()
   }
 
-  private func source(_ path: String) throws -> String {
-    try String(contentsOf: root.appending(path: path), encoding: .utf8)
+  private func deviceSource() throws -> String {
+    let directory = root.appending(path: "apple/ArkDeckApp/Features/Device")
+    let files = try FileManager.default.contentsOfDirectory(
+      at: directory,
+      includingPropertiesForKeys: nil
+    )
+    .filter { $0.pathExtension == "swift" }
+    .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    return try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
   }
 
-  func testDraftPreservesTheAppStateAndFailureSurfaces() throws {
-    let draft = try source("docs/design/prototype.html")
-    let view = try source("apple/ArkDeckApp/Features/Device/DeviceWorkspaceView.swift")
+  func testDeviceWorkspacePreservesStateAndFailureIdentifiers() throws {
+    let view = try deviceSource()
     for identifier in [
       "device.capture", "device.screen.empty", "device.screen.surface", "device.stale.badge",
       "device.log.refused", "device.log.entry", "device.record.frames", "device.record.start",
@@ -29,13 +35,12 @@ final class DeviceDesignSynchronizationContractTests: XCTestCase {
       "device.keyboard.focus", "device.keyboard.tap", "device.keyboard.longPress", "device.keyboard.swipe",
     ] {
       XCTAssertTrue(view.contains("\"\(identifier)\""), "App lost \(identifier)")
-      XCTAssertTrue(draft.contains("\"\(identifier)\""), "Draft lost \(identifier)")
     }
   }
 
-  func testDraftUsesTheCurrentLocalizedBoundariesInBothLanguages() throws {
-    let draft = try source("docs/design/prototype.html")
-    let data = Data(try source("apple/ArkDeckApp/Resources/DeviceLocalizable.xcstrings").utf8)
+  func testDeviceLocalizedBoundariesRemainBilingual() throws {
+    let data = try Data(
+      contentsOf: root.appending(path: "apple/ArkDeckApp/Resources/DeviceLocalizable.xcstrings"))
     let document = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     let strings = try XCTUnwrap(document["strings"] as? [String: Any])
     for key in [
@@ -45,27 +50,14 @@ final class DeviceDesignSynchronizationContractTests: XCTestCase {
       "device.record.preflighting", "device.preview.detail", "device.keyboard.help",
       "device.record.noRoom", "device.record.noRoom.detail", "device.performance.detail",
     ] {
-      let entry = try XCTUnwrap(strings[key] as? [String: Any])
+      let entry = try XCTUnwrap(strings[key] as? [String: Any], "missing \(key)")
       let locales = try XCTUnwrap(entry["localizations"] as? [String: Any])
       for locale in ["zh-Hans", "en"] {
         let value = try XCTUnwrap(locales[locale] as? [String: Any])
         let unit = try XCTUnwrap(value["stringUnit"] as? [String: Any])
         let text = try XCTUnwrap(unit["value"] as? String)
-        XCTAssertTrue(draft.contains(text), "Draft drift: \(locale) \(key)")
+        XCTAssertFalse(text.isEmpty, "empty \(locale) value for \(key)")
       }
     }
-  }
-
-  func testDraftDoesNotRestoreUnimplementedDeviceControls() throws {
-    let draft = try source("docs/design/prototype.html")
-    for retired in [
-      "toggleToolPreview", "stopToolRecording", "toolRecordTime", "handleToolCanvasKey",
-      "device-workspace-rail", "device-keyboard-cursor", "device-drag-preview",
-      "开启低帧率预览", "停止持续预览", "screen-recording.mp4",
-    ] {
-      XCTAssertFalse(draft.contains(retired), "Unimplemented Device control returned: \(retired)")
-    }
-    XCTAssertTrue(draft.contains("交互稿 · 演示数据，不连接设备"))
-    XCTAssertTrue(draft.contains("S.deviceControl!==t"), "Old scenario callbacks must not publish")
   }
 }

@@ -237,13 +237,12 @@ the headless runtime guide.
 | --- | --- |
 | [`apple/`](./apple/) | Xcode project, the SwiftUI macOS app, its UI tests, and the `ArkDeckKit` Swift package (app-side libraries, pure-Swift runtime, providers, `arkdeck-agentd`, and `arkdeck` CLI) |
 | [`catalog/`](./catalog/) | Published operations, profiles, and schemas |
-| [`api/`](./api/) | Control, recovery, and UI-semantics contracts |
+| [`api/`](./api/) | Control and recovery contracts |
 | [`openspec/`](./openspec/) | Product contracts, safety invariants, and change history |
 | [`docs/`](./docs/) | Architecture rules, ADRs, design notes, release design notes, and the archive |
 | [`hack/`](./hack/) | Repository checks, CI planner, release pipeline, and tooling |
 | [`test/fixtures/`](./test/fixtures/) | Host-side product demos and offline contract fixtures |
 | [`tools/experiments/`](./tools/experiments/) | Experiments kept off the product layout; CI still runs `host_loop` and `gj_record` |
-| [`.design-sync/`](./.design-sync/) | Design-sync notes for the `@arkdeck/ds` tokens |
 | [`.github/`](./.github/) | Workflows, CODEOWNERS, and issue and pull request templates |
 
 ## Documentation

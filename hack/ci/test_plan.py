@@ -27,19 +27,23 @@ SPEC.loader.exec_module(PLAN)
 
 class PathClassificationTests(unittest.TestCase):
     def assert_lanes(
-        self, paths, *, swift: bool, app: bool, ds: bool
+        self, paths, *, swift: bool, app: bool
     ):
         selection = PLAN.classify_paths(paths)
         self.assertEqual(selection.swift, swift)
         self.assertEqual(selection.app, app)
-        self.assertEqual(selection.ds, ds)
 
-    def test_docs_outside_interaction_inputs_select_no_lane(self):
+    def test_docs_select_no_compiled_lane(self):
         self.assert_lanes(
-            ["README.md", "docs/README.md"],
+            [
+                "README.md",
+                "docs/README.md",
+                "docs/archive/web-prototype/prototype.html",
+                "docs/archive/web-prototype/implementation-coverage.json",
+                "docs/design/macos-ux-interaction-spec.md",
+            ],
             swift=False,
             app=False,
-            ds=False,
         )
 
     def test_historical_acceptance_records_select_no_lane(self):
@@ -49,39 +53,13 @@ class PathClassificationTests(unittest.TestCase):
             "docs/design/references/v1.6-goal/gj-headless-rerun-2026-10-06-windows.json",
             "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-006/windows-gj1-2026-10-06-run.md",
             "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/windows-remaining.md",
-        ], swift=False, app=False, ds=False)
-
-    def test_interaction_inventory_and_direct_design_reads_remain_selected(self):
-        root = SCRIPT.resolve().parents[2]
-        coverage = json.loads((root / "docs/design/implementation-coverage.json").read_text())
-        inputs = coverage["designInputs"] + coverage["previewFiles"]
-        for test in (root / PLAN.DS_PACKAGE_DIR / "scripts").glob("*interactions.test.mjs"):
-            inputs.extend(re.findall(r"read\(['\"](docs/design/[^'\"]+)['\"]\)", test.read_text()))
-        inputs.extend([
-            "docs/design/arkdeck-ds/new-input.tsx",
-            "catalog/operations/new-operation.json",
-            "apple/ArkDeck.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-        ])
-        for path in inputs:
-            with self.subTest(path=path):
-                self.assertTrue(PLAN.classify_paths([path]).ds)
-
-    def test_design_docs_run_ds_lane_without_compiled_lanes(self):
-        for path in (
-            "docs/design/prototype.html",
-            "docs/design/implementation-coverage.json",
-            "docs/design/arkdeck-ds/scripts/workspace-interactions.test.mjs",
-            "docs/design/arkdeck-ds/package.json",
-        ):
-            with self.subTest(path=path):
-                self.assert_lanes([path], swift=False, app=False, ds=True)
+        ], swift=False, app=False)
 
     def test_package_tests_run_swift_without_rebuilding_app(self):
         self.assert_lanes(
             ["apple/Packages/ArkDeckKit/Tests/ArkDeckCoreTests/SHA256HexTests.swift"],
             swift=True,
             app=False,
-            ds=True,
         )
 
     def test_app_package_target_sources_run_both_composition_lanes(self):
@@ -95,7 +73,6 @@ class PathClassificationTests(unittest.TestCase):
                     [f"apple/Packages/ArkDeckKit/Sources/{target}/Example.swift"],
                     swift=True,
                     app=True,
-                    ds=True,
                 )
 
     def test_non_app_package_targets_skip_redundant_xcode_lane(self):
@@ -106,7 +83,7 @@ class PathClassificationTests(unittest.TestCase):
             "apple/Packages/ArkDeckKit/LaunchAgents/README.md",
         ):
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=False, ds=True)
+                self.assert_lanes([path], swift=True, app=False)
 
     def test_package_manifest_runs_both_composition_lanes(self):
         for path in (
@@ -114,28 +91,23 @@ class PathClassificationTests(unittest.TestCase):
             "apple/Packages/ArkDeckKit/Package.resolved",
         ):
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=True, ds=True)
+                self.assert_lanes([path], swift=True, app=True)
 
-    def test_app_and_ui_tests_run_xcode_and_ds_lanes(self):
-        # The ds half is the PR #1606 regression pin: an ArkDeckApp-only diff
-        # merged all-green while breaking two @arkdeck/ds interaction tests,
-        # because no lane ran the suite that reads these sources.
+    def test_app_and_ui_tests_run_xcode_lane(self):
         self.assert_lanes(
             ["apple/ArkDeckApp/Features/Flash/FlashWorkspaceView.swift"],
             swift=False,
             app=True,
-            ds=True,
         )
         self.assert_lanes(
             ["apple/ArkDeckAppUITests/AppShell/AppShellUITests.swift"],
             swift=False,
             app=True,
-            ds=True,
         )
 
     def test_xcode_project_changes_skip_uninvolved_lanes(self):
         self.assert_lanes(
-            ["apple/ArkDeck.xcodeproj/project.pbxproj"], swift=False, app=True, ds=False
+            ["apple/ArkDeck.xcodeproj/project.pbxproj"], swift=False, app=True
         )
 
     def test_planner_and_workflow_changes_cannot_self_skip(self):
@@ -146,7 +118,7 @@ class PathClassificationTests(unittest.TestCase):
             ".github/workflows/swift-ci.yml",
         ):
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=True, ds=True)
+                self.assert_lanes([path], swift=True, app=True)
 
     def test_catalog_api_fixture_and_generator_changes_select_swift(self):
         for path in (
@@ -162,7 +134,6 @@ class PathClassificationTests(unittest.TestCase):
                     [path],
                     swift=True,
                     app=False,
-                    ds=path.startswith("catalog/operations/"),
                 )
 
     def test_every_bundle_contract_selects_swift(self):
@@ -176,7 +147,7 @@ class PathClassificationTests(unittest.TestCase):
         self.assertIn("api/contracts/cli-feature-coverage.json", paths)
         for path in paths + ["api/contracts/a-future-product.json"]:
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=False, ds=False)
+                self.assert_lanes([path], swift=True, app=False)
 
     def test_helper_packaging_changes_select_swift(self):
         for path in (
@@ -187,7 +158,7 @@ class PathClassificationTests(unittest.TestCase):
             "apple/Packages/ArkDeckKit/Distribution/macOS/ArkDeckAgent.entitlements",
         ):
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=False, ds=True)
+                self.assert_lanes([path], swift=True, app=False)
 
     def test_release_pipeline_changes_select_swift(self):
         for path in (
@@ -196,7 +167,7 @@ class PathClassificationTests(unittest.TestCase):
             "hack/release/release-version.json",
         ):
             with self.subTest(path=path):
-                self.assert_lanes([path], swift=True, app=False, ds=False)
+                self.assert_lanes([path], swift=True, app=False)
                 plan = PLAN.CIPlan(
                     PLAN.classify_paths([path]), "0" * 40, "1" * 40, "test", "test", (path,)
                 )
@@ -216,7 +187,7 @@ class PathClassificationTests(unittest.TestCase):
 
 class LightweightGateTests(unittest.TestCase):
     def test_compiled_output_covers_every_lane_combination(self):
-        for flags in itertools.product((False, True), repeat=3):
+        for flags in itertools.product((False, True), repeat=2):
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as directory:
                 lanes = PLAN.LaneSelection(*flags)
                 expected = any((lanes.swift, lanes.app))
@@ -325,7 +296,7 @@ class GitPlanTests(unittest.TestCase):
     def test_merge_group_docs_only_selects_no_compiled_lane(self):
         self.commit_file("docs/example.md", "docs")
         result = PLAN.plan_from_event(self.root, self.queue_event(), last_success="f" * 40)
-        self.assertEqual(result.lanes, PLAN.LaneSelection(False, False, False))
+        self.assertEqual(result.lanes, PLAN.LaneSelection(False, False))
 
     def test_merge_group_missing_base_selects_every_lane(self):
         self.commit_file("docs/example.md", "docs")
@@ -334,7 +305,7 @@ class GitPlanTests(unittest.TestCase):
                 event = self.queue_event()
                 event["merge_group"]["base_sha"] = base
                 result = PLAN.plan_from_event(self.root, event)
-                self.assertEqual(result.lanes, PLAN.LaneSelection(True, True, True))
+                self.assertEqual(result.lanes, PLAN.LaneSelection(True, True))
 
     def test_merge_group_rejects_wrong_head_action_or_branch(self):
         self.commit_file("docs/example.md", "docs")
@@ -376,7 +347,6 @@ class GitPlanTests(unittest.TestCase):
         self.assertEqual(plan.base_kind, "origin-main-merge-base")
         self.assertFalse(plan.lanes.swift)
         self.assertFalse(plan.lanes.app)
-        self.assertFalse(plan.lanes.ds)
 
     def test_agent_plan_is_cumulative_against_main(self):
         self.git("switch", "-qc", "agent/package")
@@ -390,7 +360,6 @@ class GitPlanTests(unittest.TestCase):
         )
         self.assertTrue(plan.lanes.swift)
         self.assertFalse(plan.lanes.app)
-        self.assertTrue(plan.lanes.ds)
 
     def main_plan(self, *, before: str, after: str, last_success: str | None):
         return PLAN.plan_from_push_event(
@@ -406,7 +375,6 @@ class GitPlanTests(unittest.TestCase):
         self.assertEqual(plan.base_kind, "main-last-success")
         self.assertFalse(plan.lanes.swift)
         self.assertFalse(plan.lanes.app)
-        self.assertFalse(plan.lanes.ds)
 
     def test_main_push_covers_every_commit_since_the_last_green_run(self):
         # 2026-09-14: #1903's run waited behind #1904's and GitHub replaced it
@@ -426,7 +394,6 @@ class GitPlanTests(unittest.TestCase):
         self.assertIn(source, plan.changed_files)
         self.assertTrue(plan.lanes.swift)
         self.assertTrue(plan.lanes.app)
-        self.assertTrue(plan.lanes.ds)
 
     def test_main_push_without_a_usable_last_success_runs_every_lane(self):
         head = self.commit_file("docs/note.md", "docs\n")
@@ -437,7 +404,6 @@ class GitPlanTests(unittest.TestCase):
                 self.assertEqual(plan.reason, "main-last-success-unavailable-fail-closed")
                 self.assertTrue(plan.lanes.swift)
                 self.assertTrue(plan.lanes.app)
-                self.assertTrue(plan.lanes.ds)
 
     def test_main_last_success_must_precede_the_push(self):
         self.git("switch", "-qc", "side")
@@ -448,7 +414,6 @@ class GitPlanTests(unittest.TestCase):
         self.assertEqual(plan.reason, "main-last-success-not-behind-push-fail-closed")
         self.assertTrue(plan.lanes.swift)
         self.assertTrue(plan.lanes.app)
-        self.assertTrue(plan.lanes.ds)
 
     def test_rerun_of_a_passed_main_commit_rechecks_its_own_push(self):
         head = self.commit_file("api/control/methods/doctor.json", "{}\n")
@@ -520,7 +485,6 @@ class GitPlanTests(unittest.TestCase):
         )
         self.assertTrue(plan.lanes.swift)
         self.assertTrue(plan.lanes.app)
-        self.assertTrue(plan.lanes.ds)
         self.assertEqual(plan.reason, "main-before-unavailable-fail-closed")
 
     def test_missing_agent_main_runs_every_lane(self):
@@ -533,7 +497,6 @@ class GitPlanTests(unittest.TestCase):
         )
         self.assertTrue(plan.lanes.swift)
         self.assertTrue(plan.lanes.app)
-        self.assertTrue(plan.lanes.ds)
         self.assertEqual(plan.reason, "base-unavailable-fail-closed")
 
     def test_removing_swift_source_still_selects_swift(self):
@@ -566,7 +529,6 @@ class GitPlanTests(unittest.TestCase):
         self.assertIn(source, plan.changed_files)
         self.assertTrue(plan.lanes.swift)
         self.assertTrue(plan.lanes.app)
-        self.assertTrue(plan.lanes.ds)
 
     def test_event_head_must_match_checkout(self):
         with self.assertRaises(PLAN.PlanError):
@@ -592,14 +554,13 @@ class GitPlanTests(unittest.TestCase):
         self.assertIn("README.md", plan.changed_files)
         self.assertFalse(plan.lanes.swift)
         self.assertTrue(plan.lanes.app)
-        self.assertTrue(plan.lanes.ds)
         self.assertEqual(plan.reason, "classified-changed-files-and-worktree")
 
 
 class CommandSelectionTests(unittest.TestCase):
-    def plan(self, *, swift: bool, app: bool, ds: bool = False):
+    def plan(self, *, swift: bool, app: bool):
         return PLAN.CIPlan(
-            lanes=PLAN.LaneSelection(swift=swift, app=app, ds=ds),
+            lanes=PLAN.LaneSelection(swift=swift, app=app),
             base_revision="0" * 40,
             head_revision="1" * 40,
             base_kind="test",
@@ -633,15 +594,7 @@ class CommandSelectionTests(unittest.TestCase):
         flattened = "\n".join(self.commands(self.plan(swift=False, app=True)))
         self.assertIn("hack/ci/test_run_xcodebuild.py", flattened)
         self.assertIn("sh hack/ci/run-xcodebuild.sh", flattened)
-
-    def test_ds_plan_installs_exact_dependencies_before_testing(self):
-        commands = self.commands(self.plan(swift=False, app=False, ds=True))
-        install = commands.index("npm --prefix docs/design/arkdeck-ds ci")
-        run = commands.index("npm --prefix docs/design/arkdeck-ds test")
-        self.assertLess(install, run)
-        flattened = "\n".join(commands)
-        self.assertNotIn("run-test-lane.sh", flattened)
-        self.assertNotIn("xcodebuild", flattened)
+        self.assertNotIn("npm", flattened)
 
     def test_local_gate_propagates_command_failure(self):
         for command in (
