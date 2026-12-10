@@ -417,6 +417,7 @@ def validate_automatic_check_contract(
         "python3 hack/ci/plan.py",
         '--event "$GITHUB_EVENT_PATH"',
         '--github-output "$GITHUB_OUTPUT"',
+        "      release: ${{ steps.paths.outputs.release }}\n",
         "      compiled: ${{ steps.paths.outputs.compiled }}\n",
         # A main run plans from the newest main commit this workflow passed on.
         # Only a successful run counts: a red or replaced one leaves its
@@ -438,7 +439,16 @@ def validate_automatic_check_contract(
         "python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py",
-        "python3 hack/release/test_build_macos_release.py",
+        "        if: matrix.primary == 'true' && needs.plan.outputs.release == 'true'\n"
+        "        run: python3 hack/release/test_build_macos_release.py\n",
+        "          - shard: a-h\n"
+        "            mode: --skip\n"
+        "            pattern: ArkDeckContractTests\\.[I-Z]\n"
+        '            primary: "true"\n'
+        "          - shard: i-z\n"
+        "            mode: --filter\n"
+        "            pattern: ArkDeckContractTests\\.[I-Z]\n"
+        '            primary: "false"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is
         # invalidated by SDK inputs that differ between image builds, so a
         # cross-image restore recompiles every C unit. Restore order is exact
@@ -461,11 +471,13 @@ def validate_automatic_check_contract(
         "image-${{ steps.runner-image.outputs.version }}-\n"
         "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-\n",
         "sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh",
-        "--num-workers 8",
+        "--num-workers 4",
+        '"$ARKDECK_TEST_MODE" "$ARKDECK_TEST_PATTERN"',
         "        if: >-\n"
         "          success() &&\n"
+        "          matrix.primary == 'true' &&\n"
         "          steps.cache-scope.outputs.can-save == 'true' &&\n"
-        "          steps.swift-build-cache.outputs.cache-hit != 'true'\n",
+        "          steps.swift-build-cache.outputs.cache-hit != 'true' &&\n",
         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
     )
     required_app_build = (
@@ -474,18 +486,26 @@ def validate_automatic_check_contract(
         "    runs-on: xcode-27\n",
         "ARKDECK_XCODE_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode",
         "python3 hack/ci/test_run_xcodebuild.py",
+        "      - name: Record the runner image build\n"
+        "        id: runner-image\n",
         "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
         "          restore-keys: |\n"
         "            ${{ steps.cache-scope.outputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
+        "image-${{ steps.runner-image.outputs.version }}-"
+        "${{ hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved') }}-\n"
+        "            arkdeck-xcode-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
+        "image-${{ steps.runner-image.outputs.version }}-"
         "${{ hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved') }}-\n"
         "            arkdeck-xcode-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
         "${{ hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved') }}-\n"
+        "            arkdeck-xcode-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
+        "image-${{ steps.runner-image.outputs.version }}-\n"
         "            arkdeck-xcode-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-\n",
         "sh hack/ci/run-xcodebuild.sh",
         "        if: >-\n"
         "          success() &&\n"
         "          steps.cache-scope.outputs.can-save == 'true' &&\n"
-        "          steps.app-build-cache.outputs.cache-hit != 'true'\n",
+        "          steps.app-build-cache.outputs.cache-hit != 'true' &&\n",
         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
     )
     # npm ci is load-bearing: node_modules is not committed, and without the
@@ -539,6 +559,9 @@ def validate_automatic_check_contract(
             raise WorkflowContractError("build caches must choose their scope before restoring")
         if block.count("          key: ${{ steps.cache-scope.outputs.prefix }}-") != 2:
             raise WorkflowContractError("build cache restore/save must share a scoped key")
+        for _, step_body in _steps(block):
+            if "actions/cache/save@" in step_body and "steps.cache-scope.outputs.can-save == 'true' &&" not in step_body:
+                raise WorkflowContractError("every cache save step must be gated by cache-scope can-save")
     if swift_tests_job.count(SWIFTPM_CACHE_KEY) != 2:
         raise WorkflowContractError(
             "Swift test job must restore and save the SwiftPM cache under one exact key"
@@ -942,6 +965,7 @@ class AgentPrWorkflowContractTests(unittest.TestCase):
             "      queue: max\n"
         )
         workflow = (REPOSITORY_ROOT / ".github/workflows/swift-slow-lanes.yml").read_text()
+        self.assertEqual(extract_event_names(workflow), ("schedule", "workflow_dispatch"))
         self.assertIn(expected, _job_block(workflow, "ui-tests"))
         self.assertEqual(workflow.count("group: arkdeck-macos-background"), 1)
         self.assertNotIn("group: arkdeck-macos-background", SWIFT_WORKFLOW_PATH.read_text())

@@ -22,7 +22,20 @@ from collections.abc import Mapping, Sequence
 ZERO_OID = "0" * 40
 DEFAULT_BRANCH = "main"
 SWIFT_WORKFLOW = ".github/workflows/swift-ci.yml"
+RELEASE_WORKFLOW = ".github/workflows/release-rc.yml"
 PLANNER_PREFIX = "hack/ci/"
+RELEASE_TEST_INPUT_PREFIXES = (
+    "hack/release/",
+    "apple/Packages/ArkDeckKit/Distribution/",
+    "docs/release/",
+    "apple/ArkDeck.xcodeproj/",
+)
+RELEASE_TEST_INPUT_FILES = frozenset({
+    SWIFT_WORKFLOW,
+    RELEASE_WORKFLOW,
+    "hack/tests/test_agent_pr_workflow.py",
+    "apple/Packages/ArkDeckKit/Package.swift",
+})
 SWIFT_LANE_INPUT_PREFIXES = (
     "apple/Packages/ArkDeckKit/",
     "api/",
@@ -102,6 +115,7 @@ class CIPlan:
             "swift": self.lanes.swift,
             "app": self.lanes.app,
             "ds": self.lanes.ds,
+            "release": selects_release_tests(self),
             "compiled": self.lanes.compiled,
             "baseRevision": self.base_revision,
             "headRevision": self.head_revision,
@@ -110,6 +124,22 @@ class CIPlan:
             "changedFileCount": len(self.changed_files),
             "changedFiles": list(self.changed_files),
         }
+
+
+def selects_release_tests(plan: CIPlan) -> bool:
+    """Run macOS release pipeline contract tests only when packaging inputs change,
+    failing closed whenever the comparison base is unavailable."""
+    if plan.base_revision is None:
+        return True
+    for raw_path in plan.changed_files:
+        path = raw_path.replace("\\", "/")
+        if (
+            path in RELEASE_TEST_INPUT_FILES
+            or path.startswith(PLANNER_PREFIX)
+            or path.startswith(RELEASE_TEST_INPUT_PREFIXES)
+        ):
+            return True
+    return False
 
 
 def classify_paths(paths: Sequence[str]) -> LaneSelection:
@@ -491,6 +521,7 @@ def _append_github_output(path: pathlib.Path, plan: CIPlan) -> None:
         "swift": str(plan.lanes.swift).lower(),
         "app": str(plan.lanes.app).lower(),
         "ds": str(plan.lanes.ds).lower(),
+        "release": str(selects_release_tests(plan)).lower(),
         "compiled": str(plan.lanes.compiled).lower(),
         "base": plan.base_revision or "unavailable",
         "head": plan.head_revision,

@@ -197,6 +197,21 @@ class PathClassificationTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assert_lanes([path], swift=True, app=False, ds=False)
+                plan = PLAN.CIPlan(
+                    PLAN.classify_paths([path]), "0" * 40, "1" * 40, "test", "test", (path,)
+                )
+                self.assertTrue(PLAN.selects_release_tests(plan))
+
+    def test_ordinary_swift_sources_skip_release_pipeline_tests_while_fail_closed_runs_them(self):
+        ordinary = ("apple/Packages/ArkDeckKit/Sources/ArkDeckCore/Example.swift",)
+        plan = PLAN.CIPlan(
+            PLAN.classify_paths(ordinary), "0" * 40, "1" * 40, "test", "test", ordinary
+        )
+        self.assertFalse(PLAN.selects_release_tests(plan))
+        fail_closed = PLAN._all_lanes_plan(
+            head_revision="1" * 40, base_kind="test", reason="fail-closed"
+        )
+        self.assertTrue(PLAN.selects_release_tests(fail_closed))
 
 
 class LightweightGateTests(unittest.TestCase):

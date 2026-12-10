@@ -32,21 +32,14 @@ final class ManualUIFlashDriverContractTests: XCTestCase {
   private func runValidator(_ arguments: [String]) throws -> (
     status: Int32, stdout: String, stderr: String
   ) {
-    // The validator script is interpreted from current source each time;
-    // only the imported SDK modules are cached, in the directory every
-    // interpreting test process shares (see ManualUIFlashFixtures).
-    let cache = try ManualUIFlashFixtures.sharedModuleCache()
+    let driverURL = repositoryRoot().appending(
+      path: "tools/experiments/manual_ui_flash/manual_ui_flash.swift")
+    let binaryURL = try ManualUIFlashFixtures.compiledDriver(at: driverURL)
     let output = Pipe()
     let errors = Pipe()
     let process = Process()
-    process.executableURL = URL(filePath: "/usr/bin/xcrun")
-    process.arguments = [
-      "swift", "-module-cache-path", cache.path,
-      repositoryRoot().appending(
-        path:
-          "tools/experiments/manual_ui_flash/manual_ui_flash.swift"
-      ).path,
-    ] + arguments
+    process.executableURL = binaryURL
+    process.arguments = arguments
     process.standardOutput = output
     process.standardError = errors
     try process.run()

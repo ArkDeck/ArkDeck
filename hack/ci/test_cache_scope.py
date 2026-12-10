@@ -37,11 +37,19 @@ spec.loader.exec_module(retention)
 
 
 class CandidateRetentionTests(unittest.TestCase):
-    def entry(self, number, branch="agent/a", kind="swiftpm", size=700_000_000):
+    def entry(self, number, branch="agent/a", kind="swiftpm", size=2_200_000_000, image="20261123.1"):
         ref = f"refs/heads/{branch}"
         prefix = scope(kind, "push", ref)["prefix"]
-        return {"id": number, "ref": ref, "key": f"{prefix}-macOS-ARM64-xcode-27.0-{'a' * 64}-{'b' * 40}",
+        image_part = f"image-{image}-" if image else ""
+        return {"id": number, "ref": ref, "key": f"{prefix}-macOS-ARM64-xcode-27.0-{image_part}{'a' * 64}-{'b' * 40}",
                 "version": kind, "size_in_bytes": size, "created_at": f"2026-10-{number:02d}"}
+
+    def test_retains_paired_swiftpm_and_xcode_caches_for_a_branch_within_budget(self):
+        pair = [
+            self.entry(1, branch="agent/a", kind="xcode", size=920_000_000),
+            self.entry(2, branch="agent/a", kind="swiftpm", size=1_280_000_000),
+        ]
+        self.assertEqual(retention.candidate_removals(pair), [])
 
     def test_retains_latest_per_branch_format_with_a_total_budget(self):
         entries = [self.entry(1), self.entry(2), self.entry(3, kind="xcode"), self.entry(4, branch="agent/b")]
