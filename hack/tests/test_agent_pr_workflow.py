@@ -441,13 +441,13 @@ def validate_automatic_check_contract(
         "python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py",
         "        if: matrix.primary == 'true' && needs.plan.outputs.release == 'true'\n"
         "        run: python3 hack/release/test_build_macos_release.py\n",
-        "          - shard: a-h\n"
+        "          - shard: a-k\n"
         "            mode: --skip\n"
-        "            pattern: ArkDeckContractTests\\.[I-Z]\n"
+        "            pattern: ArkDeckContractTests\\.[L-Z]\n"
         '            primary: "true"\n'
-        "          - shard: i-z\n"
+        "          - shard: l-z\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[I-Z]\n"
+        "            pattern: ArkDeckContractTests\\.[L-Z]\n"
         '            primary: "false"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is
         # invalidated by SDK inputs that differ between image builds, so a

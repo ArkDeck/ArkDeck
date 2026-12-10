@@ -166,13 +166,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: a-h
+          - shard: a-k
             mode: --skip
-            pattern: ArkDeckContractTests\.[I-Z]
+            pattern: ArkDeckContractTests\.[L-Z]
             primary: "true"
-          - shard: i-z
+          - shard: l-z
             mode: --filter
-            pattern: ArkDeckContractTests\.[I-Z]
+            pattern: ArkDeckContractTests\.[L-Z]
             primary: "false"
     env:
       CI: "true"
