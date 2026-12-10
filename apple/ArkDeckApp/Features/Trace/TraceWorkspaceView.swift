@@ -9,33 +9,53 @@ struct TraceWorkspaceView: View {
   var model: TraceWorkspaceViewModel
 
   var body: some View {
-    WorkspacePage(maximumWidth: WorkspaceMetrics.pageMaxWidth) {
-      WorkspaceHeaderBar(
-        summary: Text(traceString("trace.workspace.summary")),
-        summaryIdentifier: "trace.workspace.summary")
-
-      WorkspaceSection(
-        Text(traceString("trace.capture.title")),
-        identifier: "trace.capture.section",
-        accessory: { availabilityStatus }
-      ) {
-        TraceConfigurationView(model: model)
-        captureFooter
+    VStack(spacing: 0) {
+      HStack(spacing: 12) {
+        Text(traceString("trace.workspace.summary"))
+          .font(.system(size: 11.5))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .help(traceString("trace.workspace.summary"))
+          .accessibilityIdentifier("trace.workspace.summary")
+        Spacer(minLength: 8)
+        availabilityStatus
       }
+      .padding(.horizontal, 12)
+      .frame(height: 34)
+      .background(Color(nsColor: .windowBackgroundColor))
 
-      TraceProgressArtifactsView(model: model)
-    }
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button {
-          model.refresh()
-        } label: {
-          Label(traceString("trace.action.refresh"), systemImage: "arrow.clockwise")
+      Divider()
+
+      HSplitView {
+        ScrollView {
+          WorkspaceSection(
+            Text(traceString("trace.capture.title")),
+            identifier: "trace.capture.section"
+          ) {
+            TraceConfigurationView(model: model)
+            captureFooter
+          }
+          .padding(12)
         }
-        .accessibilityIdentifier("trace.refresh")
-        .disabled(model.isRefreshing)
+        .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .controlBackgroundColor))
+
+        ScrollView {
+          TraceProgressArtifactsView(model: model)
+            .padding(12)
+        }
+        .frame(minWidth: 280, idealWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .registerWorkspaceCommands(
+      refresh: WorkspaceKeyboardAction(
+        title: traceString("trace.action.refresh"),
+        isEnabled: !model.isRefreshing,
+        perform: { model.refresh() }))
     .onChange(of: model.viewerOpenRequestID) { oldValue, newValue in
       guard newValue != oldValue else { return }
       ArkDeckWindowRouter.shared.openTraceViewer()

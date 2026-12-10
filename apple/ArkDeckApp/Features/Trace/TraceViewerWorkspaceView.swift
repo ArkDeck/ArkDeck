@@ -51,8 +51,8 @@ struct TraceViewerRootView: View {
     /// two properties reach for it: the stored preference writes it, and the
     /// window seeds its live state from it before `@AppStorage` is available.
     private static let inspectorVisibleKey = "inspectorVisible"
-    /// Clearance between the sidebar's glass edge and the detail content.
-    private static let canvasGutter: CGFloat = 10
+    /// Hairline clearance between the sidebar edge and the timeline canvas.
+    private static let canvasGutter: CGFloat = 1
 
     var controller: TraceDocumentController
     let openCapture: @MainActor @Sendable () -> Void
