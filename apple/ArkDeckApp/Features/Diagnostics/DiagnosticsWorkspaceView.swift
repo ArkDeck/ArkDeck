@@ -16,9 +16,10 @@ struct DiagnosticsWorkspaceView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      toolbar
-      Divider()
-      if !model.isHilogSummaryContext {
+      if model.isHilogSummaryContext {
+        toolbar
+        Divider()
+      } else {
         capturePane
         Divider()
       }
@@ -35,6 +36,7 @@ struct DiagnosticsWorkspaceView: View {
         } actions: {
           Button(diagnosticsText("diagnostics.session.retry"), action: model.reload)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("diagnostics.session.failed")
       } else if let summary = model.hilogSummary {
         hilogSummarySection(summary)
@@ -44,6 +46,7 @@ struct DiagnosticsWorkspaceView: View {
         } description: {
           Text(diagnosticsText("diagnostics.session.none.detail"))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("diagnostics.session.empty")
       } else {
         HSplitView {
@@ -83,6 +86,7 @@ struct DiagnosticsWorkspaceView: View {
         footer
       }
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .onChange(of: model.capture.completedContext) { _, context in
       if let context { model.openHistoryContext(context) }
     }
@@ -157,6 +161,18 @@ struct DiagnosticsWorkspaceView: View {
             .font(.system(size: 11))
             .accessibilityIdentifier("diagnostics.capture.state")
         }
+        if model.session != nil {
+          Button(diagnosticsText("diagnostics.session.reload"), action: model.reload)
+            .controlSize(.small)
+            .accessibilityIdentifier("diagnostics.session.reload")
+        }
+        Label(
+          model.alignmentTitle,
+          systemImage: model.alignmentIsRefusal ? "exclamationmark.triangle.fill" : "clock")
+          .font(.system(size: 11))
+          .foregroundStyle(model.alignmentIsRefusal ? .orange : .secondary)
+          .fixedSize()
+          .accessibilityIdentifier("diagnostics.alignment")
       }
       HStack(spacing: 10) {
         if let target = model.capture.canStart ? model.target : model.capture.target {
