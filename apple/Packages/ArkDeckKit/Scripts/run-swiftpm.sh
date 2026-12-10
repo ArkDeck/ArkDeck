@@ -168,16 +168,174 @@ mkdir -p "$workspace_path"
 # to the transfer root. Without it a single-segment ignored name (say a
 # root-only `/cache-dir/` in .gitignore) matches at every depth, excluding and
 # then deleting an identically named tracked directory inside the mirror.
-git -C "$repo_root" ls-files --others --ignored --exclude-standard --directory -z \
-  > "$ignored_paths"
-if [ -s "$ignored_paths" ]; then
-  /usr/bin/xargs -0 /usr/bin/printf '/%s\0' < "$ignored_paths" \
-    > "$ignored_paths.anchored"
-  mv -f "$ignored_paths.anchored" "$ignored_paths"
+mirrored_index=$cache_root/mirrored-git-index.json
+rm -f "$mirrored_index.pending"
+fast_sync_ok=0
+if command -v python3 >/dev/null 2>&1; then
+  if python3 - "$repo_root" "$workspace_path" "$mirrored_index" <<'PY'
+import json, os, shutil, subprocess, sys, tempfile
+
+repo_root, workspace_path, manifest_path = sys.argv[1], sys.argv[2], sys.argv[3]
+
+def clear_manifest():
+    try:
+        os.unlink(manifest_path)
+    except FileNotFoundError:
+        pass
+
+def git(*args):
+    res = subprocess.run(
+        ["git", "-C", repo_root, *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return res.stdout if res.returncode == 0 else None
+
+if git("rev-parse", "--verify", "-q", "HEAD") is None:
+    clear_manifest()
+    sys.exit(1)
+status = git("status", "--porcelain", "--untracked-files=normal", "-z")
+if status is None or len(status) != 0:
+    clear_manifest()
+    sys.exit(1)
+ls_out = git("ls-files", "-s", "-z")
+if ls_out is None:
+    clear_manifest()
+    sys.exit(1)
+
+current = {}
+for raw in ls_out.split(b"\x00"):
+    if not raw:
+        continue
+    header, sep, path_bytes = raw.partition(b"\t")
+    if not sep:
+        clear_manifest()
+        sys.exit(1)
+    try:
+        mode, sha, stage = header.decode("ascii").split(" ")
+        rel = path_bytes.decode("utf-8")
+    except ( UnicodeDecodeError, ValueError ):
+        clear_manifest()
+        sys.exit(1)
+    if stage != "0":
+        clear_manifest()
+        sys.exit(1)
+    try:
+        st = os.lstat(os.path.join(repo_root, rel))
+    except OSError:
+        clear_manifest()
+        sys.exit(1)
+    current[rel] = [mode, sha, st.st_size]
+
+def save_manifest(target_path):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target_path), prefix=".mirror-idx-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(current, fh, separators=(",", ":"))
+        os.replace(tmp, target_path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+if not os.path.isfile(manifest_path):
+    save_manifest(manifest_path + ".pending")
+    sys.exit(2)
+
+try:
+    with open(manifest_path, "r", encoding="utf-8") as fh:
+        previous = json.load(fh)
+    if not isinstance(previous, dict):
+        raise ValueError("invalid manifest")
+except Exception:
+    clear_manifest()
+    sys.exit(1)
+
+ws_abs = os.path.abspath(workspace_path)
+
+def remove_path(target):
+    if os.path.islink(target) or os.path.isfile(target):
+        os.unlink(target)
+    elif os.path.isdir(target):
+        shutil.rmtree(target)
+
+for removed in set(previous) - set(current):
+    dst = os.path.join(ws_abs, removed)
+    if os.path.lexists(dst):
+        remove_path(dst)
+        parent = os.path.dirname(dst)
+        while parent.startswith(ws_abs + os.sep) and parent != ws_abs:
+            try:
+                os.rmdir(parent)
+            except OSError:
+                break
+            parent = os.path.dirname(parent)
+
+for rel, meta in current.items():
+    dst = os.path.join(ws_abs, rel)
+    if previous.get(rel) == meta and os.path.lexists(dst):
+        continue
+    src = os.path.join(repo_root, rel)
+    parts = rel.split("/")[:-1]
+    cur_dir = ws_abs
+    for part in parts:
+        cur_dir = os.path.join(cur_dir, part)
+        if os.path.islink(cur_dir) or os.path.isfile(cur_dir):
+            os.unlink(cur_dir)
+        if not os.path.isdir(cur_dir):
+            os.mkdir(cur_dir, 0o700)
+    if os.path.islink(src):
+        target = os.readlink(src)
+        if os.path.lexists(dst):
+            remove_path(dst)
+        os.symlink(target, dst)
+    else:
+        if os.path.isdir(dst) and not os.path.islink(dst):
+            shutil.rmtree(dst)
+        src_mode = os.lstat(src).st_mode & 0o777
+        fd, tmp_dst = tempfile.mkstemp(dir=os.path.dirname(dst), prefix=".sync-")
+        try:
+            with open(src, "rb") as rfh, os.fdopen(fd, "wb") as wfh:
+                shutil.copyfileobj(rfh, wfh, length=1024 * 1024)
+            os.chmod(tmp_dst, src_mode)
+            os.replace(tmp_dst, dst)
+        except BaseException:
+            try:
+                os.unlink(tmp_dst)
+            except OSError:
+                pass
+            raise
+
+save_manifest(manifest_path)
+PY
+  then
+    fast_sync_ok=1
+  else
+    rc=$?
+    if [ "$rc" -ne 2 ]; then
+      rm -f "$mirrored_index.pending"
+    fi
+  fi
 fi
-/usr/bin/rsync -ac --no-times --delete --delete-excluded --from0 \
-  --exclude=.git --exclude-from="$ignored_paths" \
-  "$repo_root/" "$workspace_path/"
+
+if [ "$fast_sync_ok" -eq 0 ]; then
+  git -C "$repo_root" ls-files --others --ignored --exclude-standard --directory -z \
+    > "$ignored_paths"
+  if [ -s "$ignored_paths" ]; then
+    /usr/bin/xargs -0 /usr/bin/printf '/%s\0' < "$ignored_paths" \
+      > "$ignored_paths.anchored"
+    mv -f "$ignored_paths.anchored" "$ignored_paths"
+  fi
+  /usr/bin/rsync -ac --no-times --delete --delete-excluded --from0 \
+    --exclude=.git --exclude-from="$ignored_paths" \
+    "$repo_root/" "$workspace_path/"
+  if [ -f "$mirrored_index.pending" ]; then
+    mv -f "$mirrored_index.pending" "$mirrored_index"
+  fi
+fi
 
 stable_package=$workspace_path/apple/Packages/ArkDeckKit
 # Some contract fixtures deliberately resolve executables through
@@ -189,7 +347,7 @@ ln -sfn "$scratch_path" "$stable_package/.build"
 # modules instead of spawning a second SwiftPM scratch build. Purge any legacy
 # api-baseline-build scratch so restored caches stop carrying ~1 GB of duplicate
 # checkouts, object files, and index data.
-rm -rf "$cache_root/api-baseline-build" "$stable_package/APIBaseline/.build"
+rm -rf "$cache_root/api-baseline-build" "$cache_root/arkdeck-manual-ui-test-modules" "$stable_package/APIBaseline/.build"
 
 # lockf owns the lock while this inner runner and SwiftPM execute. Keeping the
 # lock descriptor out of the test process prevents a detached child from

@@ -66,13 +66,26 @@ class CandidateRetentionTests(unittest.TestCase):
         kept = [e for e in entries if e not in removed]
         self.assertLessEqual(sum(e["size_in_bytes"] for e in kept), retention.CANDIDATE_BUDGET_BYTES)
 
-    def test_never_deletes_main_or_other_branches_or_unknown_cache_formats(self):
+    def test_never_deletes_latest_main_or_other_branches_or_unknown_cache_formats(self):
         entries = [self.entry(1, branch="main"), self.entry(2, branch="other")]
         forged = self.entry(3)
         forged["ref"] = "refs/heads/agent/other"
         entries += [forged, self.entry(4) | {"key": "unrelated-cache"},
                     self.entry(5) | {"version": None}]
         self.assertEqual(retention.candidate_removals(entries), [])
+
+    def test_prunes_deleted_agent_branches_and_superseded_main_entries(self):
+        entries = [
+            self.entry(1, branch="main", kind="swiftpm", size=800_000_000, image="20261207.1"),
+            self.entry(2, branch="main", kind="swiftpm", size=800_000_000, image="20261207.1"),
+            self.entry(3, branch="main", kind="swiftpm", size=800_000_000, image="20261123.1"),
+            self.entry(4, branch="agent/merged", kind="swiftpm", size=800_000_000),
+            self.entry(5, branch="agent/open", kind="swiftpm", size=800_000_000),
+        ]
+        removed = retention.candidate_removals(
+            entries, active_agent_refs={"refs/heads/agent/open"}
+        )
+        self.assertEqual(sorted(e["id"] for e in removed), [1, 4])
 
     def test_one_oversized_candidate_cannot_evict_all_main_caches(self):
         entry = self.entry(1, size=retention.CANDIDATE_BUDGET_BYTES + 1)

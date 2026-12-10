@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Retain budgeted candidate SwiftPM and Xcode build caches.
+"""Retain budgeted main and candidate SwiftPM and Xcode build caches.
 
-Candidate SwiftPM/Xcode caches retain one entry per branch/format within a
-strict 6 GB budget so paired SwiftPM (~1.0 GB) and Xcode (~0.8 GB) branch
-caches survive across stacked PRs without evicting trusted main caches inside
-GitHub's 10 GB repository cache quota. Trusted main SwiftPM and Xcode caches
-are untouched. Deletion runs only from the separate protected-main workflow.
+Active agent/* candidate caches retain one newest entry per (branch, kind,
+runner image) within a 5.0 GB candidate budget, and caches for deleted/merged
+agent/* branches are removed immediately. Trusted main v2 caches retain one
+newest entry per (kind, runner image) within a 4.2 GB main budget so total
+repository cache usage stays strictly below GitHub's 10 GB quota without LRU
+evicting active baselines. Deletion runs only from the protected-main workflow.
 """
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -15,34 +18,81 @@ from pathlib import Path
 import re
 import subprocess
 
-CANDIDATE_BUDGET_BYTES = 6_000_000_000
+CANDIDATE_BUDGET_BYTES = 5_000_000_000
+MAIN_BUDGET_BYTES = 4_200_000_000
 CANDIDATE_KEY = re.compile(
     r"arkdeck-(?P<kind>swiftpm|xcode)-candidate-v1-(?P<branch>[0-9a-f]{64})-"
     r"(?:Linux|macOS)-(?:X64|ARM64)-xcode-27\.0-"
-    r"(?:mc1-)?(?P<image>image-[A-Za-z0-9._]+-)?[0-9a-f]{64}-[0-9a-f]{40}\Z"
+    r"(?:mc[0-9]+-)?(?P<image>image-[A-Za-z0-9._]+-)?[0-9a-f]{64}-[0-9a-f]{40}\Z"
+)
+MAIN_KEY = re.compile(
+    r"arkdeck-(?P<kind>swiftpm|xcode)-v2-"
+    r"(?:Linux|macOS)-(?:X64|ARM64)-xcode-27\.0-"
+    r"(?:mc[0-9]+-)?(?P<image>image-[A-Za-z0-9._]+-)?[0-9a-f]{64}-[0-9a-f]{40}\Z"
 )
 
 
-def candidate_removals(entries: list[dict]) -> list[dict]:
-    """Only our branch-scoped candidates, newest first under a strict budget."""
-    remove, kept = [], set()
-    remaining = CANDIDATE_BUDGET_BYTES
+def active_agent_branch_refs(repository: str) -> set[str] | None:
+    """Return live refs/heads/agent/* on origin, or None if unreachable."""
+    result = subprocess.run(
+        [
+            "git",
+            "ls-remote",
+            "--heads",
+            f"https://github.com/{repository}.git",
+            "refs/heads/agent/*",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    refs: set[str] = set()
+    for line in result.stdout.splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) == 2 and parts[1].startswith("refs/heads/agent/"):
+            refs.add(parts[1].strip())
+    return refs
+
+
+def candidate_removals(
+    entries: list[dict],
+    *,
+    active_agent_refs: set[str] | None = None,
+) -> list[dict]:
+    """Select superseded/deleted-branch candidate caches and superseded main v2 caches."""
+    remove = []
+    kept_candidates, kept_main = set(), set()
+    remaining_candidates = CANDIDATE_BUDGET_BYTES
+    remaining_main = MAIN_BUDGET_BYTES
     for entry in sorted(entries, key=lambda x: (x["created_at"], x["id"]), reverse=True):
-        match = CANDIDATE_KEY.fullmatch(entry["key"])
         ref, version = entry["ref"], entry.get("version")
-        if not match or not ref.startswith("refs/heads/agent/") or not version:
-            continue
-        if match["branch"] != hashlib.sha256(ref.encode()).hexdigest():
-            continue
-        group = (ref, match["kind"], match["image"] or "", version)
         size = entry.get("size_in_bytes")
-        if not isinstance(size, int) or size < 0:
+        if not version or not isinstance(size, int) or size < 0:
             continue
-        if group in kept or size > remaining:
-            remove.append(entry)
-        else:
-            kept.add(group)
-            remaining -= size
+        candidate_match = CANDIDATE_KEY.fullmatch(entry["key"])
+        if candidate_match and ref.startswith("refs/heads/agent/"):
+            if candidate_match["branch"] != hashlib.sha256(ref.encode()).hexdigest():
+                continue
+            if active_agent_refs is not None and ref not in active_agent_refs:
+                remove.append(entry)
+                continue
+            group = (ref, candidate_match["kind"], candidate_match["image"] or "", version)
+            if group in kept_candidates or size > remaining_candidates:
+                remove.append(entry)
+            else:
+                kept_candidates.add(group)
+                remaining_candidates -= size
+            continue
+        main_match = MAIN_KEY.fullmatch(entry["key"])
+        if main_match and ref == "refs/heads/main":
+            group = (main_match["kind"], main_match["image"] or "", version)
+            if group in kept_main or size > remaining_main:
+                remove.append(entry)
+            else:
+                kept_main.add(group)
+                remaining_main -= size
     return remove
 
 
@@ -83,7 +133,8 @@ def main() -> None:
         text=True,
     )
     entries = [entry for page in json.loads(data) for entry in page["actions_caches"]]
-    selected = candidate_removals(entries)
+    live_agent_refs = active_agent_branch_refs(repository)
+    selected = candidate_removals(entries, active_agent_refs=live_agent_refs)
     print(
         json.dumps(
             {
