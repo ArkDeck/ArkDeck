@@ -550,15 +550,15 @@ final class UIDumpOutlineTreeViewController: NSViewController,
     guard clipSize.width > 0, clipSize.height > 0 else { return }
 
     let rowRect = outlineView.rect(ofRow: row)
+    let cellRect = outlineView.frameOfCell(atColumn: 0, row: row)
     let level = outlineView.level(forRow: row)
     let naturalWidth = estimatedRowWidth(for: item.node, level: level)
-    let indentStart = CGFloat(level) * outlineView.indentationPerLevel
     let rowMidX: CGFloat
     if naturalWidth <= clipSize.width {
       rowMidX = clipSize.width / 2
     } else {
-      let labelSpan = max(80, naturalWidth - indentStart)
-      rowMidX = indentStart + min(labelSpan, clipSize.width) / 2
+      let labelSpan = max(80, naturalWidth - cellRect.minX)
+      rowMidX = cellRect.minX + min(labelSpan, clipSize.width) / 2
     }
 
     let targetX = max(0, rowMidX - clipSize.width / 2)

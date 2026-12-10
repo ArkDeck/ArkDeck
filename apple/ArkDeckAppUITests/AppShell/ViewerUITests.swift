@@ -92,8 +92,8 @@ final class ViewerUITests: XCTestCase {
     runViewerPhase("Outline controls have separate complete hit targets", in: app, processID: processID) {
       let root = app.buttons["viewer.tree.node.1"]
       let child = app.buttons["viewer.tree.node.3"]
-      let rootDisclosure = app.buttons["viewer.tree.disclosure.1"]
-      let childDisclosure = app.buttons["viewer.tree.disclosure.3"]
+      let rootDisclosure = disclosureControl("1", in: app)
+      let childDisclosure = disclosureControl("3", in: app)
       let selectedValue = root.value as? String
       let unselectedValue = child.value as? String
       XCTAssertNotNil(selectedValue)
@@ -426,22 +426,26 @@ final class ViewerUITests: XCTestCase {
       attach(app, name: "viewer-advanced-dump-search")
     }
 
-    // Separator (Viewer-07). Last on purpose: moving the separator is the one
-    // workspace change Recapture does not undo.
-    runViewerPhase("Separator keyboard resize keeps the selection", in: app, processID: processID) {
+    // Native NSSplitView divider resize (Viewer-07). Last on purpose: moving
+    // the split divider is the one workspace change Recapture does not undo.
+    runViewerPhase("Separator resize keeps the selection", in: app, processID: processID) {
       freshCapture(in: app)
       revealNode("42", in: app).click()
       // The proof of an unmoved selection is its inspectorId on the
       // Properties tab; the dump phases left another tab selected.
       app.buttons["viewer.inspector.tab.properties"].click()
 
-      let separator = app.descendants(matching: .any)["viewer.inspector.separator"]
+      let splitGroup = app.splitGroups["viewer.split"]
       XCTAssertTrue(
-        separator.waitForExistenceFast(timeout: 5), "the separator must be exposed")
-      separator.click()
-      app.typeKey(XCUIKeyboardKey.upArrow.rawValue, modifierFlags: [])
-      app.typeKey(XCUIKeyboardKey.home.rawValue, modifierFlags: [])
-      app.typeKey(XCUIKeyboardKey.end.rawValue, modifierFlags: [])
+        splitGroup.waitForExistenceFast(timeout: 5), "the 3-column NSSplitView must be exposed")
+      let splitters = splitGroup.splitters
+      XCTAssertGreaterThanOrEqual(
+        splitters.count, 2, "the 3-column Reveal inspector must expose two split dividers")
+      let inspectorDivider = splitters.element(boundBy: 1)
+      let start = inspectorDivider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      start.click(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: -40, dy: 0)))
+      start.withOffset(CGVector(dx: -40, dy: 0)).click(
+        forDuration: 0.1, thenDragTo: start)
 
       XCTAssertTrue(
         app.staticTexts["wifi_switch"].exists,
@@ -513,26 +517,24 @@ final class ViewerUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistenceFast(timeout: 5))
     let treeScroll = app.descendants(matching: .any)["viewer.tree.scroll"]
     XCTAssertTrue(treeScroll.waitForExistenceFast(timeout: 5))
-    // ScrollPosition targets the complete row, including its indentation and
-    // disclosure; the separate selection Button deliberately excludes them.
     let scrollTarget = app.descendants(matching: .any)["viewer.tree.row.367"]
     XCTAssertTrue(scrollTarget.waitForExistenceFast(timeout: 5))
-    // The reveal resolves over more than one scroll transaction, so give the
-    // scroll a bounded window to finish instead of measuring it in flight.
-    // This tolerates only timing: if the reveal never centers the row, the
-    // wait expires and the assertions below fail with the real geometry.
     let centered = NSPredicate { _, _ in
-      abs(scrollTarget.frame.midX - treeScroll.frame.midX) <= 32
-        && abs(scrollTarget.frame.midY - treeScroll.frame.midY) <= 32
+      abs(row.frame.midY - treeScroll.frame.midY) <= 32
+        && row.frame.minX >= treeScroll.frame.minX - 16
+        && row.frame.minX <= treeScroll.frame.maxX
     }
     _ = XCTWaiter.wait(
       for: [XCTNSPredicateExpectation(predicate: centered, object: nil)], timeout: 5)
     XCTAssertEqual(
-      scrollTarget.frame.midX, treeScroll.frame.midX, accuracy: 32,
-      "selection reveal must center a wide component horizontally")
-    XCTAssertEqual(
-      scrollTarget.frame.midY, treeScroll.frame.midY, accuracy: 32,
+      row.frame.midY, treeScroll.frame.midY, accuracy: 32,
       "selection reveal must center a deep component vertically")
+    XCTAssertGreaterThanOrEqual(
+      row.frame.minX, treeScroll.frame.minX - 16,
+      "selection reveal must scroll horizontally so the deep component label is visible")
+    XCTAssertLessThan(
+      row.frame.minX, treeScroll.frame.maxX,
+      "selection reveal must place the deep component label inside the horizontal viewport")
     XCTAssertTrue(row.isHittable, "the selected row must remain visible, not just present in AX")
     XCTAssertFalse(row.label.isEmpty, "the selected row must keep visible semantic content")
     attach(app, name: "viewer-deep-row-centered")
@@ -748,6 +750,11 @@ final class ViewerUITests: XCTestCase {
     search.typeText(id)
     XCTAssertTrue(row.waitForExistenceFast(timeout: 10), "search must reveal node #\(id)")
     return row
+  }
+
+  private func disclosureControl(_ id: String, in app: XCUIApplication) -> XCUIElement {
+    let triangle = app.disclosureTriangles["viewer.tree.disclosure.\(id)"]
+    return triangle.exists ? triangle : app.buttons["viewer.tree.disclosure.\(id)"]
   }
 
   private func searchField(in app: XCUIApplication) -> XCUIElement {

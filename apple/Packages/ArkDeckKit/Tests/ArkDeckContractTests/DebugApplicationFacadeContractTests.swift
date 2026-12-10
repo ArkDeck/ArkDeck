@@ -639,7 +639,7 @@ final class DebugApplicationFacadeContractTests: XCTestCase {
     XCTAssertTrue(view.contains("model.prepareRemoteNativeLibrary("))
     XCTAssertTrue(view.contains("RemoteBuildSourceApplicationFacade.make()"))
     XCTAssertTrue(view.contains("DebugRemoteBuildBrowserSheet"))
-    XCTAssertTrue(view.contains("SettingsLink"))
+    XCTAssertTrue(view.contains("ArkDeckWindowRouter.shared.openSettings()"))
     XCTAssertTrue(view.contains("model.submitNativeLibrary(preparation)"))
     XCTAssertTrue(view.contains("model.nativeLibraryFeedbackMatches("))
     XCTAssertTrue(view.contains("private let verificationProfile = \"hashProcessAndMaps\""))

@@ -135,7 +135,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
       return
     }
 
-    let restored = window.setFrameUsingName("ArkDeckMainWindow")
+    let skipAutosave = ProcessInfo.processInfo.arguments.contains("--ui-test-reset-shell-selection")
+    let restored = skipAutosave ? false : window.setFrameUsingName("ArkDeckMainWindow")
     if !restored {
       let targetSize = CGSize(width: 1180, height: 760)
       if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
@@ -149,7 +150,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         window.center()
       }
     }
-    window.setFrameAutosaveName("ArkDeckMainWindow")
+    if !skipAutosave {
+      window.setFrameAutosaveName("ArkDeckMainWindow")
+    }
   }
 
   private func configureToolbarControls() {

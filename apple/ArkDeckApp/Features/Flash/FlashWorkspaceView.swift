@@ -93,21 +93,14 @@ struct FlashWorkspaceView: View {
       FlashMaintenanceView(model: model, jobs: runtimeHistory.jobs)
       flashDetails
     }
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button {
+    .registerWorkspaceCommands(
+      refresh: WorkspaceKeyboardAction(
+        title: flashText("flash.action.refresh"),
+        isEnabled: !(model.isRefreshing || model.isPreparingPlan || isRuntimeHistoryRefreshing),
+        perform: {
           model.refresh()
           onRefreshRuntimeHistory()
-        } label: {
-          Label(flashText("flash.action.refresh"), systemImage: "arrow.clockwise")
-        }
-        .labelStyle(.iconOnly)
-        .help(flashText("flash.action.refresh"))
-        .accessibilityLabel(flashText("flash.action.refresh"))
-        .accessibilityIdentifier("flash.refresh")
-        .disabled(model.isRefreshing || model.isPreparingPlan || isRuntimeHistoryRefreshing)
-      }
-    }
+        }))
     .task(id: model.isSubmitting) {
       guard model.isSubmitting else {
         if model.submission != nil || model.submissionFailure != nil {
