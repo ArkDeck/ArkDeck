@@ -19,7 +19,7 @@ CANDIDATE_BUDGET_BYTES = 6_000_000_000
 CANDIDATE_KEY = re.compile(
     r"arkdeck-(?P<kind>swiftpm|xcode)-candidate-v1-(?P<branch>[0-9a-f]{64})-"
     r"(?:Linux|macOS)-(?:X64|ARM64)-xcode-27\.0-"
-    r"(?:mc1-)?(?:image-[A-Za-z0-9._]+-)?[0-9a-f]{64}-[0-9a-f]{40}\Z"
+    r"(?:mc1-)?(?P<image>image-[A-Za-z0-9._]+-)?[0-9a-f]{64}-[0-9a-f]{40}\Z"
 )
 
 
@@ -34,7 +34,7 @@ def candidate_removals(entries: list[dict]) -> list[dict]:
             continue
         if match["branch"] != hashlib.sha256(ref.encode()).hexdigest():
             continue
-        group = (ref, match["kind"], version)
+        group = (ref, match["kind"], match["image"] or "", version)
         size = entry.get("size_in_bytes")
         if not isinstance(size, int) or size < 0:
             continue

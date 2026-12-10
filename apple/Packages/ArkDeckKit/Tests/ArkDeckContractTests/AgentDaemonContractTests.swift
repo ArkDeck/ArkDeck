@@ -6285,10 +6285,14 @@ final class ManualUIFlashBridgeContractTests: XCTestCase {
       try? FileManager.default.removeItem(at: unrelated)
     }
 
+    let moduleCache = try ManualUIFlashFixtures.sharedModuleCache()
     let errors = Pipe()
     let process = Process()
     process.executableURL = URL(filePath: "/usr/bin/xcrun")
-    process.arguments = ["swift", driverURL.path, "--validate-xpc-interface"]
+    process.arguments = [
+      "swift", "-module-cache-path", moduleCache.path,
+      driverURL.path, "--validate-xpc-interface",
+    ]
     process.standardOutput = FileHandle.nullDevice
     process.standardError = errors
     try process.run()

@@ -166,19 +166,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: a-d
+          - shard: a-c
             mode: --skip
-            pattern: ArkDeckContractTests\.[E-Z]
+            pattern: ArkDeckContractTests\.[D-Z]
             primary: "true"
-            run-release-tests: "false"
-          - shard: e-o
-            mode: --filter
-            pattern: ArkDeckContractTests\.[E-O]
-            primary: "false"
             run-release-tests: "true"
-          - shard: p-z
+          - shard: d-l
             mode: --filter
-            pattern: ArkDeckContractTests\.[P-Z]
+            pattern: ArkDeckContractTests\.[D-L]
+            primary: "false"
+            run-release-tests: "false"
+          - shard: m-z
+            mode: --filter
+            pattern: ArkDeckContractTests\.[M-Z]
             primary: "false"
             run-release-tests: "false"
     env:
@@ -322,23 +322,23 @@ jobs:
       - name: Prune redundant SwiftPM bare-repository mirror before upload
         if: >-
           success() &&
-          matrix.primary == 'true' &&
           steps.cache-scope.outputs.can-save == 'true' &&
           steps.swift-build-cache.outputs.cache-hit != 'true' &&
-          (github.ref == 'refs/heads/main' ||
+          ((github.ref == 'refs/heads/main' && matrix.primary == 'true') ||
             !contains(steps.swift-build-cache.outputs.cache-matched-key, format('-mc1-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
         run: rm -rf "$RUNNER_TEMP/arkdeck-swiftpm/dependencies/repositories"
 
-      # Main always refreshes the baseline build cache. Agent branches save a
-      # candidate entry only when no warm same-image + same-manifest mc1 cache
-      # was matched, avoiding a 40-50s 1 GB re-upload after an incremental build.
+      # Main's primary shard always refreshes the baseline build cache. Any
+      # shard whose runner image build lacks a warm same-image + same-manifest
+      # mc1 cache also populates that image's entry (with continue-on-error
+      # absorbing duplicate-key races across sibling shards), preventing 130s
+      # cross-image C/SDK rebuilds during GitHub runner image rollouts.
       - name: Save successful stable SwiftPM cache
         if: >-
           success() &&
-          matrix.primary == 'true' &&
           steps.cache-scope.outputs.can-save == 'true' &&
           steps.swift-build-cache.outputs.cache-hit != 'true' &&
-          (github.ref == 'refs/heads/main' ||
+          ((github.ref == 'refs/heads/main' && matrix.primary == 'true') ||
             !contains(steps.swift-build-cache.outputs.cache-matched-key, format('-mc1-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)

@@ -441,19 +441,19 @@ def validate_automatic_check_contract(
         "python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py",
         "        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true'\n"
         "        run: python3 hack/release/test_build_macos_release.py\n",
-        "          - shard: a-d\n"
+        "          - shard: a-c\n"
         "            mode: --skip\n"
-        "            pattern: ArkDeckContractTests\\.[E-Z]\n"
+        "            pattern: ArkDeckContractTests\\.[D-Z]\n"
         '            primary: "true"\n'
-        '            run-release-tests: "false"\n'
-        "          - shard: e-o\n"
-        "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[E-O]\n"
-        '            primary: "false"\n'
         '            run-release-tests: "true"\n'
-        "          - shard: p-z\n"
+        "          - shard: d-l\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[P-Z]\n"
+        "            pattern: ArkDeckContractTests\\.[D-L]\n"
+        '            primary: "false"\n'
+        '            run-release-tests: "false"\n'
+        "          - shard: m-z\n"
+        "            mode: --filter\n"
+        "            pattern: ArkDeckContractTests\\.[M-Z]\n"
         '            primary: "false"\n'
         '            run-release-tests: "false"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is
@@ -487,7 +487,6 @@ def validate_automatic_check_contract(
         '"$mode" "$pattern"',
         "        if: >-\n"
         "          success() &&\n"
-        "          matrix.primary == 'true' &&\n"
         "          steps.cache-scope.outputs.can-save == 'true' &&\n"
         "          steps.swift-build-cache.outputs.cache-hit != 'true' &&\n",
         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",

@@ -19,8 +19,18 @@ enum ManualUIFlashFixtureError: Error, CustomStringConvertible {
 /// Shared support for the contract tests that exercise
 /// `tools/experiments/manual_ui_flash/manual_ui_flash.swift`.
 enum ManualUIFlashFixtures {
+  private static var cacheBaseDirectory: URL {
+    if let configured = ProcessInfo.processInfo.environment["ARKDECK_SWIFTPM_CACHE_ROOT"]?
+      .trimmingCharacters(in: .whitespacesAndNewlines),
+      !configured.isEmpty
+    {
+      return URL(filePath: configured, directoryHint: .isDirectory).standardizedFileURL
+    }
+    return FileManager.default.temporaryDirectory
+  }
+
   private static func ensureOwnerPrivateDirectory(named name: String) throws -> URL {
-    let directory = FileManager.default.temporaryDirectory
+    let directory = cacheBaseDirectory
       .appending(path: name, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true,
@@ -28,9 +38,20 @@ enum ManualUIFlashFixtures {
     var status = stat()
     guard directory.path.withCString({ lstat($0, &status) }) == 0,
       status.st_mode & S_IFMT == S_IFDIR,
-      status.st_uid == geteuid(),
-      status.st_mode & (S_IRWXG | S_IRWXO) == 0
+      status.st_uid == geteuid()
     else {
+      throw ManualUIFlashFixtureError.moduleCacheNotOwnerPrivate(directory.path)
+    }
+    if status.st_mode & (S_IRWXG | S_IRWXO) != 0 {
+      _ = directory.path.withCString { chmod($0, 0o700) }
+      guard directory.path.withCString({ lstat($0, &status) }) == 0,
+        status.st_mode & S_IFMT == S_IFDIR,
+        status.st_uid == geteuid()
+      else {
+        throw ManualUIFlashFixtureError.moduleCacheNotOwnerPrivate(directory.path)
+      }
+    }
+    guard status.st_mode & (S_IRWXG | S_IRWXO) == 0 else {
       throw ManualUIFlashFixtureError.moduleCacheNotOwnerPrivate(directory.path)
     }
     return directory
