@@ -365,15 +365,26 @@ final class DeviceCandidatesContractTests: XCTestCase {
     let source = try String(
       contentsOf: repository.appending(path: "apple/ArkDeckApp/App/ArkDeckApp.swift"),
       encoding: .utf8)
+    let shellSource = try String(
+      contentsOf: repository.appending(path: "apple/ArkDeckApp/App/ArkDeckShellState.swift"),
+      encoding: .utf8)
+    let windowSource = try String(
+      contentsOf: repository.appending(path: "apple/ArkDeckApp/App/MainWindowController.swift"),
+      encoding: .utf8)
+    let splitSource = try String(
+      contentsOf: repository.appending(path: "apple/ArkDeckApp/App/MainSplitViewController.swift"),
+      encoding: .utf8)
     let deviceSource = try String(
       contentsOf: repository.appending(
         path: "apple/ArkDeckApp/Features/Devices/DeviceWorkspace.swift"),
       encoding: .utf8)
     let storeStart = try XCTUnwrap(
-      source.range(of: "private final class ArkDeckAppModelStore")?.lowerBound)
-    let storeEnd = try XCTUnwrap(
-      source.range(of: "@main", range: storeStart..<source.endIndex)?.lowerBound)
-    let startup = String(source[storeStart..<storeEnd])
+      source.range(of: "final class ArkDeckAppModelStore")?.lowerBound)
+    let initStart = try XCTUnwrap(
+      source.range(of: "init() {", range: storeStart..<source.endIndex)?.lowerBound)
+    let initEnd = try XCTUnwrap(
+      source.range(of: "func requestTraceWorkspace()", range: initStart..<source.endIndex)?.lowerBound)
+    let startup = String(source[initStart..<initEnd])
 
     XCTAssertTrue(startup.contains("deviceList.refreshForStartup()"))
     for nonCritical in [
@@ -393,16 +404,21 @@ final class DeviceCandidatesContractTests: XCTestCase {
     }
 
     let secondaryStart = try XCTUnwrap(
-      source.range(of: ".task(id: deviceList.startupInformationReady) {")?.upperBound)
+      shellSource.range(
+        of: "guard self.models.deviceList.startupInformationReady, !self.startupCompleted else { return }"
+      )?.lowerBound)
     let secondaryEnd = try XCTUnwrap(
-      source.range(of: ".alert(", range: secondaryStart..<source.endIndex)?.lowerBound)
-    let secondary = String(source[secondaryStart..<secondaryEnd])
-    XCTAssertTrue(secondary.contains("guard deviceList.startupInformationReady else { return }"))
+      shellSource.range(
+        of: "self.models.deviceList.startLiveObservation()",
+        range: secondaryStart..<shellSource.endIndex
+      )?.upperBound)
+    let secondary = String(shellSource[secondaryStart..<secondaryEnd])
+    XCTAssertTrue(secondary.contains("guard self.models.deviceList.startupInformationReady"))
     XCTAssertTrue(secondary.contains("await Task.yield()"))
-    XCTAssertTrue(secondary.contains("runtimeHistory.refresh()"))
-    XCTAssertTrue(secondary.contains("autoUpdate.startup()"))
+    XCTAssertTrue(secondary.contains("self.models.runtimeHistory.refresh()"))
+    XCTAssertTrue(secondary.contains("self.models.autoUpdate.startup()"))
     XCTAssertTrue(secondary.contains("ApplicationIconChoice.applyStoredSelection()"))
-    XCTAssertTrue(secondary.contains("refreshVisibleProjection(for: storedSelection)"))
+    XCTAssertTrue(secondary.contains("self.refreshVisibleProjection(for: self.selection)"))
     XCTAssertTrue(deviceSource.contains("Task(priority: .userInitiated) { @concurrent [weak self] in"))
     XCTAssertTrue(
       deviceSource.contains(
@@ -429,7 +445,7 @@ final class DeviceCandidatesContractTests: XCTestCase {
     }
 
     let updaterStart = try XCTUnwrap(
-      source.range(of: "private final class AutoUpdateViewModel")?.lowerBound)
+      source.range(of: "final class AutoUpdateViewModel")?.lowerBound)
     let updaterEnd = try XCTUnwrap(
       source.range(
         of: "private struct FinderUpdateArtifactRevealer", range: updaterStart..<source.endIndex)?
@@ -443,34 +459,26 @@ final class DeviceCandidatesContractTests: XCTestCase {
     XCTAssertFalse(
       updater[updaterInitStart..<updaterFactoryStart].contains(
         "AutoUpdateApplicationFacade.make()"),
-      "the updater must not scan storage and diagnostics while SwiftUI constructs the App")
+      "the updater must not scan storage and diagnostics while AppKit constructs the App")
     XCTAssertTrue(updater[updaterFactoryStart..<updaterStartupStart].contains("AutoUpdateApplicationFacade.make()"))
     XCTAssertTrue(updater[updaterStartupStart...].contains("Task(priority: .utility)"))
     XCTAssertTrue(updater[updaterStartupStart...].contains("await Self.makeService()"))
 
-    // macOS 27 Observation scopes updates to the properties each boundary
-    // actually reads. Device discovery remains a Shell dependency because it
-    // owns first-screen rows; history, recovery and update changes terminate
-    // in smaller child views instead of invalidating the whole split view.
-    XCTAssertTrue(source.contains("@Observable\nprivate final class ArkDeckAppModelStore"))
-    XCTAssertTrue(source.contains("@State private var models: ArkDeckAppModelStore"))
-    XCTAssertTrue(source.contains("_models = State(initialValue: store)"))
+    // macOS 27 Observation scopes updates to the properties each AppKit/SwiftUI
+    // boundary actually reads without legacy ObservableObject invalidation.
+    XCTAssertTrue(source.contains("@Observable\nfinal class ArkDeckAppModelStore"))
+    XCTAssertTrue(shellSource.contains("@Observable\nfinal class ArkDeckShellController"))
     XCTAssertFalse(source.contains("@StateObject private var models"))
-    XCTAssertTrue(source.contains("private struct RuntimeHistoryJobInspector: View"))
-    XCTAssertTrue(source.contains("private struct RuntimeRecoveryBanner: View"))
-    XCTAssertTrue(source.contains("private struct UpdateAttentionToolbarContent: ToolbarContent"))
-    let shellStart = try XCTUnwrap(
-      source.range(of: "private struct AppShellView: View")?.lowerBound)
-    let shellEnd = try XCTUnwrap(
-      source.range(of: "private struct SettingsSceneLoader", range: shellStart..<source.endIndex)?
-        .lowerBound)
-    let shell = String(source[shellStart..<shellEnd])
+    XCTAssertTrue(splitSource.contains("GlobalJobInspectorHostController"))
+    XCTAssertTrue(splitSource.contains("WorkspaceTopBannersView"))
+    XCTAssertTrue(windowSource.contains("app.toolbar.updateAttention"))
     for broadObservation in [
       "@ObservedObject private var autoUpdate",
       "@ObservedObject private var runtimeHistory",
       "@ObservedObject private var deviceList",
     ] {
-      XCTAssertFalse(shell.contains(broadObservation), broadObservation)
+      XCTAssertFalse(source.contains(broadObservation), broadObservation)
+      XCTAssertFalse(shellSource.contains(broadObservation), broadObservation)
     }
     XCTAssertTrue(deviceSource.contains("@Observable\nfinal class DeviceListViewModel"))
 
@@ -494,15 +502,15 @@ final class DeviceCandidatesContractTests: XCTestCase {
     XCTAssertTrue(deviceSource.contains("candidate.deviceInformation?.name"))
 
     let demandStart = try XCTUnwrap(
-      source.range(
-        of: "private func refreshVisibleProjection(for storageValue:")?.lowerBound)
+      shellSource.range(
+        of: "func refreshVisibleProjection(for targetSelection:")?.lowerBound)
     let demandEnd = try XCTUnwrap(
-      source.range(of: "private var detailTitle:", range: demandStart..<source.endIndex)?
+      shellSource.range(of: "private func cancelAuthorizationWaitIfLeaving", range: demandStart..<shellSource.endIndex)?
         .lowerBound)
-    let demand = String(source[demandStart..<demandEnd])
+    let demand = String(shellSource[demandStart..<demandEnd])
     for visibleRefresh in [
-      "hdcDiagnostics.refresh()",
-      "overviewCapabilities.refresh()",
+      "refreshHDCDiagnostics()",
+      "refreshOverviewCapabilities()",
       "runtimeHistory.refresh()",
       "flashWorkspace.refresh()",
       "uiDumpWorkspace.refresh()",

@@ -470,6 +470,7 @@ final class UIDumpThreeColumnSplitController: NSSplitViewController {
 
     splitView.isVertical = true
     splitView.dividerStyle = .thin
+    splitView.setAccessibilityIdentifier("viewer.split")
     if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
       splitView.autosaveName = "ArkDeckUIDumpThreeColumnSplit"
     }

@@ -1,87 +1,51 @@
 import SwiftUI
 
-/// The App's shared visual vocabulary.
+/// The App's shared native macOS visual vocabulary.
 ///
-/// Every workspace used to derive its own container, section header, chip and
-/// key/value idiom: `FlashWorkspaceSurface` (18pt inset, radius 12), `DebugCard`
-/// (GroupBox + headline label), `HDCStatusView.section` (headline + divider,
-/// gap 10), `DeviceDetailView.deviceSectionHeader` (subheadline + divider,
-/// gap 7) and bare `GroupBox` in Trace, Flash's own details tree and Settings.
-/// Four idioms with five sets of metrics read as five different products
-/// inside one window.
-///
-/// The numbers below are the metrics table in
-/// `docs/design/macos-ux-interaction-spec.md` §2 crossed with the concrete
-/// values `docs/design/prototype.html` uses for the same roles. Where they
-/// disagree the spec wins, because it is the higher authority; where the spec
-/// only gives a range the prototype picks the point inside it.
+/// Used by retained SwiftUI workspaces (`Overview`, `Flash`, `Settings`) and
+/// compact inspector panels embedded inside the AppKit `NSSplitViewController`
+/// shell via `NSHostingController`. Uses AppKit semantic colors
+/// (`windowBackgroundColor`, `controlBackgroundColor`, `separatorColor`) and
+/// restrained desktop spacing and radii.
 enum WorkspaceMetrics {
   // MARK: Page
 
-  /// `.page{padding:20px 24px 28px}` — the spec's 20–24 content inset, with the
-  /// extra bottom inset that keeps the last row clear of the Job inspector.
-  static let pageInsetHorizontal: CGFloat = 24
-  static let pageInsetTop: CGFloat = 20
-  static let pageInsetBottom: CGFloat = 28
+  static let pageInsetHorizontal: CGFloat = 18
+  static let pageInsetTop: CGFloat = 14
+  static let pageInsetBottom: CGFloat = 20
 
-  /// `.page{gap:20}` — the spec's 20–24 "gap between sections".
-  static let sectionGap: CGFloat = 20
-  /// `.grid2{gap:16}` — between peer blocks inside one section.
-  static let blockGap: CGFloat = 16
-  /// `.card{gap:10}` — the spec's 8–10 "gap inside a section".
-  static let contentGap: CGFloat = 10
+  static let sectionGap: CGFloat = 14
+  static let blockGap: CGFloat = 12
+  static let contentGap: CGFloat = 8
   /// Between a control and the label it belongs to.
   static let tightGap: CGFloat = 6
-  /// `.kv{gap:4px 14px}` — between rows of one key/value list.
+  /// Between rows of one key/value list.
   static let rowGap: CGFloat = 4
 
   // MARK: Containers
 
-  /// `.card{padding:14px 16px}`.
-  static let cardPaddingHorizontal: CGFloat = 16
-  static let cardPaddingVertical: CGFloat = 14
-  /// Concentric radii, outermost first: a container is 11, a box inset in it is
-  /// 9, a control inside that is 7. The spec's "container radius 10, inner
-  /// control radius 6–8, obey concentric corners".
-  static let cardRadius: CGFloat = 11
-  static let insetRadius: CGFloat = 9
-  static let controlRadius: CGFloat = 7
-  /// `.okbox`/`.impact` and other tinted notices: `padding:8px 12px`–`10px 12px`.
-  static let noticePaddingHorizontal: CGFloat = 12
-  static let noticePaddingVertical: CGFloat = 9
+  static let cardPaddingHorizontal: CGFloat = 12
+  static let cardPaddingVertical: CGFloat = 10
+  /// Restrained native macOS concentric corner radii.
+  static let cardRadius: CGFloat = 8
+  static let insetRadius: CGFloat = 6
+  static let controlRadius: CGFloat = 5
+  static let noticePaddingHorizontal: CGFloat = 10
+  static let noticePaddingVertical: CGFloat = 8
 
-  /// `.device-section h2{padding-bottom:7px}` — title to its hairline rule.
-  static let sectionHeaderGap: CGFloat = 7
+  static let sectionHeaderGap: CGFloat = 6
 
   // MARK: Rows and columns
 
-  /// `.kv{gap:4px 14px}` — key column to value column.
-  static let keyColumnGap: CGFloat = 14
-  /// `.nav button{min-height:32px}`, and the spec's "navigation row 32".
-  static let navigationRowHeight: CGFloat = 32
-  /// `.drawer .bar{min-height:36px}`, and the spec's collapsed Job inspector 36.
-  static let jobInspectorBarHeight: CGFloat = 36
+  static let keyColumnGap: CGFloat = 12
+  static let navigationRowHeight: CGFloat = 28
+  static let jobInspectorBarHeight: CGFloat = 30
 
   // MARK: Widths
 
-  /// The width at which a two-column workspace body folds into one column,
-  /// measured on the *content* width the columns are given rather than on the
-  /// window. The prototype folds `.grid2` at a 1100pt viewport and
-  /// `.device-layout` at 980; with a 232–300pt sidebar and a 24pt inset either
-  /// side, both land near 720pt of content.
   static let twoColumnBreakpoint: CGFloat = 720
-  /// One measure for every workspace body. `.device-layout` in the prototype
-  /// caps at 920; Flash, Device and Trace each used to pick their own (760 /
-  /// 960 / 1000), which is why the same window felt like three products. At
-  /// the 1180pt reference the detail pane is ~926pt, so this fills the pane
-  /// instead of leaving a dead column, and still bounds the measure on a
-  /// maximised display.
-  static let pageMaxWidth: CGFloat = 920
-  /// A paragraph's own measure. `.flash-impact{max-width:470px}` and the
-  /// prototype's other prose blocks stay short even when the page is wide.
+  static let pageMaxWidth: CGFloat = 960
   static let proseMaxWidth: CGFloat = 620
-  /// `.device-layout{grid-template-columns:minmax(280px,.82fr) minmax(420px,1.18fr)}` —
-  /// the leading column's share of a two-column device detail.
   static let splitLeadingColumnRatio: CGFloat = 0.82 / 2.0
 }
 
@@ -206,6 +170,7 @@ struct WorkspacePage<Content: View>: View {
       .padding(.bottom, WorkspaceMetrics.pageInsetBottom)
       .frame(maxWidth: .infinity, alignment: .topLeading)
     }
+    .background(Color(nsColor: .windowBackgroundColor))
   }
 }
 

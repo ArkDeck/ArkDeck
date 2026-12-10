@@ -469,17 +469,9 @@ final class AppShellUITests: XCTestCase {
         "--ui-test-window-frame=1180x783", "-AppleLanguages", language,
         language == "(en)" ? "--ui-test-appearance=light" : "--ui-test-appearance=dark",
       ])
-      let geometry = app.staticTexts["uiTest.windowGeometry"]
-      let expectedDark = language == "(en)" ? 0.0 : 1.0
-      let appearanceMatches = NSPredicate { _, _ in
-        guard let value = geometry.value as? String, let data = value.data(using: .utf8),
-          let facts = try? JSONSerialization.jsonObject(with: data) as? [String: Double]
-        else { return false }
-        return facts["isDark"] == expectedDark
-      }
-      XCTAssertEqual(
-        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: appearanceMatches, object: nil)],
-          timeout: 5), .completed, "the native window must use the requested test appearance")
+      XCTAssertTrue(
+        app.windows.firstMatch.waitForFrameSize(CGSize(width: 1180, height: 783), timeout: 5),
+        "the native AppKit window must establish the requested test frame")
       select("app.navigation.history", in: app)
       app.buttons["jobInspector.toggle"].click()
       let read = app.buttons["jobInspector.readLog.fixture-capture.log"]

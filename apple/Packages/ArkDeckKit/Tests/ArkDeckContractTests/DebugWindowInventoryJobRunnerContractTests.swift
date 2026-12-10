@@ -40,9 +40,8 @@ final class DebugWindowInventoryJobRunnerContractTests: XCTestCase {
 
     let app = try String(
       contentsOf: repository.appending(path: "apple/ArkDeckApp/App/ArkDeckApp.swift"), encoding: .utf8)
-    XCTAssertTrue(
-      app.contains(
-        "OverviewCapabilityApplicationFacade.make(\n      windowInventory: DebugWindowInventoryJobRunner())"))
+    XCTAssertTrue(app.contains("OverviewCapabilityApplicationFacade.make("))
+    XCTAssertTrue(app.contains("windowInventory: DebugWindowInventoryJobRunner()"))
   }
 
   func testOverviewTraceDispositionsMirrorTheProviderWireValues() {
