@@ -65,6 +65,9 @@
 		G200000000000000000005 /* DiagnosticsLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = G200000000000000000006 /* DiagnosticsLocalization.swift */; };
 		G200000000000000000007 /* DiagnosticsLocalizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = G200000000000000000008 /* DiagnosticsLocalizable.xcstrings */; };
 		A100000000000000000000C0 /* UIDumpWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C2 /* UIDumpWorkspaceView.swift */; };
+		A30000000000000000000011 /* UIDumpScreenshotStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000021 /* UIDumpScreenshotStageView.swift */; };
+		A30000000000000000000012 /* UIDumpOutlineTreeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000022 /* UIDumpOutlineTreeViewController.swift */; };
+		A30000000000000000000013 /* UIDumpSplitWorkspaceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000023 /* UIDumpSplitWorkspaceController.swift */; };
 		A100000000000000000000E2 /* ViewerLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E3 /* ViewerLocalization.swift */; };
 		A100000000000000000000C1 /* UIDumpLocalizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C3 /* UIDumpLocalizable.xcstrings */; };
 		B10000000000000000000001 /* TraceWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* TraceWorkspaceView.swift */; };
@@ -156,6 +159,9 @@
 		G200000000000000000006 /* DiagnosticsLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsLocalization.swift; sourceTree = "<group>"; };
 		G200000000000000000008 /* DiagnosticsLocalizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = DiagnosticsLocalizable.xcstrings; sourceTree = "<group>"; };
 		A100000000000000000000C2 /* UIDumpWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIDumpWorkspaceView.swift; sourceTree = "<group>"; };
+		A30000000000000000000021 /* UIDumpScreenshotStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIDumpScreenshotStageView.swift; sourceTree = "<group>"; };
+		A30000000000000000000022 /* UIDumpOutlineTreeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIDumpOutlineTreeViewController.swift; sourceTree = "<group>"; };
+		A30000000000000000000023 /* UIDumpSplitWorkspaceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIDumpSplitWorkspaceController.swift; sourceTree = "<group>"; };
 		A100000000000000000000E3 /* ViewerLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerLocalization.swift; sourceTree = "<group>"; };
 		A100000000000000000000C3 /* UIDumpLocalizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = UIDumpLocalizable.xcstrings; sourceTree = "<group>"; };
 		B10000000000000000000005 /* TraceWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceWorkspaceView.swift; sourceTree = "<group>"; };
@@ -414,6 +420,9 @@
 			isa = PBXGroup;
 			children = (
 				A100000000000000000000C2 /* UIDumpWorkspaceView.swift */,
+				A30000000000000000000021 /* UIDumpScreenshotStageView.swift */,
+				A30000000000000000000022 /* UIDumpOutlineTreeViewController.swift */,
+				A30000000000000000000023 /* UIDumpSplitWorkspaceController.swift */,
 				A100000000000000000000E3 /* ViewerLocalization.swift */,
 			);
 			path = Features/UIDump;
@@ -710,6 +719,9 @@
 				A100000000000000000000AA /* FlashRuntimeActivityView.swift in Sources */,
 				A100000000000000000000AB /* GlobalJobInspectorView.swift in Sources */,
 				A100000000000000000000C0 /* UIDumpWorkspaceView.swift in Sources */,
+				A30000000000000000000011 /* UIDumpScreenshotStageView.swift in Sources */,
+				A30000000000000000000012 /* UIDumpOutlineTreeViewController.swift in Sources */,
+				A30000000000000000000013 /* UIDumpSplitWorkspaceController.swift in Sources */,
 				G100000000000000000001 /* DeviceWorkspaceView.swift in Sources */,
 				G200000000000000000001 /* DiagnosticsWorkspaceView.swift in Sources */,
 				G200000000000000000003 /* DiagnosticsWorkspaceViewModel.swift in Sources */,

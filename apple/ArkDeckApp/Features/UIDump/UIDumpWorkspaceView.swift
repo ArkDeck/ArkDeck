@@ -1,561 +1,25 @@
-import ArkDeckClientKit
 import AppKit
+import ArkDeckClientKit
 import Observation
 import SwiftUI
 
-/// A Job-bound inspection surface. It deliberately has no command, argv,
-/// remote-path, Recipe, or parameter-policy input.
-struct UIDumpWorkspaceView: View {
-  private static let treeRowHeight: CGFloat = 26
-  private static let treeRowSpacing: CGFloat = 1
-  private static let treeVerticalPadding: CGFloat = 6
-
+/// SwiftUI bridge for `UIDumpSplitWorkspaceController`.
+///
+/// Primary shell hosting (`WorkspaceContainerViewController`) instantiates
+/// `UIDumpSplitWorkspaceController` directly as a native AppKit child
+/// controller; this representable preserves compatibility for any SwiftUI route.
+struct UIDumpWorkspaceView: NSViewControllerRepresentable {
   var model: UIDumpWorkspaceViewModel
-  @FocusState private var separatorFocused: Bool
-  @State private var treeScrollPosition = ScrollPosition()
-  /// The vertical offset the in-flight selection reveal must end on, or nil
-  /// when no reveal is pending. The reveal's two scroll requests race row
-  /// realisation, so the scroll geometry callback below keeps re-asserting
-  /// this target until the observed offset actually reaches it; a user
-  /// gesture or a changed row set retires it instead.
-  @State private var pendingTreeRevealOffsetY: CGFloat?
-  @State private var workspaceWidth: CGFloat = 0
-  @State private var screenshotAvailableSize = CGSize.zero
-  @State private var inspectorAvailableHeight: CGFloat = 0
-  @State private var treeViewportSize = CGSize.zero
-  @State private var didRevealInitialTreeSelection = false
 
-  var body: some View {
-    VStack(spacing: 0) {
-      toolbar
-      Divider()
-      if model.isOpeningHistoryCapture {
-        ProgressView {
-          Text("history.loading", tableName: "HistoryLocalizable")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityIdentifier("viewer.history.loading")
-      } else if let capture = model.capture {
-        if workspaceWidth >= 880 {
-          HStack(spacing: 0) {
-            screenshot(capture)
-            Divider()
-            inspector(capture)
-          }
-        } else {
-          ScrollView {
-            VStack(spacing: 0) {
-              screenshot(capture).frame(minHeight: 420)
-              Divider()
-              inspector(capture).frame(minHeight: 520)
-            }
-          }
-        }
-      } else {
-        emptyState
-      }
-      if let capture = model.capture {
-        Divider()
-        footer(capture)
-      }
-    }
-    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { workspaceWidth = $0 }
-    .task { model.refresh() }
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button { model.refresh() } label: {
-          Label(viewerText("viewer.toolbar.refresh"), systemImage: "arrow.clockwise")
-        }
-        .disabled(model.isRefreshing || model.isCapturing)
-        .accessibilityIdentifier("viewer.refresh")
-      }
-    }
+  func makeNSViewController(context: Context) -> UIDumpSplitWorkspaceController {
+    UIDumpSplitWorkspaceController(model: model)
   }
 
-  private var toolbar: some View {
-    // The page's name is in the window toolbar. Repeating it here gave the
-    // detail pane two perceivable main headings (spec §3, §6); the prototype
-    // gets away with its own `<h1>` because its title bar reads
-    // "ArkDeck — Viewer" rather than the bare page name this App shows.
-    HStack(spacing: WorkspaceMetrics.contentGap) {
-      Picker(viewerText("viewer.toolbar.device"), selection: targetBinding) {
-        Text(viewerText("viewer.toolbar.noDevice")).tag("")
-        ForEach(model.targets) { target in
-          Text(model.deviceTitle(target)).tag(target.id)
-        }
-      }
-      .frame(maxWidth: 220)
-      .accessibilityIdentifier("viewer.target")
+  func updateNSViewController(_ controller: UIDumpSplitWorkspaceController, context: Context) {}
 
-      if let capture = model.capture {
-        Picker(viewerText("viewer.toolbar.currentScreen"), selection: rootBinding) {
-          ForEach(capture.roots, id: \.self) { identity in
-            Text(model.nodeTitle(identity) ?? viewerText("viewer.toolbar.currentScreen")).tag(identity)
-          }
-        }
-        .frame(maxWidth: 190)
-        Text(capture.identity.capturedAtUTC)
-          .font(WorkspaceFont.monospacedDense.monospacedDigit())
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .help(capture.identity.capturedAtUTC)
-      }
-
-      Spacer(minLength: 8)
-      HStack(spacing: 4) {
-        TextField(viewerText("viewer.toolbar.search"), text: queryBinding)
-          .textFieldStyle(.roundedBorder)
-          .frame(minWidth: 150, maxWidth: 250)
-          .accessibilityIdentifier("viewer.search")
-        if model.hasSearchQuery {
-          Text(model.searchMatchSummary)
-            .font(WorkspaceFont.monospacedDense.monospacedDigit())
-            .foregroundStyle(.secondary)
-            .frame(minWidth: 34)
-            .accessibilityLabel(viewerText("viewer.search.matchCount"))
-            .accessibilityValue(model.searchMatchSummary)
-            .accessibilityIdentifier("viewer.search.matchCount")
-          searchNavigationButton(
-            direction: .previous,
-            systemImage: "chevron.up",
-            label: viewerText("viewer.search.previous"))
-          searchNavigationButton(
-            direction: .next,
-            systemImage: "chevron.down",
-            label: viewerText("viewer.search.next"))
-        }
-      }
-      Button { model.recapture() } label: {
-        Label(
-          model.isCapturing
-            ? viewerText("viewer.toolbar.capturing")
-            : viewerText(
-              model.capture == nil ? "viewer.toolbar.capture" : "viewer.toolbar.recapture"),
-          systemImage: "camera.viewfinder")
-      }
-      .buttonStyle(.borderedProminent)
-      .disabled(!model.canRecapture)
-      .accessibilityIdentifier("viewer.recapture")
-    }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 10)
-  }
-
-  private var emptyState: some View {
-    VStack(spacing: 12) {
-      Image(systemName: "rectangle.on.rectangle.angled")
-        .font(.largeTitle).foregroundStyle(.secondary)
-      Text(viewerText("viewer.empty.title")).font(.title3.weight(.semibold))
-      Text(model.emptyMessage)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: 480)
-      if let failure = model.captureFailure {
-        Label(failure, systemImage: "exclamationmark.triangle.fill")
-          .foregroundStyle(.orange)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("viewer.captureFailure")
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .padding(24)
-  }
-
-  private func screenshot(_ capture: ViewerCapture) -> some View {
-    VStack(spacing: 0) {
-      paneHeader(
-        viewerText("viewer.pane.screenshot"),
-        identifier: "viewer.pane.screenshot",
-        detail: capture.coordinatesAreVerified
-          ? "" : viewerText("viewer.pane.coordinatesUnverified")
-      ) {
-        // The toggle only changes this pane, so it belongs to this pane rather
-        // than to a window-wide toolbar.
-        Toggle(viewerText("viewer.pane.showBounds"), isOn: boundsBinding)
-          .toggleStyle(.checkbox)
-          .font(WorkspaceFont.caption)
-          .accessibilityIdentifier("viewer.showBounds")
-      }
-      ZStack {
-        Color(nsColor: .windowBackgroundColor)
-        if let image = NSImage(data: capture.screenshotData) {
-          let content = fittedSize(
-            container: screenshotAvailableSize,
-            aspect: CGFloat(capture.screenshotWidth) / CGFloat(capture.screenshotHeight))
-          ZStack {
-            Image(nsImage: image)
-              .resizable()
-              .interpolation(.high)
-              .scaledToFit()
-            if capture.coordinatesAreVerified {
-              ForEach(model.screenshotNodes(capture)) { node in
-                screenshotRegion(node, in: capture, content: content)
-              }
-              screenshotHitTest(capture, content: content)
-              screenshotSelectionAnnotation(capture, content: content)
-            }
-          }
-          .frame(width: content.width, height: content.height)
-          // Selection annotations may sit just outside a small component,
-          // but they still belong to the screenshot and never escape it.
-          .clipped()
-        } else {
-          ContentUnavailableView(viewerText("viewer.screenshot.unavailable"), systemImage: "photo")
-        }
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .onGeometryChange(for: CGSize.self, of: { $0.size }) { screenshotAvailableSize = $0 }
-      if !capture.coordinatesAreVerified {
-        Label(viewerText("viewer.screenshot.unverifiedDetail"), systemImage: "exclamationmark.triangle")
-          .font(WorkspaceFont.secondary)
-          .foregroundStyle(.orange)
-          .padding(10)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      }
-    }
-    .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
-  }
-
-  @ViewBuilder
-  private func screenshotRegion(
-    _ node: ViewerNode,
-    in capture: ViewerCapture,
-    content: CGSize
-  ) -> some View {
-    if let bounds = ViewerScreenshotMapping.visibleBounds(of: node, in: capture)
-    {
-      let selected = node.identity == model.selectedNodeIdentity
-      let outlined = model.showBounds || selected
-      Rectangle()
-        .fill(selected ? Color.accentColor.opacity(0.10) : .clear)
-        .overlay {
-          if outlined {
-            Rectangle().strokeBorder(
-              selected ? Color.accentColor : Color.accentColor.opacity(0.35),
-              lineWidth: selected ? 2 : 1)
-          }
-        }
-      .frame(
-        width: max(1, content.width * bounds.width / Double(capture.screenshotWidth)),
-        height: max(1, content.height * bounds.height / Double(capture.screenshotHeight)))
-      .position(
-        x: content.width * (bounds.x + bounds.width / 2) / Double(capture.screenshotWidth),
-        y: content.height * (bounds.y + bounds.height / 2) / Double(capture.screenshotHeight))
-      // The selected component is the inspection result, so its outline must
-      // remain above deeper transparent descendants and optional all-bounds
-      // guides. This changes presentation only, never hit-test ordering.
-      .zIndex(selected ? 1_000_000 : Double(node.depth) + (node.zIndex ?? 0))
-      // Pointer selection stays with the single coordinate target below, which
-      // resolves the deepest node under the point. Real dumps stack several
-      // full-screen containers, so turning these into click targets lets the
-      // shallowest one swallow every click — that is what once made the
-      // screenshot "appear unclickable", and it is an occlusion problem rather
-      // than a cost problem.
-      .allowsHitTesting(false)
-      // Assistive technology is a different matter: it needs to reach each
-      // node spatially, and it addresses elements by name rather than by
-      // position, so nothing occludes anything. These stay present whether or
-      // not the bounds are drawn — showing bounds is a visual preference, not
-      // an accessibility one.
-      .accessibilityElement()
-      .accessibilityLabel(model.nodeTitle(node.identity) ?? node.type)
-      .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-      .accessibilityAction { model.select(node.identity) }
-      .accessibilityIdentifier("viewer.screenshot.node.\(node.identity)")
-    }
-  }
-
-  /// The label is a sibling of the measured region, not its overlay. AppKit
-  /// otherwise unions the label and rectangle into one accessibility frame,
-  /// making a small image appear to have a much larger selected range.
-  @ViewBuilder
-  private func screenshotSelectionAnnotation(_ capture: ViewerCapture, content: CGSize) -> some View {
-    if let identity = model.selectedNodeIdentity,
-      let node = capture.node(identity: identity),
-      let bounds = ViewerScreenshotMapping.visibleBounds(of: node, in: capture)
-    {
-      Rectangle()
-        .fill(.clear)
-        .frame(
-          width: max(1, content.width * bounds.width / Double(capture.screenshotWidth)),
-          height: max(1, content.height * bounds.height / Double(capture.screenshotHeight)))
-        .overlay(
-          alignment: bounds.x + bounds.width / 2 > Double(capture.screenshotWidth) / 2
-            ? .topTrailing : .topLeading
-        ) {
-          Text("#\(node.deviceID ?? "—") \(node.type)")
-            .font(WorkspaceFont.monospacedDense)
-            .padding(.horizontal, 4).padding(.vertical, 2)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
-            .foregroundStyle(Color.primary)
-            .fixedSize()
-            .offset(y: bounds.y < 64 ? 3 : -22)
-        }
-        .position(
-          x: content.width * (bounds.x + bounds.width / 2) / Double(capture.screenshotWidth),
-          y: content.height * (bounds.y + bounds.height / 2) / Double(capture.screenshotHeight))
-        .zIndex(1_000_001)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-  }
-
-  /// The tree remains the keyboard-accessible component selector. This
-  /// surface gives pointer users one stable coordinate target regardless of
-  /// whether visual bounds are currently shown.
-  private func screenshotHitTest(_ capture: ViewerCapture, content: CGSize) -> some View {
-    Color.clear
-      .contentShape(.rect)
-      .gesture(SpatialTapGesture().onEnded { value in
-        model.select(in: capture, at: value.location, renderedSize: content)
-      })
-      .accessibilityLabel(viewerText("viewer.screenshot.selectLabel"))
-      .accessibilityHint(viewerText("viewer.screenshot.selectHint"))
-      .accessibilityIdentifier("viewer.screenshot.hitTest")
-  }
-
-  private func inspector(_ capture: ViewerCapture) -> some View {
-    let treeHeight = max(150, inspectorAvailableHeight * model.inspectorTreePercent / 100)
-    return VStack(spacing: 0) {
-      tree(capture).frame(height: treeHeight)
-      resizeHandle
-      properties(capture).frame(maxHeight: .infinity)
-    }
-    .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
-    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
-      inspectorAvailableHeight = $0
-    }
-  }
-
-  private func tree(_ capture: ViewerCapture) -> some View {
-    let rows = model.visibleNodes
-    let minimumDepth = rows.map(\.depth).min() ?? 0
-    let maximumDepth = rows.map(\.depth).max() ?? minimumDepth
-    return VStack(spacing: 0) {
-      paneHeader(
-        viewerText("viewer.pane.tree"),
-        identifier: "viewer.pane.tree",
-        detail: "\(rows.count) / \(capture.nodes.count)")
-      // A row inside a horizontally scrolling outline has no bounded width, so
-      // it must size to its own content and only borrow the viewport width as
-      // a floor. Asking for `maxWidth: .infinity` here made every row claim the
-      // scroll content width in turn and cascaded the tree diagonally.
-      ScrollView([.horizontal, .vertical]) {
-        LazyVStack(alignment: .leading, spacing: Self.treeRowSpacing) {
-          ForEach(rows) { node in
-            treeRow(
-              node,
-              visualDepth: max(0, node.depth - minimumDepth),
-              maximumVisualDepth: max(0, maximumDepth - minimumDepth),
-              viewportWidth: treeViewportSize.width)
-              .id(node.identity)
-          }
-          if rows.isEmpty {
-            Text(viewerText("viewer.tree.noMatches"))
-              .foregroundStyle(.secondary).padding(12)
-          }
-          Color.clear
-            .frame(height: max(0, treeViewportSize.height / 2))
-            .id("viewer.tree.trailingSpacer")
-            .accessibilityHidden(true)
-        }
-        .scrollTargetLayout()
-        .padding(.vertical, Self.treeVerticalPadding)
-      }
-      .scrollPosition($treeScrollPosition)
-      .scrollIndicators(.visible, axes: [.horizontal, .vertical])
-      .accessibilityIdentifier("viewer.tree.scroll")
-      .onGeometryChange(for: CGSize.self, of: { $0.size }) { treeViewportSize = $0 }
-      .onAppear { revealInitialTreeSelectionIfReady() }
-      .onChange(of: model.selectionRevealGeneration) { _, _ in
-        // Selection and search navigation are high-frequency inspection
-        // actions. Reveal immediately so rapid result changes never queue
-        // or fight an in-flight scrolling animation.
-        revealTreeSelection(viewportHeight: treeViewportSize.height)
-      }
-      .onScrollGeometryChange(for: CGPoint.self, of: { $0.contentOffset }) { _, offset in
-        // The reveal's completion condition is the observed offset, not a
-        // fixed number of transactions: whichever of the two reveal
-        // requests resolves last — and any late row realisation that moves
-        // content afterwards — the target is re-asserted until the scroll
-        // actually rests on it. Re-asserting an unreachable target moves
-        // nothing, produces no further callback, and so ends the loop.
-        guard let target = pendingTreeRevealOffsetY else { return }
-        if abs(offset.y - target) <= 0.5 {
-          pendingTreeRevealOffsetY = nil
-        } else {
-          treeScrollPosition.scrollTo(y: target)
-        }
-      }
-      .onScrollPhaseChange { _, newPhase in
-        // The person owns the viewport the moment they scroll it; a
-        // pending reveal must never fight a gesture.
-        if newPhase == .tracking || newPhase == .interacting || newPhase == .decelerating {
-          pendingTreeRevealOffsetY = nil
-        }
-      }
-      .onChange(of: model.visibleNodes.map(\.identity)) { _, _ in
-        // The target was computed against the previous row set; a new set
-        // re-reveals through its own generation bump when it means to.
-        pendingTreeRevealOffsetY = nil
-      }
-      .onChange(of: treeViewportSize) { _, _ in
-        pendingTreeRevealOffsetY = nil
-        revealInitialTreeSelectionIfReady()
-      }
-      // The outline keyboard model lives on the scrolling row set, not on each
-      // row: rows are recycled by LazyVStack, so per-row key handlers would
-      // stop responding as soon as a deep tree scrolled the focused row away.
-      .focusable()
-      .onKeyPress(.upArrow) { model.moveSelection(by: -1); return .handled }
-      .onKeyPress(.downArrow) { model.moveSelection(by: 1); return .handled }
-      .onKeyPress(.leftArrow) { model.collapseOrSelectParent(); return .handled }
-      .onKeyPress(.rightArrow) { model.expandOrSelectFirstChild(); return .handled }
-      .onKeyPress(.home) { model.moveSelectionToEdge(first: true); return .handled }
-      .onKeyPress(.end) { model.moveSelectionToEdge(first: false); return .handled }
-      .accessibilityLabel(viewerText("viewer.tree.label"))
-    }
-  }
-
-  private func revealInitialTreeSelectionIfReady() {
-    guard !didRevealInitialTreeSelection, treeViewportSize.height > 0 else { return }
-    didRevealInitialTreeSelection = true
-    revealTreeSelection(viewportHeight: treeViewportSize.height)
-  }
-
-  private func revealTreeSelection(viewportHeight: CGFloat) {
-    guard let identity = model.selectedNodeIdentity else { return }
-    // A filtered search may already have targeted this identity before the
-    // full outline is restored. Publish a fresh position request so selecting
-    // the same component again re-resolves its new coordinates instead of
-    // treating the unchanged id as a no-op.
-    var position = ScrollPosition()
-    position.scrollTo(id: identity, anchor: .center)
-    treeScrollPosition = position
-    guard
-      let rowIndex = model.visibleNodes.firstIndex(where: { $0.identity == identity })
-    else {
-      pendingTreeRevealOffsetY = nil
-      return
-    }
-    let rowCenter = Self.treeVerticalPadding
-      + CGFloat(rowIndex) * (Self.treeRowHeight + Self.treeRowSpacing)
-      + Self.treeRowHeight / 2
-    let verticalOffset = max(0, rowCenter - viewportHeight / 2)
-    // The deterministic row offset is the reveal's real destination. One
-    // yielded transaction is only the first impulse: at some viewport
-    // heights the id request resolves after it and re-lands the row at the
-    // viewport's lower edge (the macOS combined-axis bug), so the scroll
-    // geometry callback on the tree keeps re-asserting this target until
-    // the offset is observed to rest on it.
-    pendingTreeRevealOffsetY = verticalOffset
-    Task { @MainActor in
-      // The id request resolves the row's variable horizontal geometry. Apply
-      // the deterministic row offset on the next transaction; `scrollTo(y:)`
-      // preserves that horizontal position while avoiding the macOS combined-
-      // axis bug that otherwise leaves the row at the lower edge.
-      await Task.yield()
-      guard pendingTreeRevealOffsetY == verticalOffset else { return }
-      treeScrollPosition.scrollTo(y: verticalOffset)
-    }
-  }
-
-  /// One row with separate disclosure and selection controls.
-  ///
-  /// The selection fill is an inset capsule rather than a full-bleed band, and
-  /// the disclosure chevron is a real button, so keyboard and VoiceOver users
-  /// can expand without changing selection. `#id` trails the label inline: a
-  /// deep tree scrolls horizontally, so there is no fixed right edge to align
-  /// a column to, and the node's own name must never be truncated to make one.
-  private func treeRow(
-    _ node: ViewerNode,
-    visualDepth: Int,
-    maximumVisualDepth: Int,
-    viewportWidth: CGFloat
-  ) -> some View {
-    let selected = node.identity == model.selectedNodeIdentity
-    let expanded = model.expandedNodeIdentities.contains(node.identity)
-    let leadingIndent = ViewerTreeLayoutPolicy.leadingIndent(
-      depth: visualDepth,
-      maximumDepth: maximumVisualDepth,
-      viewportWidth: Double(viewportWidth))
-    let disclosureWidth: CGFloat = 24
-    return HStack(spacing: 6) {
-      if node.children.isEmpty {
-        Color.clear.frame(width: disclosureWidth, height: Self.treeRowHeight)
-      } else {
-        Button { model.toggleExpansion(node.identity) } label: {
-          Label(
-            viewerText(expanded ? "viewer.tree.collapse" : "viewer.tree.expand"),
-            systemImage: "chevron.right")
-            .font(.caption2.bold())
-            .labelStyle(.iconOnly)
-            .rotationEffect(.degrees(expanded ? 90 : 0))
-            .frame(width: disclosureWidth, height: Self.treeRowHeight)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("viewer.tree.disclosure.\(node.identity)")
-      }
-      Button { model.select(node.identity) } label: {
-        HStack(spacing: 6) {
-          Image(systemName: Self.symbol(for: node.type))
-            .font(WorkspaceFont.caption)
-            .frame(width: 16, height: 16)
-            .opacity(selected ? 0.95 : 0.65)
-            .accessibilityHidden(true)
-
-          Text(node.type)
-            .font(WorkspaceFont.secondary)
-            .lineLimit(1)
-            .fixedSize()
-          if let text = node.text, !text.isEmpty {
-            Text(text)
-              .font(WorkspaceFont.secondary)
-              .opacity(selected ? 0.85 : 0.62)
-              .lineLimit(1)
-              .fixedSize()
-          }
-          if let id = node.deviceID {
-            Text("#\(id)")
-              .font(WorkspaceFont.monospacedDense)
-              .monospacedDigit()
-              .opacity(selected ? 0.85 : 0.55)
-              .fixedSize()
-          }
-
-          // A Spacer makes the label itself occupy the advertised Button
-          // frame. Without it AppKit publishes the widened accessibility
-          // frame, but SwiftUI keeps pointer hit testing on the short text.
-          Spacer(minLength: 0)
-        }
-        // Padding attached outside a plain Button is not clickable. The
-        // label owns the remaining row area; the disclosure has a separate,
-        // non-overlapping hit target at the same tree indentation.
-        .padding(.trailing, 8)
-        .frame(
-          minWidth: max(0, viewportWidth - 12 - leadingIndent - disclosureWidth - 6),
-          minHeight: Self.treeRowHeight,
-          alignment: .leading)
-        .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .accessibilityValue(
-        selected ? viewerText("viewer.tree.selected") : viewerText("viewer.tree.notSelected"))
-      .accessibilityIdentifier("viewer.tree.node.\(node.identity)")
-    }
-    .padding(.leading, leadingIndent)
-    .foregroundStyle(selected ? Color.white : Color.primary)
-    .background(selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
-    .padding(.horizontal, 6)
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("viewer.tree.row.\(node.identity)")
-  }
-
-  /// Node kind, not decoration. One identical outline square on every row told
-  /// the reader nothing; these five shapes separate containers from leaves at a
-  /// glance and are the only thing distinguishing a `Text` from an `Image` when
-  /// a deep tree has scrolled the labels out of alignment.
+  /// Node kind, not decoration. Five compact SF Symbols separate containers,
+  /// text, images, controls, and custom components at a glance in the native
+  /// `NSOutlineView` and Inspector header.
   static func symbol(for type: String) -> String {
     switch type {
     // Not `textformat`: SF Symbols localizes it, and in a Simplified Chinese
@@ -570,140 +34,90 @@ struct UIDumpWorkspaceView: View {
     default: "rectangle"
     }
   }
+}
 
-  /// macOS splits panes with a hairline. The visible rule stays 1 pt; the drag
-  /// and focus target is the 9 pt transparent band around it.
-  private var resizeHandle: some View {
-    Color.clear
-      .frame(height: 9)
-      .overlay {
-        Rectangle()
-          .fill(separatorFocused ? Color.accentColor : Color(nsColor: .separatorColor))
-          .frame(height: 1)
-      }
-      .contentShape(.rect)
-      .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-        model.adjustInspectorTree(by: value.translation.height)
-      })
-      .focusable()
-      .focused($separatorFocused)
-      .onKeyPress(.upArrow) { model.adjustInspectorTree(by: 32); return .handled }
-      .onKeyPress(.downArrow) { model.adjustInspectorTree(by: -32); return .handled }
-      .onKeyPress(.home) { model.setInspectorTree(percent: 35); return .handled }
-      .onKeyPress(.end) { model.setInspectorTree(percent: 68); return .handled }
-      // A hairline drawn on `Color.clear` publishes nothing on its own, so the
-      // splitter has to be declared an element before it can carry a name, a
-      // value, or a keyboard action for VoiceOver.
-      .accessibilityElement()
-      .accessibilityLabel(viewerText("viewer.separator.label"))
-      .accessibilityValue(
-        String(
-          localized: LocalizedStringResource.UIDumpLocalizable.viewerSeparatorValue(
-            Int32(clamping: Int(model.inspectorTreePercent)))))
-      .accessibilityAdjustableAction { direction in
-        model.adjustInspectorTree(by: direction == .increment ? -32 : 32)
-      }
-      .accessibilityIdentifier("viewer.inspector.separator")
+// MARK: - Empty, Loading, and Telemetry Footer Views
+
+struct UIDumpHistoryLoadingView: View {
+  var body: some View {
+    ProgressView {
+      Text("history.loading", tableName: "HistoryLocalizable")
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color(nsColor: .windowBackgroundColor))
+    .accessibilityIdentifier("viewer.history.loading")
   }
+}
 
-  private func properties(_ capture: ViewerCapture) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if let node = model.selectedNode {
-        VStack(alignment: .leading, spacing: 6) {
-          HStack(spacing: 8) {
-            Image(systemName: Self.symbol(for: node.type))
-              .font(WorkspaceFont.caption).foregroundStyle(.secondary)
-            Text(node.type).font(WorkspaceFont.sectionTitle)
-            if let id = node.deviceID { statusChip("#\(id)") }
-            // Neutral, not green: "visible" and "interactive" are facts about
-            // the node, not a health verdict. Semantic green stays reserved
-            // for outcomes that are actually good news.
-            if node.clickable == true { statusChip(ViewerInspectorCopy.interactive) }
-            if node.visible { statusChip(ViewerInspectorCopy.visible) }
-            Spacer(minLength: 0)
+struct UIDumpEmptyStateView: View {
+  var model: UIDumpWorkspaceViewModel
+
+  var body: some View {
+    VStack(spacing: 10) {
+      Image(systemName: "rectangle.on.rectangle.angled")
+        .font(.system(size: 28, weight: .regular))
+        .foregroundStyle(.secondary)
+      Text(viewerText("viewer.empty.title"))
+        .font(.system(size: 14, weight: .semibold))
+      Text(model.emptyMessage)
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 440)
+      if let failure = model.captureFailure {
+        Label(failure, systemImage: "exclamationmark.triangle.fill")
+          .font(.system(size: 11.5))
+          .foregroundStyle(.orange)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityIdentifier("viewer.captureFailure")
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .padding(24)
+    .background(Color(nsColor: .windowBackgroundColor))
+  }
+}
+
+/// Live telemetry for the capture on screen, in the pipeline's own stage
+/// names so a line here and a signpost interval in Instruments read the same.
+struct UIDumpFooterContainerView: View {
+  var model: UIDumpWorkspaceViewModel
+
+  var body: some View {
+    if let capture = model.capture {
+      HStack(spacing: 6) {
+        Text(
+          String(
+            localized: LocalizedStringResource.UIDumpLocalizable.viewerFooterNodes(
+              Int32(clamping: capture.nodes.count))))
+        if let metrics = capture.metrics {
+          Text("· submit \(milliseconds(metrics.submitMilliseconds))")
+          Text("· run \(milliseconds(metrics.runMilliseconds))")
+          Text("· list \(milliseconds(metrics.listMilliseconds))")
+          Text("· read \(bytes(metrics.readBytes))/\(milliseconds(metrics.readMilliseconds))")
+          if let throughput = metrics.readMegabytesPerSecond {
+            Text("(\(throughput.formatted(.number.precision(.fractionLength(1)))) MB/s)")
           }
-          Text(model.breadcrumb(for: node.identity))
-            .font(WorkspaceFont.monospacedDense)
-            .foregroundStyle(.secondary)
-            .lineLimit(1).truncationMode(.head)
-            .help(model.breadcrumb(for: node.identity))
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
-        Divider()
-        ScrollView(.horizontal) {
-          HStack(spacing: 0) {
-            inspectorTabButton(.properties)
-            inspectorTabButton(.layout)
-            inspectorTabButton(.accessibility)
-            inspectorTabButton(.rawDump)
-            inspectorTabButton(.advancedDump)
-            Spacer(minLength: 0)
-          }
-        }
-        .scrollIndicators(.hidden)
-        .padding(.horizontal, 6)
-        Divider()
-        if model.inspectorTab == .advancedDump {
-          AdvancedDumpInspectorView(
-            nodeIdentity: node.identity,
-            dumpNodeIdentity: model.advancedDumpNodeIdentity,
-            fields: model.advancedDumpFields,
-            failure: model.advancedDumpFailure,
-            isLoading: model.isLoadingAdvancedDump,
-            retry: { model.retryAdvancedDump() })
-            .id(node.identity)
+          Text("· parse \(milliseconds(metrics.parseMilliseconds))")
+          Text("· Σ \(milliseconds(metrics.totalMilliseconds))")
         } else {
-          ScrollView {
-            inspectorContent(node, capture: capture)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
+          Text("· \(viewerText("viewer.footer.notMeasured"))")
         }
-      } else {
-        ContentUnavailableView(ViewerInspectorCopy.selectPrompt, systemImage: "cursorarrow.click")
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Spacer(minLength: 0)
       }
+      .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+      .padding(.horizontal, 10)
+      .frame(height: 26)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color(nsColor: .windowBackgroundColor))
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("viewer.footer")
     }
   }
 
-  /// Live telemetry for the capture on screen, in the pipeline's own stage
-  /// names so a line here and a signpost interval in Instruments read the
-  /// same. A capture that was not measured says so rather than showing zeros.
-  private func footer(_ capture: ViewerCapture) -> some View {
-    HStack(spacing: 6) {
-      Text(
-        String(
-          localized: LocalizedStringResource.UIDumpLocalizable.viewerFooterNodes(
-            Int32(clamping: capture.nodes.count))))
-      if let metrics = capture.metrics {
-        Text("· submit \(milliseconds(metrics.submitMilliseconds))")
-        Text("· run \(milliseconds(metrics.runMilliseconds))")
-        Text("· list \(milliseconds(metrics.listMilliseconds))")
-        Text("· read \(bytes(metrics.readBytes))/\(milliseconds(metrics.readMilliseconds))")
-        if let throughput = metrics.readMegabytesPerSecond {
-          Text("(\(throughput.formatted(.number.precision(.fractionLength(1)))) MB/s)")
-        }
-        Text("· parse \(milliseconds(metrics.parseMilliseconds))")
-        Text("· Σ \(milliseconds(metrics.totalMilliseconds))")
-      } else {
-        Text("· \(viewerText("viewer.footer.notMeasured"))")
-      }
-      Spacer(minLength: 0)
-    }
-    .font(WorkspaceFont.monospacedDense)
-    .foregroundStyle(.secondary)
-    .lineLimit(1)
-    .padding(.horizontal, 12)
-    .frame(height: 26)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("viewer.footer")
-  }
-
-  /// `FormatStyle` rather than the C varargs formatter: the App target builds
-  /// with strict memory safety, and a contract test bans that form outright —
-  /// by scanning source text, so even naming it in a comment fails the gate.
+  /// `FormatStyle` rather than C varargs formatting (banned under strict memory safety).
   private func milliseconds(_ value: Double) -> String {
     value >= 1000
       ? "\((value / 1000).formatted(.number.precision(.fractionLength(2))))s"
@@ -715,20 +129,122 @@ struct UIDumpWorkspaceView: View {
       ? "\((Double(value) / 1_048_576).formatted(.number.precision(.fractionLength(1))))MB"
       : "\((Double(value) / 1024).formatted(.number.precision(.fractionLength(0))))KB"
   }
+}
 
-  private func statusChip(_ text: String) -> some View {
-    Text(verbatim: text)
-      .font(WorkspaceFont.monospacedDense)
-      .foregroundStyle(.secondary)
-      .padding(.horizontal, 6).padding(.vertical, 1)
-      .overlay {
-        Capsule().stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+// MARK: - Right Column: Xcode-Style Compact Properties Inspector
+
+/// Compact right-hand inspector pane embedded inside the 3-column
+/// `NSSplitViewController` via `NSHostingController`.
+///
+/// Uses Xcode Inspector density (11–12pt typography, `.controlSize(.small)`,
+/// hairline dividers, click-to-copy values) while keeping English provider
+/// vocabulary and every `viewer.inspector.tab.*` / `viewer.advancedDump.*`
+/// accessibility identifier intact.
+struct UIDumpInspectorPaneView: View {
+  var model: UIDumpWorkspaceViewModel
+  var advancedSearchFocus: UIDumpAdvancedSearchFocusToken
+  @State private var copiedFieldKey: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let capture = model.capture, let node = model.selectedNode {
+        header(node: node)
+        Divider()
+        tabStrip
+        Divider()
+        if model.inspectorTab == .advancedDump {
+          AdvancedDumpInspectorView(
+            nodeIdentity: node.identity,
+            dumpNodeIdentity: model.advancedDumpNodeIdentity,
+            fields: model.advancedDumpFields,
+            failure: model.advancedDumpFailure,
+            isLoading: model.isLoadingAdvancedDump,
+            externalFocusRequestID: advancedSearchFocus.requestID,
+            retry: { model.retryAdvancedDump() })
+            .id(node.identity)
+        } else {
+          ScrollView {
+            inspectorContent(node, capture: capture)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .background(Color(nsColor: .controlBackgroundColor))
+        }
+      } else {
+        ContentUnavailableView(ViewerInspectorCopy.selectPrompt, systemImage: "cursorarrow.click")
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(nsColor: .controlBackgroundColor))
       }
+    }
+    .controlSize(.small)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
-  /// Grouped, because a flat run of a dozen identical rows reads as a dump
-  /// rather than an inspector. Identity, state, and geometry answer different
-  /// questions and are scanned separately.
+  private func header(node: ViewerNode) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 6) {
+        Image(systemName: UIDumpWorkspaceView.symbol(for: node.type))
+          .font(.system(size: 11.5))
+          .foregroundStyle(.secondary)
+        Text(node.type)
+          .font(.system(size: 12.5, weight: .semibold))
+          .lineLimit(1)
+        if let id = node.deviceID { statusChip("#\(id)") }
+        if node.clickable == true { statusChip(ViewerInspectorCopy.interactive) }
+        if node.visible { statusChip(ViewerInspectorCopy.visible) }
+        Spacer(minLength: 0)
+      }
+      Text(model.breadcrumb(for: node.identity))
+        .font(.system(size: 10.5, design: .monospaced))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.head)
+        .help(model.breadcrumb(for: node.identity))
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 6)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Color(nsColor: .windowBackgroundColor))
+  }
+
+  private var tabStrip: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 2) {
+        inspectorTabButton(.properties)
+        inspectorTabButton(.layout)
+        inspectorTabButton(.accessibility)
+        inspectorTabButton(.rawDump)
+        inspectorTabButton(.advancedDump)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 6)
+    }
+    .scrollIndicators(.hidden)
+    .frame(height: 28)
+    .background(Color(nsColor: .windowBackgroundColor))
+  }
+
+  private func inspectorTabButton(_ tab: ViewerInspectorTab) -> some View {
+    let active = model.inspectorTab == tab
+    return Button { model.setInspectorTab(tab) } label: {
+      Text(verbatim: tab.title)
+        .font(.system(size: 11, weight: active ? .semibold : .regular))
+        .foregroundStyle(active ? Color.accentColor : Color.secondary)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .frame(minHeight: 26)
+        .overlay(alignment: .bottom) {
+          Rectangle()
+            .fill(active ? Color.accentColor : .clear)
+            .frame(height: 2)
+        }
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(ViewerInspectorCopy.show(tab.title))
+    .accessibilityAddTraits(active ? [.isSelected] : [])
+    .accessibilityIdentifier("viewer.inspector.tab.\(tab.id)")
+  }
+
   @ViewBuilder
   private func inspectorContent(_ node: ViewerNode, capture: ViewerCapture) -> some View {
     switch model.inspectorTab {
@@ -772,8 +288,10 @@ struct UIDumpWorkspaceView: View {
     case .rawDump:
       Text(verbatim:
         capture.formattedRawFields(for: node.identity) ?? ViewerInspectorCopy.rawUnavailable)
-        .font(WorkspaceFont.monospacedValue).textSelection(.enabled)
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .font(.system(size: 11, design: .monospaced))
+        .textSelection(.enabled)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("viewer.rawDump")
     case .advancedDump:
@@ -790,157 +308,111 @@ struct UIDumpWorkspaceView: View {
     if !availableRows.isEmpty {
       VStack(alignment: .leading, spacing: 0) {
         Text(verbatim: title)
-          .font(WorkspaceFont.label)
+          .font(.system(size: 10.5, weight: .semibold))
           .foregroundStyle(.secondary)
-          .padding(.horizontal, 12).padding(.vertical, 6)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(.bar)
+          .background(Color(nsColor: .windowBackgroundColor))
         Divider()
         ForEach(availableRows, id: \.0) { name, value in
-          HStack(alignment: .top, spacing: 0) {
-            // A fixed key column. A fluid one let two-character keys claim 40%
-            // of the inspector and pushed their values half a pane away.
-            Text(verbatim: name)
-              .font(WorkspaceFont.secondary).foregroundStyle(.secondary)
-              .frame(width: 150, alignment: .leading)
-            Text(verbatim: value)
-              .font(WorkspaceFont.monospacedValue)
-              .textSelection(.enabled)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          .padding(.horizontal, 12).padding(.vertical, 6)
+          let rowKey = "\(title).\(name)"
+          InspectorCopyableRow(
+            name: name,
+            value: value,
+            isCopied: copiedFieldKey == rowKey,
+            onCopy: { copyValue(value, key: rowKey) })
           Divider()
         }
       }
     }
   }
 
-  private enum SearchNavigationDirection: String {
-    case previous, next
-  }
-
-  private func searchNavigationButton(
-    direction: SearchNavigationDirection,
-    systemImage: String,
-    label: String
-  ) -> some View {
-    Button {
-      switch direction {
-      case .previous: model.selectPreviousSearchMatch()
-      case .next: model.selectNextSearchMatch()
+  private func copyValue(_ value: String, key: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(value, forType: .string)
+    copiedFieldKey = key
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(1_200))
+      if copiedFieldKey == key {
+        copiedFieldKey = nil
       }
-    } label: {
-      Image(systemName: systemImage)
-        .font(.caption2.bold())
-        .frame(width: 24, height: 24)
-        .contentShape(.rect)
     }
-    .buttonStyle(.borderless)
-    .disabled(!model.canNavigateSearchMatches)
-    .help(label)
-    .accessibilityLabel(label)
-    .accessibilityIdentifier("viewer.search.\(direction.rawValue)")
   }
 
-  private func inspectorTabButton(_ tab: ViewerInspectorTab) -> some View {
-    let active = model.inspectorTab == tab
-    return Button { model.setInspectorTab(tab) } label: {
-      Text(verbatim: tab.title)
-        .font(active ? WorkspaceFont.secondary.weight(.semibold) : WorkspaceFont.secondary)
-        .foregroundStyle(active ? Color.accentColor : Color.secondary)
-        .padding(.horizontal, 6).padding(.vertical, 6)
-        .frame(minHeight: 32)
-        .overlay(alignment: .bottom) {
-          Rectangle()
-            .fill(active ? Color.accentColor : .clear)
-            .frame(height: 2)
-        }
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    // Before the padding, not after: a later modifier would attach the
-    // identifier to the padding container and leave the button itself
-    // anonymous in the accessibility tree.
-    .accessibilityLabel(ViewerInspectorCopy.show(tab.title))
-    .accessibilityAddTraits(active ? [.isSelected] : [])
-    .padding(.trailing, 8)
-    .accessibilityIdentifier("viewer.inspector.tab.\(tab.id)")
-  }
-
-  /// Pane chrome, not page chrome: a 12 pt content axis shared with the rows
-  /// and the inspector below, with the detail trailing so titles stay flush
-  /// left down the whole column.
-  private func paneHeader<Trailing: View>(
-    _ title: String, identifier: String, detail: String,
-    @ViewBuilder trailing: () -> Trailing
-  ) -> some View {
-    HStack(spacing: 8) {
-      // The identifier rides the title, not the header container: a container
-      // identifier overwrites every descendant's, which is how the inspector
-      // tabs and the separator once became unreachable.
-      Text(title)
-        .font(WorkspaceFont.secondary.weight(.semibold))
-        .accessibilityIdentifier(identifier)
-      Spacer(minLength: 8)
-      if !detail.isEmpty {
-        Text(detail)
-          .font(WorkspaceFont.monospacedDense)
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+  private func statusChip(_ text: String) -> some View {
+    Text(verbatim: text)
+      .font(.system(size: 10, design: .monospaced))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 5)
+      .padding(.vertical, 1)
+      .overlay {
+        Capsule().stroke(Color(nsColor: .separatorColor), lineWidth: 1)
       }
-      trailing()
-    }
-    .padding(.horizontal, 12)
-    .frame(height: 32)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.bar)
   }
 
-  private func paneHeader(_ title: String, identifier: String, detail: String) -> some View {
-    paneHeader(title, identifier: identifier, detail: detail) { EmptyView() }
-  }
-
-  private func fittedSize(container: CGSize, aspect: CGFloat) -> CGSize {
-    guard aspect > 0 else { return .zero }
-    let width = min(container.width - 24, (container.height - 24) * aspect)
-    return CGSize(width: max(1, width), height: max(1, width / aspect))
-  }
   private func state(_ value: Bool?) -> String? {
     value.map { $0 ? ViewerInspectorCopy.yes : ViewerInspectorCopy.no }
   }
+
   private func boundsText(_ value: ViewerBounds?) -> String? {
     guard let value else { return nil }
     return "x \(value.x), y \(value.y), \(value.width) × \(value.height)"
   }
-  private var targetBinding: Binding<String> {
-    Binding(get: { model.selectedTargetID }, set: { model.setTargetID($0) })
-  }
-  private var rootBinding: Binding<String> {
-    Binding(get: { model.selectedRootIdentity }, set: { model.setRoot($0) })
-  }
-  private var queryBinding: Binding<String> {
-    Binding(get: { model.searchQuery }, set: { model.setSearchQuery($0) })
-  }
-  private var boundsBinding: Binding<Bool> {
-    Binding(get: { model.showBounds }, set: { model.setShowBounds($0) })
+}
+
+private struct InspectorCopyableRow: View {
+  let name: String
+  let value: String
+  let isCopied: Bool
+  let onCopy: () -> Void
+  @State private var isHovered = false
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Text(verbatim: name)
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
+        .frame(width: 112, alignment: .leading)
+        .lineLimit(1)
+        .truncationMode(.tail)
+      Text(verbatim: value)
+        .font(.system(size: 11.5, design: .monospaced))
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if isCopied || isHovered {
+        Button(action: onCopy) {
+          Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+            .font(.system(size: 10))
+            .foregroundStyle(isCopied ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.borderless)
+        .help(isCopied ? viewerText("viewer.inspector.copied") : viewerText("viewer.inspector.copy"))
+        .accessibilityLabel(viewerText("viewer.inspector.copy"))
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 4)
+    .contentShape(.rect)
+    .onHover { isHovered = $0 }
   }
 }
 
+// MARK: - Advanced Dump Inspector
+
 /// Search state lives in this leaf view so a keystroke never invalidates the
-/// screenshot, outline tree, or the rest of the Viewer workspace. The result
-/// list is lazy because a real componentDetail response commonly has hundreds
-/// of fields and eagerly rebuilding every selectable value made deletion lag.
+/// screenshot, outline tree, or the rest of the Viewer workspace.
 private struct AdvancedDumpInspectorView: View {
   let nodeIdentity: String
   let dumpNodeIdentity: String?
   let fields: [ViewerDumpField]
   let failure: String?
   let isLoading: Bool
+  let externalFocusRequestID: UInt64
   let retry: @MainActor () -> Void
 
   @State private var searchQuery = ""
-  @State private var searchFocusRequestID: UInt64 = 0
+  @State private var localFocusRequestID: UInt64 = 0
 
   var body: some View {
     let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -954,19 +426,15 @@ private struct AdvancedDumpInspectorView: View {
         content(matches: matches, hasQuery: hasQuery)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
+      .background(Color(nsColor: .controlBackgroundColor))
     }
-    .registerWorkspaceCommands(
-      search: WorkspaceKeyboardAction(
-        title: ViewerInspectorCopy.advancedSearch,
-        isEnabled: !fields.isEmpty,
-        perform: { searchFocusRequestID &+= 1 }))
   }
 
   private func searchBar(matchCount: Int, hasQuery: Bool) -> some View {
-    HStack(spacing: 8) {
-      Button { searchFocusRequestID &+= 1 } label: {
+    HStack(spacing: 6) {
+      Button { localFocusRequestID &+= 1 } label: {
         Image(systemName: "magnifyingglass")
-          .frame(width: 24, height: 24)
+          .frame(width: 20, height: 20)
           .contentShape(.rect)
       }
       .buttonStyle(.borderless)
@@ -979,19 +447,17 @@ private struct AdvancedDumpInspectorView: View {
         text: $searchQuery,
         placeholder: ViewerInspectorCopy.advancedSearchPlaceholder,
         accessibilityLabel: ViewerInspectorCopy.advancedSearch,
-        focusRequestID: searchFocusRequestID,
+        focusRequestID: localFocusRequestID &+ externalFocusRequestID,
         onCancel: { searchQuery = "" })
-        .frame(minWidth: 180, maxWidth: 360)
-        .frame(height: 22)
+        .frame(minWidth: 120, maxWidth: .infinity)
+        .frame(height: 20)
         .disabled(fields.isEmpty)
         .accessibilityIdentifier("viewer.advancedDump.search")
-
-      Spacer(minLength: 0)
 
       if hasQuery {
         let summary = "\(matchCount) / \(fields.count)"
         Text(summary)
-          .font(WorkspaceFont.monospacedDense.monospacedDigit())
+          .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
           .foregroundStyle(.secondary)
           .accessibilityLabel(ViewerInspectorCopy.advancedSearchResults)
           .accessibilityValue(summary)
@@ -1000,7 +466,7 @@ private struct AdvancedDumpInspectorView: View {
         Button { searchQuery = "" } label: {
           Image(systemName: "xmark.circle.fill")
             .foregroundStyle(.secondary)
-            .frame(width: 24, height: 24)
+            .frame(width: 20, height: 20)
             .contentShape(.rect)
         }
         .buttonStyle(.borderless)
@@ -1009,21 +475,21 @@ private struct AdvancedDumpInspectorView: View {
         .accessibilityIdentifier("viewer.advancedDump.search.clear")
       }
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 7)
+    .padding(.horizontal, 8)
+    .padding(.vertical, 5)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.bar)
+    .background(Color(nsColor: .windowBackgroundColor))
   }
 
   @ViewBuilder
   private func content(matches: [IndexedField], hasQuery: Bool) -> some View {
     if isLoading, dumpNodeIdentity == nodeIdentity {
-      HStack(spacing: 8) {
+      HStack(spacing: 6) {
         ProgressView().controlSize(.small)
         Text(verbatim: ViewerInspectorCopy.advancedLoading)
-          .font(WorkspaceFont.secondary).foregroundStyle(.secondary)
+          .font(.system(size: 11.5)).foregroundStyle(.secondary)
       }
-      .padding(.horizontal, 12).padding(.vertical, 10)
+      .padding(.horizontal, 10).padding(.vertical, 8)
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityIdentifier("viewer.advancedDump.loading")
     } else if dumpNodeIdentity == nodeIdentity, !fields.isEmpty {
@@ -1042,7 +508,7 @@ private struct AdvancedDumpInspectorView: View {
     } else {
       VStack(alignment: .leading, spacing: 8) {
         Text(verbatim: failure ?? ViewerInspectorCopy.advancedUnavailable)
-          .font(WorkspaceFont.secondary)
+          .font(.system(size: 11.5))
           .foregroundStyle(failure == nil ? Color.secondary : Color.red)
           .fixedSize(horizontal: false, vertical: true)
         if failure != nil {
@@ -1052,25 +518,25 @@ private struct AdvancedDumpInspectorView: View {
             .accessibilityIdentifier("viewer.advancedDump.retry")
         }
       }
-      .padding(.horizontal, 12).padding(.vertical, 10)
+      .padding(.horizontal, 10).padding(.vertical, 8)
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityIdentifier("viewer.advancedDump")
     }
   }
 
   private var noResults: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: 6) {
       Image(systemName: "magnifyingglass")
-        .font(.title2)
+        .font(.title3)
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
       Text(verbatim: ViewerInspectorCopy.advancedSearchNoResults)
-        .font(WorkspaceFont.secondary.weight(.semibold))
+        .font(.system(size: 11.5, weight: .semibold))
         .accessibilityLabel(
           "\(ViewerInspectorCopy.advancedSearchNoResults): \(searchQuery)")
         .accessibilityIdentifier("viewer.advancedDump.search.noResults")
       Text(verbatim: searchQuery)
-        .font(WorkspaceFont.monospacedDense)
+        .font(.system(size: 10.5, design: .monospaced))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
@@ -1079,7 +545,7 @@ private struct AdvancedDumpInspectorView: View {
         .controlSize(.small)
         .accessibilityIdentifier("viewer.advancedDump.search.noResults.clear")
     }
-    .padding(.horizontal, 12).padding(.vertical, 24)
+    .padding(.horizontal, 10).padding(.vertical, 20)
     .frame(maxWidth: .infinity, alignment: .center)
   }
 
@@ -1104,33 +570,32 @@ private struct AdvancedDumpFieldRow: View, Equatable {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 0) {
       Text(verbatim: field.key)
-        .font(WorkspaceFont.secondary)
+        .font(.system(size: 11))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
         .help(field.key)
-        .frame(width: 134, alignment: .leading)
+        .frame(width: 118, alignment: .leading)
       Text(verbatim: ":")
-        .font(WorkspaceFont.monospacedValue)
+        .font(.system(size: 11, design: .monospaced))
         .foregroundStyle(.secondary)
-        .frame(width: 16, alignment: .leading)
+        .frame(width: 12, alignment: .leading)
       Text(verbatim: field.value)
-        .font(WorkspaceFont.monospacedValue)
+        .font(.system(size: 11.5, design: .monospaced))
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(.horizontal, 12).padding(.vertical, 6)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 4)
     .accessibilityElement(children: .combine)
     .accessibilityLabel("\(field.key) : \(field.value)")
     .accessibilityIdentifier("viewer.advancedDump.field.\(field.key)")
   }
 }
 
-/// Native search field whose explicit focus request also works when it comes
-/// from a keyboard shortcut. SwiftUI focus can be handed back to the previous
-/// responder after a menu key equivalent; AppKit's first responder request is
-/// the durable source of truth for the caret.
+/// Native search field whose explicit focus request works reliably via AppKit's
+/// first responder chain.
 private struct ViewerSearchTextField: NSViewRepresentable {
   @Binding var text: String
   let placeholder: String
@@ -1142,6 +607,8 @@ private struct ViewerSearchTextField: NSViewRepresentable {
 
   func makeNSView(context: Context) -> NSTextField {
     let field = NSTextField(string: text)
+    field.controlSize = .small
+    field.font = .systemFont(ofSize: 11.5)
     field.placeholderString = placeholder
     field.setAccessibilityLabel(accessibilityLabel)
     field.isBezeled = true
@@ -1195,6 +662,8 @@ private struct ViewerSearchTextField: NSViewRepresentable {
   }
 }
 
+// MARK: - Inspector Tab & Vocabulary
+
 enum ViewerInspectorTab: String {
   case properties, layout, accessibility, rawDump, advancedDump
   var id: String { rawValue }
@@ -1209,6 +678,7 @@ enum ViewerInspectorTab: String {
     case .advancedDump: .advancedDump
     }
   }
+
   var title: String {
     switch self {
     case .properties: ViewerInspectorCopy.properties
@@ -1220,23 +690,9 @@ enum ViewerInspectorTab: String {
   }
 }
 
-/// Inspector vocabulary deliberately stays in English. These labels describe
-/// provider fields and debugging concepts beside an English Raw dump; changing
-/// them with the App locale makes the same concept wear two names in one pane.
-/// The Viewer inspector's vocabulary.
-///
-/// Empty states and the Advanced Dump search controls resolve through
-/// `UIDumpLocalizable`; everything else below stays hardcoded English. That
-/// split is the maintainer's ruling on audit F52 item 5, and it follows spec
-/// §5.3: tab names, group titles, field names, chips and the values shown
-/// inside those field lists are the Provider's own vocabulary, and translating
-/// them would make this pane disagree with the Raw dump beside it. A loading
-/// placeholder and a failure reason are neither an empty state nor a search
-/// control, so they stay English too until someone rules on them.
-///
-/// These are `let`, not computed: the search field rebuilds its rows on every
-/// keystroke, and a computed property would hit the bundle each time. The
-/// language is fixed by the launch arguments, so resolving once is correct.
+/// Inspector vocabulary deliberately stays in English to match the provider
+/// fields shown beside Raw dump; empty states and search chrome resolve through
+/// `UIDumpLocalizable`.
 private enum ViewerInspectorCopy {
   static let properties = "Properties"
   static let layout = "Layout"
@@ -1276,6 +732,8 @@ private enum ViewerInspectorCopy {
   static func show(_ title: String) -> String { "Show \(title)" }
 }
 
+// MARK: - ViewModel
+
 @Observable
 final class UIDumpWorkspaceViewModel {
   private(set) var workspace = UIDumpWorkspacePresentation.loading
@@ -1311,9 +769,6 @@ final class UIDumpWorkspaceViewModel {
 
   init(provider: any UIDumpApplicationProviding) { self.provider = provider }
 
-  /// Adoption facts come from the durable target store; only the route is
-  /// live, so the newest observation is re-joined on every read rather than
-  /// frozen into  at refresh time.
   var targets: [UIDumpTargetPresentation] {
     UIDumpApplicationFacade.rejoin(targets: workspace.targets, with: deviceObservation)
   }
@@ -1323,9 +778,6 @@ final class UIDumpWorkspaceViewModel {
     deviceNames = names
   }
 
-  /// What the picker calls a device: the name a person gave it, or the target
-  /// it was adopted as — never a raw connect key, which identifies hardware
-  /// and does not belong on screen.
   func deviceTitle(_ target: UIDumpTargetPresentation) -> String {
     let name = deviceNames[target.id] ?? target.id
     guard let reason = target.connection.failureReason else { return name }
@@ -1350,7 +802,9 @@ final class UIDumpWorkspaceViewModel {
         localized: LocalizedStringResource.UIDumpLocalizable.viewerEmptyTargetBlocked(
           selectedTarget?.id ?? "", reason))
     }
-    if case .unavailable(let reasons) = workspace.operation.availability { return reasons.joined(separator: "\n") }
+    if case .unavailable(let reasons) = workspace.operation.availability {
+      return reasons.joined(separator: "\n")
+    }
     return viewerText("viewer.empty.explain")
   }
   var canRecapture: Bool {
@@ -1360,11 +814,13 @@ final class UIDumpWorkspaceViewModel {
     if case .available = workspace.operation.availability { return true }
     return false
   }
+
   func screenshotNodes(_ capture: ViewerCapture) -> [ViewerNode] {
     capture.subtreeNodes(rootIdentity: selectedRootIdentity).filter { node in
       node.bounds != nil && node.visible
     }.sorted { $0.depth < $1.depth }
   }
+
   func refresh() {
     guard !isRefreshing else { return }
     isRefreshing = true
@@ -1379,23 +835,19 @@ final class UIDumpWorkspaceViewModel {
       self.isRefreshing = false
     }
   }
+
   private func preferredTargetID(in targets: [UIDumpTargetPresentation]) -> String {
-    // A History context names an exact target. If that target no longer
-    // exists, keep the unmatched selection so recapture stays disabled rather
-    // than silently switching the historical screen to another device.
     if let historyPinnedTargetID { return historyPinnedTargetID }
-    // Preserve an explicit exact selection even if it goes offline. Replacing
-    // it behind the user's back could send a capture to a different device.
     if !selectedTargetID.isEmpty, targets.contains(where: { $0.id == selectedTargetID }) {
       return selectedTargetID
     }
-    // With no existing selection (including first launch), make the safe and
-    // useful default the first target with a fresh Connected route.
     return targets.first(where: \.isCaptureReady)?.id ?? targets.first?.id ?? ""
   }
+
   func recapture() {
     guard let target = selectedTarget, canRecapture else { return }
-    isCapturing = true; captureFailure = nil
+    isCapturing = true
+    captureFailure = nil
     captureGeneration &+= 1
     let generation = captureGeneration
     let provider = provider
@@ -1422,7 +874,6 @@ final class UIDumpWorkspaceViewModel {
     historyPinnedTargetID = context.targetID
     isOpeningHistoryCapture = false
     resetAdvancedDump()
-    // A previous record must not appear under the newly selected Job banner.
     capture = nil
     selectedNodeIdentity = nil
     updateVisibleNodes()
@@ -1453,8 +904,6 @@ final class UIDumpWorkspaceViewModel {
     capture = next
     let root = next.primaryRootIdentity ?? ""
     selectedRootIdentity = root
-    // A previous screen's query must not leave a fresh capture looking empty
-    // or hide the row selected from the screenshot.
     searchQuery = ""
     searchMatchIdentities = []
     selectedSearchMatchIndex = nil
@@ -1462,6 +911,7 @@ final class UIDumpWorkspaceViewModel {
     updateVisibleNodes()
     select(root)
   }
+
   func setTargetID(_ value: String) {
     captureGeneration &+= 1
     isOpeningHistoryCapture = false
@@ -1470,6 +920,7 @@ final class UIDumpWorkspaceViewModel {
     captureFailure = nil
     resetAdvancedDump()
   }
+
   func setRoot(_ value: String) {
     guard let capture, let root = capture.node(identity: value) else { return }
     selectedRootIdentity = root.identity
@@ -1481,26 +932,50 @@ final class UIDumpWorkspaceViewModel {
     }
     updateVisibleNodes()
   }
+
   func setSearchQuery(_ value: String) {
     searchQuery = value
     updateSearchMatches(selectFirst: true)
     updateVisibleNodes()
   }
+
   func setShowBounds(_ value: Bool) { showBounds = value }
+
   func setInspectorTab(_ value: ViewerInspectorTab) {
     inspectorTab = value
     if value == .advancedDump { loadAdvancedDumpIfNeeded() }
   }
+
   func toggleExpansion(_ identity: String) {
     if !expandedNodeIdentities.insert(identity).inserted {
       expandedNodeIdentities.remove(identity)
     }
     updateVisibleNodes()
   }
+
+  func setNodeExpanded(_ identity: String, expanded: Bool, recursive: Bool = false) {
+    if recursive, let capture {
+      let subtree = capture.subtreeNodes(rootIdentity: identity)
+      for node in subtree where !node.children.isEmpty {
+        if expanded {
+          expandedNodeIdentities.insert(node.identity)
+        } else {
+          expandedNodeIdentities.remove(node.identity)
+        }
+      }
+    } else {
+      if expanded {
+        expandedNodeIdentities.insert(identity)
+      } else {
+        expandedNodeIdentities.remove(identity)
+      }
+    }
+    updateVisibleNodes()
+  }
+
   func adjustInspectorTree(by delta: Double) { setInspectorTree(percent: inspectorTreePercent - delta / 8) }
-  /// Resizing is presentation only. It must never touch `selectedNodeIdentity`,
-  /// or dragging the separator would silently move the inspected node.
   func setInspectorTree(percent: Double) { inspectorTreePercent = min(68, max(35, percent)) }
+
   func select(in capture: ViewerCapture, at location: CGPoint, renderedSize: CGSize) {
     guard renderedSize.width > 0, renderedSize.height > 0 else { return }
     let screenshotX = Double(location.x / renderedSize.width) * Double(capture.screenshotWidth)
@@ -1513,6 +988,7 @@ final class UIDumpWorkspaceViewModel {
     }
     select(node.identity)
   }
+
   func select(_ identity: String) {
     guard let capture, let node = capture.node(identity: identity) else { return }
     if selectedNodeIdentity != node.identity { resetAdvancedDump() }
@@ -1522,8 +998,6 @@ final class UIDumpWorkspaceViewModel {
     if let index = searchMatchIdentities.firstIndex(of: node.identity) {
       selectedSearchMatchIndex = index
     }
-    // A repeated click is still a reveal request. The row may have been moved
-    // away from center manually even though its identity did not change.
     selectionRevealGeneration &+= 1
     if inspectorTab == .advancedDump { loadAdvancedDumpIfNeeded() }
   }
@@ -1617,14 +1091,9 @@ final class UIDumpWorkspaceViewModel {
     selectedSearchMatchIndex = next
     select(searchMatchIdentities[next])
   }
-  // MARK: - macOS outline keyboard model
-  //
-  // Movement walks `visibleNodes`, which is the same collapsed/filtered row set
-  // the tree draws. Anything else would let the keyboard land on a row the user
-  // cannot see. Every move is a selection change only: it never edits the
-  // capture, and left/right only touch expansion state.
 
-  /// Moves the selection `offset` rows through the currently visible set.
+  // MARK: - macOS outline keyboard model
+
   func moveSelection(by offset: Int) {
     let rows = visibleNodes
     guard !rows.isEmpty else { return }
@@ -1644,7 +1113,6 @@ final class UIDumpWorkspaceViewModel {
     select(node.identity)
   }
 
-  /// Left: collapse an open node, otherwise step out to the parent.
   func collapseOrSelectParent() {
     guard let identity = selectedNodeIdentity, let node = capture?.node(identity: identity) else { return }
     if !node.children.isEmpty, expandedNodeIdentities.contains(identity) {
@@ -1655,7 +1123,6 @@ final class UIDumpWorkspaceViewModel {
     if let parent = node.parentIdentity { select(parent) }
   }
 
-  /// Right: open a closed node, otherwise step into its first child.
   func expandOrSelectFirstChild() {
     guard let identity = selectedNodeIdentity, let node = capture?.node(identity: identity),
       !node.children.isEmpty
@@ -1668,7 +1135,10 @@ final class UIDumpWorkspaceViewModel {
     if let child = node.children.first { select(child) }
   }
 
-  func nodeTitle(_ identity: String) -> String? { capture?.node(identity: identity).map { "#\($0.deviceID ?? "—") \($0.type)" } }
+  func nodeTitle(_ identity: String) -> String? {
+    capture?.node(identity: identity).map { "#\($0.deviceID ?? "—") \($0.type)" }
+  }
+
   func breadcrumb(for identity: String) -> String {
     guard let capture else { return "" }
     return (capture.ancestors(of: identity) + [identity]).compactMap { nodeTitle($0) }.joined(separator: " › ")
