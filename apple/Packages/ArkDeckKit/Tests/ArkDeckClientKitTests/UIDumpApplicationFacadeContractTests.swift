@@ -256,21 +256,25 @@ struct UIDumpApplicationFacadeContractTests {
   }
 
   @Test func viewerSourceKeepsTreeTwoAxisScrollableAndCentersEveryReveal() throws {
-    let source = try String(
+    let workspaceSource = try String(
       contentsOf: repository.appending(
         path: "apple/ArkDeckApp/Features/UIDump/UIDumpWorkspaceView.swift"),
       encoding: .utf8)
+    let treeSource = try String(
+      contentsOf: repository.appending(
+        path: "apple/ArkDeckApp/Features/UIDump/UIDumpOutlineTreeViewController.swift"),
+      encoding: .utf8)
 
-    #expect(source.contains("ScrollView([.horizontal, .vertical])"))
-    #expect(source.contains(".scrollIndicators(.visible, axes: [.horizontal, .vertical])"))
-    #expect(source.contains(".scrollPosition($treeScrollPosition)"))
-    #expect(source.contains("position.scrollTo(id: identity, anchor: .center)"))
-    #expect(source.contains("treeScrollPosition.scrollTo(y: verticalOffset)"))
-    #expect(source.contains("viewer.search.matchCount"))
-    #expect(source.contains("viewer.search.previous"))
-    #expect(source.contains("viewer.search.next"))
+    #expect(treeSource.contains("NSOutlineView"))
+    #expect(treeSource.contains("scrollView.hasVerticalScroller = true"))
+    #expect(treeSource.contains("scrollView.hasHorizontalScroller = true"))
+    #expect(treeSource.contains("outlineView.scrollRowToVisible(row)"))
+    #expect(treeSource.contains("revealRowCentered(row: row, item: item)"))
+    #expect(treeSource.contains("viewer.search.matchCount"))
+    #expect(treeSource.contains("viewer.search.previous"))
+    #expect(treeSource.contains("viewer.search.next"))
     #expect(
-      !source.contains("static let unavailable = \"Unavailable\""),
+      !workspaceSource.contains("static let unavailable = \"Unavailable\""),
       "missing optional fields must be omitted instead of rendered as Unavailable")
   }
 

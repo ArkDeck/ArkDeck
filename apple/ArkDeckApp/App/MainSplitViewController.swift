@@ -275,6 +275,11 @@ final class WorkspaceContainerViewController: NSViewController {
     isCheckingDevices: Bool,
     selection: ShellSelection
   ) -> NSViewController {
+    if !isCheckingDevices, case .navigation(.uiDump) = selection {
+      return UIDumpSplitWorkspaceController(
+        model: shell.models.uiDumpWorkspace,
+        commandCenter: shell.commandCenter)
+    }
     let hosting = NSHostingController(
       rootView: WorkspaceRouteHostView(
         shell: shell,
