@@ -397,7 +397,7 @@ private struct WorkspaceRouteHostView: View {
         ArkDeckWorkspaceRouterView(shell: shell, item: item)
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }
 
@@ -419,6 +419,7 @@ private struct DeviceDetailRouteView: View {
           .disabled(deviceList.isRefreshing)
           .accessibilityIdentifier("device.action.recheck")
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else if let candidate = deviceList.candidate(forConnectKey: connectKey) {
       DeviceDetailView(
         candidate: candidate,
@@ -442,6 +443,7 @@ private struct DeviceDetailRouteView: View {
       } description: {
         Text("app.devices.goneDetail")
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 }
