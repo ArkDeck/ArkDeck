@@ -154,14 +154,15 @@ struct RuntimeHistoryView: View {
         }
       }
     }
-    .focusedSceneValue(\.workspaceSearch, WorkspaceKeyboardAction(
-      title: historyLocalized("history.action.search"),
-      isEnabled: presentation.availability == .available && !presentation.jobs.isEmpty,
-      perform: { isSearchFocused = true }))
-    .focusedSceneValue(\.workspaceRefresh, WorkspaceKeyboardAction(
-      title: historyLocalized("history.action.refresh"),
-      isEnabled: onRefresh != nil && !isRefreshInFlight,
-      perform: { onRefresh?() }))
+    .registerWorkspaceCommands(
+      search: WorkspaceKeyboardAction(
+        title: historyLocalized("history.action.search"),
+        isEnabled: presentation.availability == .available && !presentation.jobs.isEmpty,
+        perform: { isSearchFocused = true }),
+      refresh: WorkspaceKeyboardAction(
+        title: historyLocalized("history.action.refresh"),
+        isEnabled: onRefresh != nil && !isRefreshInFlight,
+        perform: { onRefresh?() }))
     .onChange(of: filterProjectionInput, initial: true) { _, input in
       cachedFilteredJobs = makeFilteredJobs()
       cachedFilterProjectionInput = input
@@ -498,6 +499,7 @@ struct RuntimeHistoryView: View {
               .foregroundStyle(.secondary)
           }
           Spacer(minLength: 8)
+          savedFilterMenu
           filterResultSummary
         }
         TextField(historyLocalized("history.filter.search"), text: $searchText)

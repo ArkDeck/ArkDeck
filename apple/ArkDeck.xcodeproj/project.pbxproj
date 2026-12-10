@@ -29,6 +29,11 @@
 		F30000000000000000000302 /* ArkTraceRendering in Test Frameworks */ = {isa = PBXBuildFile; productRef = C20000000000000000000094 /* ArkTraceRendering */; };
 		F30000000000000000000303 /* ArkDeckCore in Test Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000091 /* ArkDeckCore */; };
 		A10000000000000000000010 /* ArkDeckApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* ArkDeckApp.swift */; };
+		A20000000000000000000011 /* ArkDeckShellState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000021 /* ArkDeckShellState.swift */; };
+		A20000000000000000000012 /* DeviceStatusCapsuleControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* DeviceStatusCapsuleControl.swift */; };
+		A20000000000000000000013 /* SidebarSourceListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* SidebarSourceListViewController.swift */; };
+		A20000000000000000000014 /* MainSplitViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000024 /* MainSplitViewController.swift */; };
+		A20000000000000000000015 /* MainWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* MainWindowController.swift */; };
 		A10000000000000000000011 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* Localizable.xcstrings */; };
 		A100000000000000000000A3 /* FlashLocalizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A4 /* FlashLocalizable.xcstrings */; };
 		A100000000000000000000B1 /* HistoryLocalizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000B2 /* HistoryLocalizable.xcstrings */; };
@@ -111,6 +116,11 @@
 		F30000000000000000000124 /* SettingsStorageStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArkDeckAppUITests/SettingsStorageStateTests.swift; sourceTree = SOURCE_ROOT; };
 		F30000000000000000000130 /* ArkDeckHDCUITests.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ArkDeckAppUITests/ArkDeckHDCUITests.entitlements; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000020 /* ArkDeckApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArkDeckApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000021 /* ArkDeckShellState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArkDeckShellState.swift; sourceTree = "<group>"; };
+		A20000000000000000000022 /* DeviceStatusCapsuleControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStatusCapsuleControl.swift; sourceTree = "<group>"; };
+		A20000000000000000000023 /* SidebarSourceListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarSourceListViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000024 /* MainSplitViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainSplitViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000025 /* MainWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowController.swift; sourceTree = "<group>"; };
 		A10000000000000000000021 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A100000000000000000000A4 /* FlashLocalizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = FlashLocalizable.xcstrings; sourceTree = "<group>"; };
 		A100000000000000000000B2 /* HistoryLocalizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = HistoryLocalizable.xcstrings; sourceTree = "<group>"; };
@@ -279,6 +289,11 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000020 /* ArkDeckApp.swift */,
+				A20000000000000000000021 /* ArkDeckShellState.swift */,
+				A20000000000000000000022 /* DeviceStatusCapsuleControl.swift */,
+				A20000000000000000000023 /* SidebarSourceListViewController.swift */,
+				A20000000000000000000024 /* MainSplitViewController.swift */,
+				A20000000000000000000025 /* MainWindowController.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -678,6 +693,11 @@
 				E10000000000000000000001 /* WorkspaceChrome.swift in Sources */,
 				E10000000000000000000004 /* RuntimeExecutionModeBadge.swift in Sources */,
 				A10000000000000000000010 /* ArkDeckApp.swift in Sources */,
+				A20000000000000000000011 /* ArkDeckShellState.swift in Sources */,
+				A20000000000000000000012 /* DeviceStatusCapsuleControl.swift in Sources */,
+				A20000000000000000000013 /* SidebarSourceListViewController.swift in Sources */,
+				A20000000000000000000014 /* MainSplitViewController.swift in Sources */,
+				A20000000000000000000015 /* MainWindowController.swift in Sources */,
 				A10000000000000000000013 /* HDCStatusView.swift in Sources */,
 				A100000000000000000000E6 /* OverviewRecordView.swift in Sources */,
 				A100000000000000000000E7 /* OverviewResumeSheet.swift in Sources */,

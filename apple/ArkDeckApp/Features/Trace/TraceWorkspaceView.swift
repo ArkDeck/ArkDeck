@@ -7,7 +7,6 @@ import SwiftUI
 
 struct TraceWorkspaceView: View {
   var model: TraceWorkspaceViewModel
-  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     WorkspacePage(maximumWidth: WorkspaceMetrics.pageMaxWidth) {
@@ -39,7 +38,7 @@ struct TraceWorkspaceView: View {
     }
     .onChange(of: model.viewerOpenRequestID) { oldValue, newValue in
       guard newValue != oldValue else { return }
-      openWindow(id: ArkDeckWindow.traceViewer)
+      ArkDeckWindowRouter.shared.openTraceViewer()
     }
   }
 

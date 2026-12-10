@@ -955,10 +955,11 @@ private struct AdvancedDumpInspectorView: View {
           .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-    .focusedSceneValue(\.workspaceSearch, WorkspaceKeyboardAction(
-      title: ViewerInspectorCopy.advancedSearch,
-      isEnabled: !fields.isEmpty,
-      perform: { searchFocusRequestID &+= 1 }))
+    .registerWorkspaceCommands(
+      search: WorkspaceKeyboardAction(
+        title: ViewerInspectorCopy.advancedSearch,
+        isEnabled: !fields.isEmpty,
+        perform: { searchFocusRequestID &+= 1 }))
   }
 
   private func searchBar(matchCount: Int, hasQuery: Bool) -> some View {

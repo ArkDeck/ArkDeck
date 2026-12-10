@@ -3,12 +3,51 @@ import ArkDeckClientKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum SettingsPane: String, CaseIterable, Hashable, Sendable {
+  case general
+  case toolchains
+  case remoteSources
+  case storage
+  case trace
+  case updates
+  case diagnostics
+
+  var toolbarItemIdentifier: NSToolbarItem.Identifier {
+    NSToolbarItem.Identifier("arkdeck.settings.\(rawValue)")
+  }
+
+  var localizedTitle: String {
+    switch self {
+    case .general: settingsText("settings.tab.general")
+    case .toolchains: settingsText("settings.tab.toolchains")
+    case .remoteSources: settingsText("settings.tab.remoteSources")
+    case .storage: settingsText("settings.tab.storage")
+    case .trace: settingsText("settings.tab.trace")
+    case .updates: settingsText("settings.tab.updates")
+    case .diagnostics: settingsText("settings.tab.diagnostics")
+    }
+  }
+
+  var systemImageName: String {
+    switch self {
+    case .general: "gearshape"
+    case .toolchains: "wrench.and.screwdriver"
+    case .remoteSources: "server.rack"
+    case .storage: "externaldrive"
+    case .trace: "waveform.path.ecg"
+    case .updates: "arrow.triangle.2.circlepath"
+    case .diagnostics: "stethoscope"
+    }
+  }
+}
+
 struct SettingsRootView<UpdatesContent: View>: View {
   var model: SettingsWorkspaceViewModel
   let hdcPresentation: HDCClientDiagnosticsPresentation
   let isHDCRefreshInFlight: Bool
   let hdcConfigurationError: String?
   let hasActiveRuntimeJobs: Bool
+  let selectedPane: SettingsPane?
   @State private var traceCacheModel: TraceCacheSettingsViewModel
   let onHDCRefresh: () -> Void
   let onSelectHDC: (URL) -> Void
@@ -20,6 +59,7 @@ struct SettingsRootView<UpdatesContent: View>: View {
     isHDCRefreshInFlight: Bool,
     hdcConfigurationError: String?,
     hasActiveRuntimeJobs: Bool,
+    selectedPane: SettingsPane? = nil,
     traceCacheProvider: any RuntimeTraceCacheApplicationProviding =
       RuntimeTraceCacheApplicationFacade.make(),
     onHDCRefresh: @escaping () -> Void,
@@ -31,6 +71,7 @@ struct SettingsRootView<UpdatesContent: View>: View {
     self.isHDCRefreshInFlight = isHDCRefreshInFlight
     self.hdcConfigurationError = hdcConfigurationError
     self.hasActiveRuntimeJobs = hasActiveRuntimeJobs
+    self.selectedPane = selectedPane
     _traceCacheModel = State(
       initialValue: TraceCacheSettingsViewModel(provider: traceCacheProvider))
     self.onHDCRefresh = onHDCRefresh
@@ -39,44 +80,70 @@ struct SettingsRootView<UpdatesContent: View>: View {
   }
 
   var body: some View {
-    TabView {
-      Tab(settingsText("settings.tab.general"), systemImage: "gearshape") {
-        GeneralSettingsPane(model: model)
-      }
-      Tab(
-        settingsText("settings.tab.toolchains"),
-        systemImage: "wrench.and.screwdriver"
-      ) {
-        ToolchainsSettingsPane(
-          presentation: hdcPresentation,
-          isRefreshInFlight: isHDCRefreshInFlight,
-          configurationError: hdcConfigurationError,
-          hasActiveRuntimeJobs: hasActiveRuntimeJobs,
-          onRefresh: onHDCRefresh,
-          onSelectExecutable: onSelectHDC)
-      }
-      Tab(settingsText("settings.tab.remoteSources"), systemImage: "server.rack") {
-        RemoteBuildSourcesSettingsPane(model: model)
-      }
-      Tab(settingsText("settings.tab.storage"), systemImage: "externaldrive") {
-        StorageSettingsPane(model: model)
-      }
-      Tab(settingsText("settings.tab.trace"), systemImage: "waveform.path.ecg") {
-        TraceSettingsPane(model: traceCacheModel)
-      }
-      Tab(settingsText("settings.tab.updates"), systemImage: "arrow.triangle.2.circlepath") {
-        WorkspacePage {
-          updatesContent
+    Group {
+      if let selectedPane {
+        paneContent(for: selectedPane)
+      } else {
+        TabView {
+          Tab(settingsText("settings.tab.general"), systemImage: "gearshape") {
+            paneContent(for: .general)
+          }
+          Tab(
+            settingsText("settings.tab.toolchains"),
+            systemImage: "wrench.and.screwdriver"
+          ) {
+            paneContent(for: .toolchains)
+          }
+          Tab(settingsText("settings.tab.remoteSources"), systemImage: "server.rack") {
+            paneContent(for: .remoteSources)
+          }
+          Tab(settingsText("settings.tab.storage"), systemImage: "externaldrive") {
+            paneContent(for: .storage)
+          }
+          Tab(settingsText("settings.tab.trace"), systemImage: "waveform.path.ecg") {
+            paneContent(for: .trace)
+          }
+          Tab(settingsText("settings.tab.updates"), systemImage: "arrow.triangle.2.circlepath") {
+            paneContent(for: .updates)
+          }
+          Tab(settingsText("settings.tab.diagnostics"), systemImage: "stethoscope") {
+            paneContent(for: .diagnostics)
+          }
         }
-      }
-      Tab(settingsText("settings.tab.diagnostics"), systemImage: "stethoscope") {
-        DiagnosticsSettingsPane(model: model)
       }
     }
     .frame(minWidth: 760, idealWidth: 820, minHeight: 560, idealHeight: 620)
     .task {
       model.refresh()
       model.refreshRemoteSources()
+    }
+  }
+
+  @ViewBuilder
+  private func paneContent(for pane: SettingsPane) -> some View {
+    switch pane {
+    case .general:
+      GeneralSettingsPane(model: model)
+    case .toolchains:
+      ToolchainsSettingsPane(
+        presentation: hdcPresentation,
+        isRefreshInFlight: isHDCRefreshInFlight,
+        configurationError: hdcConfigurationError,
+        hasActiveRuntimeJobs: hasActiveRuntimeJobs,
+        onRefresh: onHDCRefresh,
+        onSelectExecutable: onSelectHDC)
+    case .remoteSources:
+      RemoteBuildSourcesSettingsPane(model: model)
+    case .storage:
+      StorageSettingsPane(model: model)
+    case .trace:
+      TraceSettingsPane(model: traceCacheModel)
+    case .updates:
+      WorkspacePage {
+        updatesContent
+      }
+    case .diagnostics:
+      DiagnosticsSettingsPane(model: model)
     }
   }
 }
