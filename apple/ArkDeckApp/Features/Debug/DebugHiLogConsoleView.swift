@@ -237,9 +237,6 @@ final class DebugLogsSplitController<Top: View, Bottom: View>: NSSplitViewContro
     super.viewDidLoad()
     splitView.isVertical = false
     splitView.dividerStyle = .thin
-    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
-      splitView.autosaveName = "ArkDeckDebugLogsConsoleSplit"
-    }
 
     topHost.sizingOptions = []
     bottomHost.sizingOptions = []
@@ -257,6 +254,10 @@ final class DebugLogsSplitController<Top: View, Bottom: View>: NSSplitViewContro
 
     addSplitViewItem(topItem)
     addSplitViewItem(bottomItem)
+
+    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
+      splitView.autosaveName = "ArkDeckDebugLogsConsoleSplit"
+    }
   }
 
   override func viewDidLayout() {
