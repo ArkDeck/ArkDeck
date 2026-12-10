@@ -556,7 +556,7 @@ final class CLIMachineContractTests: XCTestCase {
 
   func testAppCapabilityRegistryCoversEveryImplementationSurface() throws {
     let coverage = try JSONValueBridge.value(
-      from: Data(contentsOf: Self.repositoryRoot.appending(path: "docs/design/implementation-coverage.json")))
+      from: Data(contentsOf: Self.repositoryRoot.appending(path: "docs/archive/web-prototype/implementation-coverage.json")))
     guard case .object(let fields) = coverage, case .array(let surfaceIDs)? = fields["surfaceIDs"] else {
       return XCTFail("implementation-coverage.json has no surfaceIDs")
     }

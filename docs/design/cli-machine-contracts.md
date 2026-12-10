@@ -38,7 +38,7 @@ tooling and are macOS-only until a Windows profile is ratified.
 | `cli-error-registry.yaml` | `CLIErrorCode`, `CLIExitCategory` | codes in registry order with category, exit code, `controlRequestRetryable`, `attentionRequired`; categories with their exit codes and member codes |
 | `cli-canonical-json-vectors.json` | `PortableCanonicalJSON` | the canonical text of each vector is computed by this build's encoder, never typed in; rejections record the refusal the encoder actually gives |
 | `cli-feature-coverage.json` | union of `CLIControlMethodRegistry.classifiedMethods`, `RuntimeOperationCatalog.operations`, `AppProductCapabilityRegistry`, `CLICommandRegistry` | see below |
-| `app-product-capability-registry.yaml` | `AppProductCapabilityRegistry` (ArkDeckWorkflows) | every reviewed App surface from `docs/design/implementation-coverage.json` plus the Trace/Help menu commands, with owner, classification and CLI-equivalent argv patterns |
+| `app-product-capability-registry.yaml` | `AppProductCapabilityRegistry` (ArkDeckClientKit) | every reviewed App surface from `docs/archive/web-prototype/implementation-coverage.json` plus the Trace/Help menu commands, with owner, classification and CLI-equivalent argv patterns |
 | `cli-result.schema.json` | `CLIResultEnvelope`, `CLIErrorCode`, `CLIControlRequestID` | `error.code` enum is the registry; `meta.controlRequestId` pattern is the parser's grammar |
 | `cli-page.schema.json` | §7.3 | `pageKind` conditionals: event pages fix `order` and always carry a cursor; exhausted snapshots carry `null` |
 | `cli-event.schema.json` | `CLIEventEnvelope` | terminal frame vs Runtime event frame |

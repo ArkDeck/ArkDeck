@@ -377,17 +377,20 @@ def validate_automatic_check_contract(
     if not swift_aggregate_job.startswith(aggregate_condition):
         raise WorkflowContractError("Swift gate may skip only a successful plan with no compiled lanes")
     if "continue-on-error:" in plan_job:
-        raise WorkflowContractError("Planner and interaction failures must fail the required gate")
-    if plan_job.count("        if: steps.paths.outputs.ds == 'true'\n") != 3:
-        raise WorkflowContractError("Interaction setup, install and test must use the planner selection")
+        raise WorkflowContractError("Planner failures must fail the required gate")
     guard_job = _job_block(sdd_text, "guard")
     for job in (plan_job, guard_job, swift_aggregate_job):
         if linux_light_runner not in job:
             raise WorkflowContractError("Lightweight checks must share the pool route and hosted default")
-    if "run: node docs/design/arkdeck-ds/scripts/check-tokens.mjs" not in guard_job:
-        raise WorkflowContractError("Token drift must fail the required guard on its existing runner")
-    if "  ds-interactions:\n" in swift_text or "  ds-tokens:\n" in sdd_text:
-        raise WorkflowContractError("Lightweight checks must reuse their parent runner")
+    for retired_ds in (
+        "arkdeck-ds",
+        "check-tokens.mjs",
+        "  ds-interactions:\n",
+        "  ds-tokens:\n",
+        "outputs.ds",
+    ):
+        if retired_ds in swift_text or retired_ds in sdd_text:
+            raise WorkflowContractError(f"Retired HTML/@arkdeck/ds lane token present: {retired_ds}")
     for job_name, job_block in (
         ("plan", plan_job),
         ("swift-tests", swift_tests_job),
@@ -524,20 +527,6 @@ def validate_automatic_check_contract(
         "          steps.app-build-cache.outputs.cache-hit != 'true' &&\n",
         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
     )
-    # npm ci is load-bearing: node_modules is not committed, and without the
-    # install the interaction files that import esbuild/react die on
-    # ERR_MODULE_NOT_FOUND while the node:-only files still pass — a
-    # misleading partial pass, so the exact install is pinned before the run.
-    required_ds = (
-        "      - name: Install exact @arkdeck/ds dev dependencies\n"
-        "        if: steps.paths.outputs.ds == 'true'\n",
-        '      - name: "@arkdeck/ds interaction tests"\n'
-        "        if: steps.paths.outputs.ds == 'true'\n",
-        "        working-directory: docs/design/arkdeck-ds\n"
-        "        run: npm ci\n",
-        "        working-directory: docs/design/arkdeck-ds\n"
-        "        run: npm test\n",
-    )
     required_aggregate = (
         "    needs: [plan, swift-tests, app-build]\n",
         "PLAN_RESULT: ${{ needs.plan.result }}",
@@ -593,17 +582,6 @@ def validate_automatic_check_contract(
             raise WorkflowContractError(
                 f"App build job missing contract token: {token}"
             )
-    for token in required_ds:
-        if token not in plan_job:
-            raise WorkflowContractError(
-                f"ds interaction job missing contract token: {token}"
-            )
-    if plan_job.index("run: npm ci") > plan_job.index("run: npm test"):
-        raise WorkflowContractError(
-            "ds interaction job must install exact dependencies before testing"
-        )
-    if plan_job.index("        id: paths\n") > plan_job.index("run: npm ci"):
-        raise WorkflowContractError("Planner must select interaction tests before installing them")
     for token in required_aggregate:
         if token not in swift_aggregate_job:
             raise WorkflowContractError(
@@ -1231,13 +1209,10 @@ class AgentPrWorkflowContractTests(unittest.TestCase):
                 ),
             ),
             (
-                "ds lane not gated on plan",
+                "retired ds lane returned to swift-ci",
                 agent,
                 sdd,
-                swift.replace(
-                    "        if: steps.paths.outputs.ds == 'true'\n",
-                    "",
-                ),
+                swift + "      - name: ds\n        run: npm --prefix docs/design/arkdeck-ds test\n",
             ),
             (
                 "lightweight skip ignores failed plan",
@@ -1246,28 +1221,22 @@ class AgentPrWorkflowContractTests(unittest.TestCase):
                 swift.replace("needs.plan.result != 'success' || ", ""),
             ),
             (
-                "planner swallows interaction failure",
-                agent,
-                sdd,
-                swift.replace("        run: npm test\n", "        continue-on-error: true\n        run: npm test\n"),
-            ),
-            (
-                "required guard drops token drift check",
-                agent,
-                sdd.replace("        run: node docs/design/arkdeck-ds/scripts/check-tokens.mjs\n", ""),
-                swift,
-            ),
-            (
-                "ds install skipped",
+                "planner swallows failure",
                 agent,
                 sdd,
                 swift.replace(
-                    "        run: npm ci\n",
-                    "        run: true # install skipped\n",
+                    "      - name: CI planner contract tests\n        run: python3 hack/ci/test_plan.py\n",
+                    "      - name: CI planner contract tests\n        continue-on-error: true\n        run: python3 hack/ci/test_plan.py\n",
                 ),
             ),
             (
-                "aggregator ignores planner or interaction failure",
+                "retired token drift step returned to guard",
+                agent,
+                sdd + "      - name: tokens\n        run: node docs/design/arkdeck-ds/scripts/check-tokens.mjs\n",
+                swift,
+            ),
+            (
+                "aggregator ignores planner failure",
                 agent,
                 sdd,
                 swift.replace(
