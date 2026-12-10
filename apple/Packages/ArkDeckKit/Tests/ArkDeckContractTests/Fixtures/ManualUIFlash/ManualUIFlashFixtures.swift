@@ -1,43 +1,30 @@
+import CryptoKit
 import Darwin
 import Foundation
 
 enum ManualUIFlashFixtureError: Error, CustomStringConvertible {
   case moduleCacheNotOwnerPrivate(String)
+  case aotCompileFailed(Int32, String)
 
   var description: String {
     switch self {
     case .moduleCacheNotOwnerPrivate(let path):
       return "manual UI module cache is not an owner-private real directory: \(path)"
+    case .aotCompileFailed(let status, let stderr):
+      return "manual UI validator AOT compilation failed (\(status)): \(stderr)"
     }
   }
 }
 
-/// Shared support for the contract tests that interpret
-/// `tools/experiments/manual_ui_flash/manual_ui_flash.swift` through `xcrun swift`.
+/// Shared support for the contract tests that exercise
+/// `tools/experiments/manual_ui_flash/manual_ui_flash.swift`.
 enum ManualUIFlashFixtures {
-  /// The one Clang module cache every interpreting test process shares.
-  ///
-  /// `swift test --parallel` runs each test method in its own `xctest`
-  /// process, so a per-process cache (the previous `static let` seeded with a
-  /// fresh UUID) never reused a module: every method paid the cold AppKit and
-  /// Foundation module build again, about nine seconds against two warm, and
-  /// left its cache behind in `$TMPDIR`, roughly seventy megabytes per process
-  /// per run, with nothing removing them. Clang keys cache entries by compiler
-  /// configuration and locks each module build, so one directory is safe to
-  /// share between parallel processes and across runs, and a toolchain update
-  /// only adds a new hashed subdirectory. One fixed directory bounds the
-  /// residue to a single cache that macOS purges with the rest of the
-  /// per-user temporary directory.
-  static func sharedModuleCache() throws -> URL {
+  private static func ensureOwnerPrivateDirectory(named name: String) throws -> URL {
     let directory = FileManager.default.temporaryDirectory
-      .appending(path: "arkdeck-manual-ui-test-modules", directoryHint: .isDirectory)
+      .appending(path: name, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
-    // The cache feeds compiled modules into the interpreting process, so it
-    // has to be a real directory only this user can write, the same rule the
-    // driver applies to its own AOT cache. The permissions above apply only
-    // when the directory is created; a pre-existing wrong one fails here.
     var status = stat()
     guard directory.path.withCString({ lstat($0, &status) }) == 0,
       status.st_mode & S_IFMT == S_IFDIR,
@@ -47,5 +34,77 @@ enum ManualUIFlashFixtures {
       throw ManualUIFlashFixtureError.moduleCacheNotOwnerPrivate(directory.path)
     }
     return directory
+  }
+
+  /// The one Clang module cache every interpreting test process shares.
+  static func sharedModuleCache() throws -> URL {
+    try ensureOwnerPrivateDirectory(named: "arkdeck-manual-ui-test-modules")
+  }
+
+  /// Compile `manual_ui_flash.swift` once per source/toolchain digest across
+  /// parallel `xctest` worker processes instead of re-interpreting 2,181 lines
+  /// of Swift on every validator test case.
+  static func compiledDriver(at driverURL: URL) throws -> URL {
+    let moduleCache = try sharedModuleCache()
+    let aotRoot = try ensureOwnerPrivateDirectory(named: "arkdeck-manual-ui-test-validator-aot")
+    var hasher = SHA256()
+    hasher.update(data: try Data(contentsOf: driverURL))
+    hasher.update(
+      data: Data((ProcessInfo.processInfo.environment["DEVELOPER_DIR"] ?? "").utf8))
+    let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    let binaryURL = aotRoot.appending(path: "manual-ui-flash-\(digest)")
+
+    let lockPath = aotRoot.appending(path: "compile.lock").path
+    let lockFD = lockPath.withCString { open($0, O_CREAT | O_RDWR, 0o600) }
+    guard lockFD >= 0 else {
+      throw ManualUIFlashFixtureError.moduleCacheNotOwnerPrivate(lockPath)
+    }
+    defer {
+      _ = flock(lockFD, LOCK_UN)
+      _ = close(lockFD)
+    }
+    guard flock(lockFD, LOCK_EX) == 0 else {
+      throw ManualUIFlashFixtureError.moduleCacheNotOwnerPrivate(lockPath)
+    }
+
+    if FileManager.default.isExecutableFile(atPath: binaryURL.path) {
+      return binaryURL
+    }
+
+    let stagedURL = aotRoot.appending(path: "staging-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: stagedURL) }
+    let errors = Pipe()
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/xcrun")
+    process.arguments = [
+      "swiftc", "-Onone",
+      "-module-cache-path", moduleCache.path,
+      driverURL.path,
+      "-o", stagedURL.path,
+    ]
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = errors
+    try process.run()
+    let stderr = errors.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+      throw ManualUIFlashFixtureError.aotCompileFailed(
+        process.terminationStatus, String(decoding: stderr, as: UTF8.self))
+    }
+    _ = stagedURL.path.withCString { chmod($0, 0o700) }
+    if FileManager.default.fileExists(atPath: binaryURL.path) {
+      try? FileManager.default.removeItem(at: binaryURL)
+    }
+    try FileManager.default.moveItem(at: stagedURL, to: binaryURL)
+
+    if let entries = try? FileManager.default.contentsOfDirectory(
+      at: aotRoot, includingPropertiesForKeys: nil)
+    {
+      for entry in entries
+      where entry.lastPathComponent.hasPrefix("manual-ui-flash-") && entry.lastPathComponent != binaryURL.lastPathComponent {
+        try? FileManager.default.removeItem(at: entry)
+      }
+    }
+    return binaryURL
   }
 }

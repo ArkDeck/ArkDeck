@@ -20,15 +20,10 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Swift slow lan
 # minutes and the organisation gets five at once.
 
 on:
-  push:
-    branches: ["agent/**"]
-    paths:
-      - "apple/ArkDeckApp/**"
-      - "apple/ArkDeckAppUITests/**"
-      - "apple/ArkDeck.xcodeproj/**"
-      - ".github/workflows/swift-slow-lanes.yml"
   schedule:
     # 18:00 UTC nightly (02:00 UTC+8), off the interactive working day.
+    # Kept off routine agent/** pushes so 35-45m XCUITest runs do not consume
+    # the organisation's 5-runner macOS concurrency pool while Swift CI gates run.
     - cron: "0 18 * * *"
   workflow_dispatch:
     inputs:
@@ -63,7 +58,7 @@ concurrency:
 
 jobs:
   ui-tests:
-    if: github.event_name == 'push' || github.event_name == 'schedule' || inputs.job == 'all' || inputs.job == 'ui-tests'
+    if: github.event_name == 'schedule' || inputs.job == 'all' || inputs.job == 'ui-tests'
     runs-on: xcode-27
     concurrency:
       group: arkdeck-macos-background

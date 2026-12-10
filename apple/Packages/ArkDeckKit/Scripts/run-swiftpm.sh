@@ -184,23 +184,11 @@ stable_package=$workspace_path/apple/Packages/ArkDeckKit
 # the real scratch directory remains outside every source worktree.
 ln -sfn "$scratch_path" "$stable_package/.build"
 
-# The API-baseline gate compiles an out-of-package consumer with its own
-# SwiftPM scratch. Inside the mirror that scratch is a Git-ignored name, so
-# the next sync's --delete-excluded would erase it and the gate would
-# cold-build its entire dependency graph — the whole package again, through
-# the path dependency — on every run. Give it the package's own treatment:
-# a stable scratch outside every worktree, recreated after each sync.
-api_baseline=$stable_package/APIBaseline
-if [ -d "$api_baseline" ]; then
-  mkdir -p "$cache_root/api-baseline-build"
-  ln -sfn "$cache_root/api-baseline-build" "$api_baseline/.build"
-  # Cache effectiveness is observable, not assumed: a warm gate resolves to
-  # a populated stable scratch, while ~0MB here means the previous run's
-  # products never reached the cache and the gate cold-builds again.
-  printf 'ArkDeck API-baseline scratch: %s (%sMB)\n' \
-    "$(readlink "$api_baseline/.build")" \
-    "$(du -sm "$cache_root/api-baseline-build" | cut -f1)" >&2
-fi
+# APIBaselineGateContractTests now typechecks directly against the built package
+# modules instead of spawning a second SwiftPM scratch build. Purge any legacy
+# api-baseline-build scratch so restored caches stop carrying ~1 GB of duplicate
+# checkouts, object files, and index data.
+rm -rf "$cache_root/api-baseline-build" "$stable_package/APIBaseline/.build"
 
 # lockf owns the lock while this inner runner and SwiftPM execute. Keeping the
 # lock descriptor out of the test process prevents a detached child from
@@ -214,7 +202,7 @@ printf 'ArkDeck SwiftPM worktree: %s\n' "$repo_root" >&2
 # about an eighth of the CI cache upload and download. The stale store from
 # earlier builds is removed so a restored cache stops carrying it; the build
 # never reads it back, and the runner owns only its arm64 build directory.
-for stale_index in "$scratch_path"/arm64-apple-macosx/*/index; do
+for stale_index in "$scratch_path"/arm64-apple-macosx/*/index "$scratch_path"/out/Index.noindex; do
   if [ -d "$stale_index" ]; then
     rm -rf "$stale_index"
   fi

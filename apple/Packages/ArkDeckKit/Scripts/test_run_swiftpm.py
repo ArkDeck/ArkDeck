@@ -105,13 +105,9 @@ class RunSwiftPMTests(unittest.TestCase):
             ).resolve(),
             (cache_root / "build").resolve(),
         )
-        self.assertEqual(
-            (
-                cache_root / "workspace/apple/Packages/ArkDeckKit/APIBaseline/.build"
-            ).resolve(),
-            (cache_root / "api-baseline-build").resolve(),
-            "the API-baseline gate must keep its scratch outside the mirror, "
-            "or every sync cold-builds the whole dependency graph again",
+        self.assertFalse((cache_root / "api-baseline-build").exists())
+        self.assertFalse(
+            (cache_root / "workspace/apple/Packages/ArkDeckKit/APIBaseline/.build").exists()
         )
         self.assertEqual(
             (cache_root / "workspace/apple/Packages/ArkDeckKit/Package.swift").read_text(
@@ -121,7 +117,16 @@ class RunSwiftPMTests(unittest.TestCase):
         )
         self.assertTrue((cache_root / "build.lock").is_file())
         self.assertIn(f"ArkDeck SwiftPM cache: {canonical_cache_root}", result.stderr)
-        self.assertIn("ArkDeck API-baseline scratch: ", result.stderr)
+
+    def test_stale_api_baseline_scratch_is_purged_on_sync(self) -> None:
+        temporary_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        cache_root = temporary_path / "cache"
+        legacy = cache_root / "api-baseline-build/debug"
+        legacy.mkdir(parents=True)
+        (legacy / "stale").write_bytes(b"duplicate build")
+        result, _ = self.invoke("build", cache_root=cache_root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((cache_root / "api-baseline-build").exists())
 
     def test_stale_index_store_is_removed_from_the_owned_scratch_only(self) -> None:
         temporary_path = Path(self.enterContext(tempfile.TemporaryDirectory()))

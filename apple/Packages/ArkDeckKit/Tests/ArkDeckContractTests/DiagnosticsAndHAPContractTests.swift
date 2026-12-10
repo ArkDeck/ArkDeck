@@ -1,4 +1,5 @@
 @testable import ArkDeckClientKit
+import os
 import XCTest
 
 @testable import ArkDeckAgentClient
@@ -3403,10 +3404,17 @@ final class DiagnosticsAndHAPContractTests: XCTestCase {
       defer { try? stdout.close(); try? stderr.close() }
       process.standardOutput = stdout; process.standardError = stderr
       try process.run()
-      let limit = Date().addingTimeInterval(10)
-      while process.isRunning && Date() < limit { Thread.sleep(forTimeInterval: 0.01) }
-      guard !process.isRunning else {
-        process.terminate()
+      let timedOut = OSAllocatedUnfairLock(initialState: false)
+      let watchdog = DispatchWorkItem {
+        if process.isRunning {
+          timedOut.withLock { $0 = true }
+          process.terminate()
+        }
+      }
+      DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: watchdog)
+      process.waitUntilExit()
+      watchdog.cancel()
+      if timedOut.withLock({ $0 }) {
         throw RuntimeJobEngineError.internalFailure("CLI failed to honor its bounded observation timeout")
       }
       do { return (process.terminationStatus, try object(CLIStrictJSON.decode(Data(contentsOf: output)))) }

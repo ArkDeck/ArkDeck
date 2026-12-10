@@ -2,9 +2,10 @@
 """Retain budgeted candidate SwiftPM and Xcode build caches.
 
 Candidate SwiftPM/Xcode caches retain one entry per branch/format within a
-strict 2 GB budget so branch caches cannot evict trusted main caches. Trusted
-main SwiftPM and Xcode caches are untouched. Deletion runs only from the
-separate protected-main workflow.
+strict 6 GB budget so paired SwiftPM (~1.0 GB) and Xcode (~0.8 GB) branch
+caches survive across stacked PRs without evicting trusted main caches inside
+GitHub's 10 GB repository cache quota. Trusted main SwiftPM and Xcode caches
+are untouched. Deletion runs only from the separate protected-main workflow.
 """
 import argparse
 import hashlib
@@ -14,7 +15,7 @@ from pathlib import Path
 import re
 import subprocess
 
-CANDIDATE_BUDGET_BYTES = 2_000_000_000
+CANDIDATE_BUDGET_BYTES = 6_000_000_000
 CANDIDATE_KEY = re.compile(
     r"arkdeck-(?P<kind>swiftpm|xcode)-candidate-v1-(?P<branch>[0-9a-f]{64})-"
     r"(?:Linux|macOS)-(?:X64|ARM64)-xcode-27\.0-"

@@ -14,31 +14,14 @@ import hashlib
 import json
 import os
 import plistlib
-import re
-import shlex
 import shutil
-import subprocess
 import sys
-import tempfile
 import time
-import unittest
 from pathlib import Path
-
-RELEASE = Path(__file__).resolve().parent
-REPO = RELEASE.parents[1]
-SCRIPT = RELEASE / "build_macos_release.py"
-sys.path.insert(0, str(RELEASE))
-import release_version  # noqa: E402
-import build_macos_release as release_builder  # noqa: E402
 
 IDENTITY = "Developer ID Application: Fixture (8AQTYW5FKR)"
 TEAM = "8AQTYW5FKR"
 SOURCE_HEAD = "f" * 40
-PIN = re.search(
-    r'url:\s*"https://github\.com/ArkDeck/ArkForge\.git",\s*revision:\s*"([0-9a-f]{40})"',
-    (REPO / "apple/Packages/ArkDeckKit/Package.swift").read_text(),
-).group(1)
-VERSIONS = release_version.load()
 DARWIN = sys.platform == "darwin"
 # A 64-bit little-endian Mach-O magic: the release's nested-code check finds
 # code by its magic, so fixture executables start with one.
@@ -218,7 +201,8 @@ def tool(name: str, arguments: list[str]) -> int:
                 print("error: fixture compile failure\n** ARCHIVE FAILED **")
                 return 65
             app = Path(option(arguments, "-archivePath")) / "Products/Applications/ArkDeck.app"
-            write_app(app, VERSIONS["version"], os.environ.get("FIXTURE_APP_BUILD", VERSIONS["build"]))
+            version = os.environ["FIXTURE_VERSION"]
+            write_app(app, version, os.environ.get("FIXTURE_APP_BUILD", os.environ["FIXTURE_BUILD"]))
             return 0
         if "-exportArchive" in arguments:
             source = Path(option(arguments, "-archivePath")) / "Products/Applications/ArkDeck.app"
@@ -265,6 +249,44 @@ def tool(name: str, arguments: list[str]) -> int:
         if arguments[0] in ("detach", "verify"):
             return 0
     raise RuntimeError(f"unexpected tool call: {name} {arguments}")
+
+
+def package_arkforge() -> int:
+    """Stand-in for ArkForge's packaging/macos/package-arkforge.sh."""
+    output = Path(os.environ["ARKFORGE_PACKAGE_OUTPUT"])
+    make_arkforge_bundle(output)
+    Path(os.environ["FIXTURE_LOG"]).parent.joinpath("arkforge-package.json").write_text(
+        json.dumps({"identity": os.environ["ARKFORGE_CODESIGN_IDENTITY"], "cwd": os.getcwd()}))
+    return 0
+
+
+# Fast-exit before importing unittest, build_macos_release, or reading repo files
+# on each of the ~1,000 fake-tool subprocess invocations across the suite.
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--tool":
+        sys.exit(tool(sys.argv[2], sys.argv[3:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "--package-arkforge":
+        sys.exit(package_arkforge())
+
+import concurrent.futures  # noqa: E402
+import re  # noqa: E402
+import shlex  # noqa: E402
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+import unittest  # noqa: E402
+
+RELEASE = Path(__file__).resolve().parent
+REPO = RELEASE.parents[1]
+SCRIPT = RELEASE / "build_macos_release.py"
+sys.path.insert(0, str(RELEASE))
+import release_version  # noqa: E402
+import build_macos_release as release_builder  # noqa: E402
+
+PIN = re.search(
+    r'url:\s*"https://github\.com/ArkDeck/ArkForge\.git",\s*revision:\s*"([0-9a-f]{40})"',
+    (REPO / "apple/Packages/ArkDeckKit/Package.swift").read_text(),
+).group(1)
+VERSIONS = release_version.load()
 
 
 class Fixture(unittest.TestCase):
@@ -317,6 +339,8 @@ class Fixture(unittest.TestCase):
             "FIXTURE_STATE": str(self.root / "state"),
             "FIXTURE_ARKFORGE_CHECKOUT": str(self.forge),
             "FIXTURE_ARKFORGE_HEAD": PIN,
+            "FIXTURE_VERSION": VERSIONS["version"],
+            "FIXTURE_BUILD": VERSIONS["build"],
             "ARKDECK_CODESIGN_IDENTITY": IDENTITY,
             "ARKDECK_NOTARY_KEYCHAIN_PROFILE": "fixture-notary",
         }
@@ -930,18 +954,48 @@ class DownloadIntegrity(unittest.TestCase):
             self.verify()
 
 
-def package_arkforge() -> int:
-    """Stand-in for ArkForge's packaging/macos/package-arkforge.sh."""
-    output = Path(os.environ["ARKFORGE_PACKAGE_OUTPUT"])
-    make_arkforge_bundle(output)
-    Path(os.environ["FIXTURE_LOG"]).parent.joinpath("arkforge-package.json").write_text(
-        json.dumps({"identity": os.environ["ARKFORGE_CODESIGN_IDENTITY"], "cwd": os.getcwd()}))
-    return 0
+def _run_parallel_default() -> int:
+    loader = unittest.TestLoader()
+    module = sys.modules[__name__]
+    cases: list[unittest.TestCase] = []
+    for group in loader.loadTestsFromModule(module):
+        for case in group:
+            cases.append(case)
+
+    workers = min(8, max(2, os.cpu_count() or 4))
+    started = time.monotonic()
+
+    def run_one(case: unittest.TestCase) -> unittest.TestResult:
+        res = unittest.TestResult()
+        case.run(res)
+        return res
+
+    combined = unittest.TestResult()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for res in pool.map(run_one, cases):
+            combined.testsRun += res.testsRun
+            combined.failures.extend(res.failures)
+            combined.errors.extend(res.errors)
+            combined.skipped.extend(res.skipped)
+            combined.expectedFailures.extend(res.expectedFailures)
+            combined.unexpectedSuccesses.extend(res.unexpectedSuccesses)
+
+    elapsed = time.monotonic() - started
+    for test, trace in combined.errors:
+        sys.stderr.write(f"ERROR: {test}\n{trace}\n")
+    for test, trace in combined.failures:
+        sys.stderr.write(f"FAIL: {test}\n{trace}\n")
+    sys.stderr.write(f"Ran {combined.testsRun} tests in {elapsed:.3f}s\n\n")
+    if combined.wasSuccessful():
+        sys.stderr.write("OK\n")
+        return 0
+    sys.stderr.write(
+        f"FAILED (failures={len(combined.failures)}, errors={len(combined.errors)})\n"
+    )
+    return 1
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "--tool":
-        sys.exit(tool(sys.argv[2], sys.argv[3:]))
-    if len(sys.argv) > 1 and sys.argv[1] == "--package-arkforge":
-        sys.exit(package_arkforge())
+    if len(sys.argv) == 1:
+        sys.exit(_run_parallel_default())
     unittest.main()

@@ -98,10 +98,14 @@ final class DurableImportContractTests: XCTestCase {
     let handle = try FileHandle(forWritingTo: output)
     process.standardOutput = handle; process.standardError = FileHandle.nullDevice
     try process.run()
-    defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) }; try? handle.close() }
-    let end = Date().addingTimeInterval(25)
-    while process.isRunning && Date() < end { Thread.sleep(forTimeInterval: 0.01) }
-    guard !process.isRunning else { throw FixtureError.missing }
+    let watchdog = DispatchWorkItem {
+      if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 25, execute: watchdog)
+    process.waitUntilExit()
+    watchdog.cancel()
+    defer { try? handle.close() }
+    guard process.terminationReason == .exit else { throw FixtureError.missing }
     try handle.close()
     return (process.terminationStatus, try object(CLIStrictJSON.decode(Data(contentsOf: output))))
   }
