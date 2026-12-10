@@ -141,9 +141,10 @@ esac
 workspace_path=$cache_root/workspace
 scratch_path=$cache_root/build
 dependency_cache=$cache_root/dependencies
+module_cache=$cache_root/ModuleCache
 lock_path=$cache_root/build.lock
 ignored_paths=$cache_root/ignored-paths
-mkdir -p "$scratch_path" "$dependency_cache"
+mkdir -p "$scratch_path" "$dependency_cache" "$module_cache"
 
 if [ "$lock_held" -eq 0 ]; then
   exec /usr/bin/lockf -k "$lock_path" \
@@ -208,7 +209,10 @@ for stale_index in "$scratch_path"/arm64-apple-macosx/*/index "$scratch_path"/ou
   fi
 done
 
-exec "$swift_executable" "$swift_command" \
+exec env \
+  CLANG_MODULE_CACHE_PATH="$module_cache" \
+  SWIFTPM_MODULECACHE_OVERRIDE="$module_cache" \
+  "$swift_executable" "$swift_command" \
   --arch arm64 \
   --package-path "$stable_package" \
   --scratch-path "$scratch_path" \
