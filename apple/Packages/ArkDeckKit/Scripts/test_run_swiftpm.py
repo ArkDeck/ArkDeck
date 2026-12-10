@@ -1,7 +1,9 @@
+import concurrent.futures
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -615,4 +617,20 @@ class RunSwiftPMTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) > 1:
+        unittest.main()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(RunSwiftPMTests)
+    cases = list(suite)
+
+    def _run_case(case: unittest.TestCase) -> unittest.TestResult:
+        res = unittest.TestResult()
+        case.run(res)
+        return res
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(_run_case, cases))
+    failures = [item for r in results for item in r.failures + r.errors]
+    for case, trace in failures:
+        sys.stderr.write(f"\nFAIL: {case.id()}\n{trace}\n")
+    sys.stderr.write(f"Ran {sum(r.testsRun for r in results)} tests\n")
+    sys.exit(1 if failures else 0)
