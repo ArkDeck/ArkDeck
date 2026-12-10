@@ -4,11 +4,8 @@
 > 归属：复用 protected `main` 已存在的 `TASK-AIN-021`。
 > 目标：ArkTrace 唯一拥有采集后解析、查询、分析、缓存、CLI 与原生 Timeline 源码；
 > ArkDeck 以固定 revision 消费，并通过产品配置与 typed Runtime/Artifact 适配完成闭环。
-> 验收状态：`REAL_DEVICE_PASS`（2026-08-24），证据见
-> [`arktrace-real-device-verification-2026-08-24.md`](./arktrace-real-device-verification-2026-08-24.md)。
-> 配套文档：[`arktrace-user-guide.md`](./arktrace-user-guide.md)、
-> [`arktrace-user-guide.en.md`](./arktrace-user-guide.en.md)、
-> [`arktrace-trace-streamer.md`](./arktrace-trace-streamer.md)。
+> 验收状态：`REAL_DEVICE_PASS`（2026-08-24；原证据记录 `arktrace-real-device-verification-2026-08-24.md` 见 git 历史）。
+> 配套文档：[`arktrace-trace-streamer.md`](./arktrace-trace-streamer.md)。
 
 ## 1. 产品结果
 

@@ -875,5 +875,81 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(entry["daemonImageSHA256"], sha(b"daemon"))
 
 
+class RedactionHardeningTests(unittest.TestCase):
+    """Encodes recurring ablation failure modes directly into executable tests."""
+
+    def test_equals_options_and_nested_list_sensitive_keys_are_extracted(self):
+        from gj_record.run import Run, Step
+
+        lower_digest = "a" * 64
+        prefixed_digest = "sha256:" + "b" * 64
+        upper_hex = "A" * 64
+        run = Run([
+            Step(
+                entry={
+                    "sequence": 1,
+                    "stdoutFile": "1.json",
+                    "arguments": [
+                        "agent",
+                        "run",
+                        "--file=/opt/builds/release/demo.hap",
+                        "--candidate=SN-EQ-9988",
+                        "--profile=tiny",
+                    ],
+                },
+                envelope={
+                    "serial": ["SN-LIST-001", "ok", lower_digest, prefixed_digest, upper_hex],
+                    "nested": {"usbTopology": [["1-2.3.4", "2-4.1.9"]]},
+                },
+                lines=[{"connectKey": ["KEY-LINE-7788"]}],
+            )
+        ])
+        lits = redact.sensitive_literals(run)
+        for expected in (
+            "/opt/builds/release/demo.hap",
+            "SN-EQ-9988",
+            "SN-LIST-001",
+            "1-2.3.4",
+            "2-4.1.9",
+            "KEY-LINE-7788",
+            upper_hex,
+        ):
+            self.assertIn(expected, lits)
+        for excluded in ("tiny", "ok", lower_digest, prefixed_digest):
+            self.assertNotIn(excluded, lits)
+
+    def test_case_insensitive_literals_and_hardened_patterns_fail_closed(self):
+        with self.assertRaisesRegex(redact.RedactionError, "identifying literal"):
+            redact.check('{"note": "saw sn-abc12345"}', {"SN-ABC12345"})
+        for text in (
+            '{"p": "~/Library/Application Support/ArkDeck"}',
+            '{"ep": "[::1]:8710"}',
+            '{"ep": "[fe80::1a2b:3c4d]:5555"}',
+            '{"uri": "file:///tmp/arkdeck-dump.json"}',
+            '{"blob": "-----BEGIN OPENSSH PRIVATE KEY-----\\nAAAA"}',
+            '{"hdr": "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.secret"}',
+        ):
+            with self.assertRaises(redact.RedactionError, msg=text):
+                redact.check(text, set())
+
+    def test_clean_record_and_ordinary_bearer_prose_do_not_false_positive(self):
+        clean = json.dumps({
+            "schemaVersion": "arkdeck.gj-record/1",
+            "catalogDigest": "fe0806a5756ae59d55410a976039d2cd1853105f6d7d1f5aa00473026a81ed18",
+            "cliImage": "sha256:" + "0123456789abcdef" * 4,
+            "capturedAt": "2026-10-06T12:34:56Z",
+            "operation": "observe.device@1",
+            "runbook": "docs/design/cli-golden-journey-headless-runbook.md",
+            "repo": "https://github.com/ArkDeck/ArkDeck",
+            "state": "REAL_DEVICE_PASS",
+            "notes": "bearer of good news; ~5 seconds elapsed; status [ok]:200",
+        })
+        redact.check(clean, set())
+
+    def test_redact_does_not_couple_to_private_run_walk(self):
+        source = Path(redact.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("_walk", source)
+
+
 if __name__ == "__main__":
     unittest.main()

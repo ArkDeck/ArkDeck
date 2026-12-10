@@ -16,7 +16,7 @@
 > **2026-09-19 裁决(lvye,设计 §L.1 第 13 条)。** 决策 2(崩溃尝试保持
 > `outcomeUnknown`、不得被描述为可恢复)与决策 4(已存在的证明不得丢弃)继续约束
 > 当前 runtime。它们今天由决策包
-> [`adr-0009-decision-package-20260914.md`](../../openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/adr-0009-decision-package-20260914.md)
+> `openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/adr-0009-decision-package-20260914.md`（见 git 历史）
 > §1、§2 逐行点名的代码承载;Rust 按该包原样移植这些承载点,不新增 recovery
 > 语义,正文点名的四个已删符号保持缺席。裁决原文与承载点表见该包末尾的 Ruling 节。
 > 上段所列的未决问题就此结案;正文仍按惯例保留不改写。

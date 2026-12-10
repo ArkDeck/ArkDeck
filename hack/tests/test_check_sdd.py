@@ -1249,6 +1249,70 @@ class OperationCatalogFamilyTests(unittest.TestCase):
         self.assertIn("check_operation_catalog()", main_body)
 
 
+class RepoHygieneFamilyTests(unittest.TestCase):
+    """Family 12: repository hygiene lint wired into check_sdd.py.
+
+    Running hack/tests/test_check_repo_hygiene.py here as a subprocess wires
+    the stdlib linter's own unit suite into the same CI entry point as this
+    file (sdd-guard runs test_check_sdd.py directly).
+    """
+
+    def collected_errors(self, repo_root=None):
+        saved = list(check_sdd.errors)
+        del check_sdd.errors[:]
+        try:
+            check_sdd.check_repo_hygiene(repo_root)
+            return list(check_sdd.errors)
+        finally:
+            del check_sdd.errors[:]
+            check_sdd.errors.extend(saved)
+
+    def test_real_repo_hygiene_is_clean(self):
+        self.assertEqual(self.collected_errors(), [])
+
+    def test_missing_linter_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            errors = self.collected_errors(Path(tmp))
+            self.assertEqual(len(errors), 1)
+            self.assertIn("repository hygiene linter is missing", errors[0])
+
+    def test_hygiene_violation_turns_the_check_red(self):
+        import shutil
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "hack").mkdir()
+            shutil.copy2(
+                check_sdd.REPO / "hack" / "check_repo_hygiene.py",
+                root / "hack" / "check_repo_hygiene.py",
+            )
+            (root / "AGENTS.md").write_text(
+                "See [missing](docs/does-not-exist.md)\n",
+                encoding="utf-8",
+            )
+            errors = self.collected_errors(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("broken relative link", errors[0])
+
+    def test_hygiene_unit_suite_passes(self):
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(check_sdd.REPO / "hack" / "tests" / "test_check_repo_hygiene.py"),
+            ],
+            cwd=check_sdd.REPO,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def test_family_is_wired_into_main(self):
+        source = (check_sdd.REPO / "hack" / "check_sdd.py").read_text(encoding="utf-8")
+        main_body = source.split("def main():", 1)[1]
+        self.assertIn("check_repo_hygiene()", main_body)
+
+
 class StatusVocabularyAgreementTests(unittest.TestCase):
     """The two guards that read `- Status:` lines must accept the same words.
 

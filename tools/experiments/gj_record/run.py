@@ -232,11 +232,18 @@ class Run:
 
     def strings(self, keys: tuple[str, ...]) -> set[str]:
         found: set[str] = set()
+
+        def collect(value) -> None:
+            if isinstance(value, str):
+                found.add(value)
+            elif isinstance(value, (list, tuple)):
+                for item in value:
+                    collect(item)
+
         for step in self.steps:
             for key in keys:
                 for value in _walk([step.envelope, step.lines], key):
-                    if isinstance(value, str):
-                        found.add(value)
+                    collect(value)
         return found
 
 

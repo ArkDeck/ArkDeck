@@ -63,8 +63,24 @@ _PATTERNS = (
     ("a drive path", re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]")),
     ("a UNC or escaped path", re.compile(r"\\\\")),
     ("a home path", re.compile(r"/(?:Users|home|private|var/folders)/")),
+    ("a tilde home path", re.compile(r"(?<![A-Za-z0-9_])~/")),
+    ("a file URL", re.compile(r"\bfile://", re.IGNORECASE)),
     ("an environment path", re.compile(r"%[A-Z_]+%")),
     ("an address:port connect key", re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}\b")),
+    (
+        "an IPv6 address:port connect key",
+        re.compile(r"\[[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}\]:\d{1,5}"),
+    ),
+    (
+        "a PEM private key header",
+        re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),
+    ),
+    (
+        "a Bearer authorization token",
+        re.compile(
+            r"(?:\bAuthorization\s*:\s*Bearer[ \t]+\S+|\bBearer[ \t]+(?:[A-Za-z0-9._~+/=-]{8,}))"
+        ),
+    ),
 )
 _DIGEST = re.compile(r"^(?:sha256:)?[0-9a-f]{64}$")
 
@@ -75,19 +91,26 @@ class RedactionError(Exception):
 
 def sensitive_literals(run: Run) -> set[str]:
     literals = set(run.strings(SENSITIVE_KEYS))
+    option_prefixes = tuple(f"{option}=" for option in SENSITIVE_OPTIONS)
     for step in run.steps:
         arguments = step.entry["arguments"]
-        for index, token in enumerate(arguments[:-1]):
-            if token in SENSITIVE_OPTIONS:
+        for index, token in enumerate(arguments):
+            if token in SENSITIVE_OPTIONS and index + 1 < len(arguments):
                 literals.add(arguments[index + 1])
+                continue
+            for prefix in option_prefixes:
+                if token.startswith(prefix):
+                    literals.add(token[len(prefix) :])
+                    break
     # A digest is published by design; a very short literal would match by
     # accident (a `path` of "/" or a key of "1").
     return {value for value in literals if len(value) >= 6 and not _DIGEST.match(value)}
 
 
 def check(text: str, literals: set[str]) -> None:
+    folded_text = text.casefold()
     for literal in sorted(literals, key=len, reverse=True):
-        if literal in text:
+        if literal.casefold() in folded_text:
             raise RedactionError(
                 f"the record would carry a raw identifying literal ({len(literal)} characters) "
                 "from the Runtime's outputs; refusing"

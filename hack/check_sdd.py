@@ -25,7 +25,10 @@
      safety_coverage 引用的 AC 存在;
  11. Operation Catalog(CHG-2026-046):catalog/ 文档经 hack/catalog_gen
      校验(封闭 schema、步骤词表封闭、E2/重试/未知结果不变量),生成的
-     Swift 常量与 effect/authorization matrix 与 catalog 双向零 drift。
+     Swift 常量与 effect/authorization matrix 与 catalog 双向零 drift;
+ 12. 仓库卫生校验(hack/check_repo_hygiene.py):活跃 Markdown 相对链接可解析、
+     非测试/fixture 文件不含未脱敏宿主机主目录路径或私钥头、root agent
+     指令不含已退役治理或架构 token。
 
 退出码:0 = 通过(允许 warning);1 = 存在 error。
 """
@@ -900,6 +903,38 @@ def check_operation_catalog(repo_root: Path | None = None):
         err(catalog_dir, problem)
 
 
+# ------------------------------------------------- 12. repository hygiene
+def check_repo_hygiene(repo_root: Path | None = None):
+    """Repository hygiene lint (broken active Markdown links, unredacted host
+    paths / private keys, and retired agent instruction tokens).
+
+    The authoritative implementation lives in hack/check_repo_hygiene.py
+    (stdlib-only); wiring it here enforces it on every SDD Guard run without
+    requiring a separate CI workflow step.
+    """
+    repo_root = repo_root or REPO
+    hygiene_path = repo_root / "hack" / "check_repo_hygiene.py"
+    if not hygiene_path.is_file():
+        err(hygiene_path, "repository hygiene linter is missing")
+        return
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("arkdeck_repo_hygiene", hygiene_path)
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as error:  # fail closed on any linter defect
+        err(hygiene_path, f"repository hygiene linter failed to load: {error}")
+        return
+    try:
+        problems = module.run_all_checks(repo_root.resolve())
+    except Exception as error:
+        err(hygiene_path, f"repository hygiene check crashed: {error}")
+        return
+    for problem in problems:
+        err(hygiene_path, problem.removeprefix("ERROR "))
+
+
 def check_locks_and_conformance(spec_acs):
     integration_lock = (
         OPENSPEC / "integrations" / "INTEGRATION-PROFILES.lock.yaml"
@@ -969,6 +1004,7 @@ def main():
     check_structured_pins()
     check_registry_change_paths()
     check_operation_catalog()
+    check_repo_hygiene()
     check_locks_and_conformance(spec_acs)
 
     for w in warnings:
