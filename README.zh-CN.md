@@ -65,7 +65,8 @@ ArkDeck 是早期预览版（`0.1.0`），仍在积极开发中。没有打过 t
 - 在稳定版之前，接口、操作目录 Schema 和安装步骤都可能变化。
 
 产品进度以必须在实体开发板上跑通的闭环来衡量，Mock 和模拟器不算数。这些闭环的定义保存在
-[docs/archive/PRODUCT-LOOP.md](./docs/archive/PRODUCT-LOOP.md)。
+[tools/experiments/gj_record/journeys.py](./tools/experiments/gj_record/journeys.py) 与
+[docs/design/cli-golden-journey-headless-runbook.md](./docs/design/cli-golden-journey-headless-runbook.md)。
 
 ## 功能
 
@@ -127,7 +128,7 @@ GUI 应用。
 `arkforged` 决定已授权的计划如何落到设备上。RockUSB 协议在该守护进程内原生实现，产品路径上
 不运行任何厂商刷机工具。
 
-模块边界见 [Architecture Rules](./docs/ArchitectureRules.md)。
+模块边界由 [ArchitectureBoundaryContractTests.swift](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift) 强制校验。
 
 ## 环境要求
 
@@ -198,7 +199,7 @@ ARKDECK=/absolute/path/to/ArkDeckCLI.app/Contents/MacOS/arkdeck
   --observation <id> --observation-generation <generation>
 ```
 
-见[按确切观察结果接管设备](./docs/design/cli-exact-observation-adoption.md)。工作区配置、
+命令与请求契约见 [`api/contracts/cli-command-registry.yaml`](./api/contracts/cli-command-registry.yaml) 与 [`api/control/methods/target.adopt.json`](./api/control/methods/target.adopt.json)。工作区配置、
 本地 HAP 签名、诊断和卸载也在无头运行时指南中说明。
 
 ## 仓库结构
@@ -217,7 +218,7 @@ ARKDECK=/absolute/path/to/ArkDeckCLI.app/Contents/MacOS/arkdeck
 
 ## 文档
 
-- [Architecture Rules](./docs/ArchitectureRules.md) 与 [ADR](./docs/adr/)
+- [架构边界契约测试](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift) 与 [ADR](./docs/adr/)
 - [OpenSpec](./openspec/README.md)：产品契约与变更历史
 - [无头运行时指南](./apple/Packages/ArkDeckKit/LaunchAgents/README.md)
 - [设计笔记](./docs/design/)

@@ -67,8 +67,9 @@ tagged releases; build from source.
 - Interfaces, catalog schemas, and setup steps may change before a stable release.
 
 Product progress is judged by journeys that must pass on a physical board, not
-on mocks or simulators. Their definitions are kept in
-[docs/archive/PRODUCT-LOOP.md](./docs/archive/PRODUCT-LOOP.md).
+on mocks or simulators. Their definitions live in
+[tools/experiments/gj_record/journeys.py](./tools/experiments/gj_record/journeys.py)
+and [docs/design/cli-golden-journey-headless-runbook.md](./docs/design/cli-golden-journey-headless-runbook.md).
 
 ## Features
 
@@ -151,7 +152,7 @@ connect key. `arkforged` decides how the authorized plan lands on the device.
 RockUSB is implemented natively in that daemon; no vendor flashing tool runs on
 the product path.
 
-Module boundaries are documented in [Architecture Rules](./docs/ArchitectureRules.md).
+Module boundaries are enforced in [ArchitectureBoundaryContractTests.swift](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift).
 
 ## Requirements
 
@@ -227,7 +228,7 @@ choice is absent or ambiguous:
   --observation <id> --observation-generation <generation>
 ```
 
-See [exact-observation adoption](./docs/design/cli-exact-observation-adoption.md).
+See [`api/contracts/cli-command-registry.yaml`](./api/contracts/cli-command-registry.yaml) and [`api/control/methods/target.adopt.json`](./api/control/methods/target.adopt.json).
 Workspace setup, local HAP signing, diagnostics, and uninstall are covered in
 the headless runtime guide.
 
@@ -247,7 +248,7 @@ the headless runtime guide.
 
 ## Documentation
 
-- [Architecture Rules](./docs/ArchitectureRules.md) and [ADRs](./docs/adr/)
+- [Architecture boundary contract tests](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift) and [ADRs](./docs/adr/)
 - [OpenSpec](./openspec/README.md) — product contracts and change history
 - [Headless runtime guide](./apple/Packages/ArkDeckKit/LaunchAgents/README.md)
 - [Design notes](./docs/design/)
