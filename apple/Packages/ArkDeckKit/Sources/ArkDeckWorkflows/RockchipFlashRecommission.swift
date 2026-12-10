@@ -183,11 +183,16 @@ package final class RockchipRecommissionAllocationStore: @unchecked Sendable {
     try allocation.requireWithinBudget(nowEpochMs: nowEpochMs)
     try lock.withLock {
       var ledger = try loadUnlocked()
+      let existingForNormalIdentity = ledger.allocations.filter {
+        $0.allocation.identityChain.normalIdentitySha256
+          == allocation.identityChain.normalIdentitySha256
+      }
       if let retry = allocation.controlledRetry {
         let existingForSource = ledger.allocations.filter {
           $0.allocation.sourceJobId == allocation.sourceJobId
         }
-        guard existingForSource.count == 1,
+        guard existingForNormalIdentity.count == 1,
+          existingForSource.count == 1,
           let first = existingForSource.first,
           first.consumed,
           first.postflight == nil,
@@ -198,7 +203,7 @@ package final class RockchipRecommissionAllocationStore: @unchecked Sendable {
           throw RockchipRecommissionError.refused("recommission.controlledRetryUnavailable")
         }
       } else {
-        guard
+        guard existingForNormalIdentity.isEmpty,
           !ledger.allocations.contains(where: {
             $0.allocation.sourceJobId == allocation.sourceJobId
           })

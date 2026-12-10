@@ -1184,11 +1184,14 @@ public actor RuntimeArtifactStore {
     }
     try verifyOpenedArtifact(opened)
     let next = offset + bytes.count
-    let value: JSONValue = .object(["artifactId": .string(artifactID), "artifactDigest": .string(metadata.sha256),
+    guard AgentExecutionIntent.validIdentifier(artifactID),
+      SHA256Hex.isLowercaseSHA256(metadata.sha256)
+    else {
+      throw AgentExecutionControlFailure("recordUnreadable", "Artifact identity failed validation")
+    }
+    return .object(["artifactId": .string(artifactID), "artifactDigest": .string(metadata.sha256),
       "offset": .integer(Int64(offset)), "nextOffset": .integer(Int64(next)), "totalByteCount": .integer(Int64(metadata.byteCount)),
       "eof": .bool(next == metadata.byteCount), "byteCount": .integer(Int64(bytes.count)), "base64": .string(bytes.base64EncodedString())])
-    _ = try ArtifactReadProjection(value)
-    return value
   }
 
   package func exportArtifact(owner: ArtifactOwnerReference, artifactID: String, destinationDirectory: URL, overwrite: Bool, allowSensitive: Bool) throws -> JSONValue {
@@ -1740,10 +1743,14 @@ public actor RuntimeArtifactStore {
     return total
   }
 
-  /// Collects artifacts whose retention has lapsed. Active jobs and pinned
-  /// artifacts are skipped - GC never removes something still referenced.
+  /// Collects artifacts whose retention has lapsed. Active jobs, actively
+  /// leased artifacts (`"artifact-lease:<jobID>:<artifactID>"` or bare
+  /// `<jobID>:<artifactID>`), and pinned artifacts are skipped - GC never
+  /// removes something still referenced.
   public func collectGarbage(
-    activeJobIDs: Set<String>, nowUTC currentUTC: String
+    activeJobIDs: Set<String>,
+    nowUTC currentUTC: String,
+    leasedArtifacts: Set<String> = []
   ) throws -> [String] {
     var removed: [String] = []
     for entry in try jobDirectories() {
@@ -1755,7 +1762,12 @@ public actor RuntimeArtifactStore {
       for metadata in index.artifacts {
         let expired = try Self.isExpired(
           deadlineUTC: metadata.retention.deadlineUTC, currentUTC: currentUTC)
-        if expired && !metadata.retention.pinned {
+        let isLeased =
+          !leasedArtifacts.isEmpty
+          && (leasedArtifacts.contains("artifact-lease:\(jobID):\(metadata.artifactID)")
+            || leasedArtifacts.contains("\(jobID):\(metadata.artifactID)")
+            || leasedArtifacts.contains(metadata.artifactID))
+        if expired && !metadata.retention.pinned && !isLeased {
           expiredEntries.append(metadata)
         } else {
           kept.append(metadata)
@@ -2238,7 +2250,12 @@ public actor RuntimeArtifactStore {
   private func persistCleanupDebt(_ debts: [CleanupDebtRecord]) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
-    let data = (try? encoder.encode(debts)) ?? Data("[]".utf8)
+    let data: Data
+    do {
+      data = try encoder.encode(debts)
+    } catch {
+      throw RuntimeArtifactError.ioFailure("cannot encode cleanup debt ledger: \(error)")
+    }
     if FileManager.default.fileExists(atPath: cleanupDebtURL().path) {
       try Self.requireRegularFileWithoutSymlink(
         cleanupDebtURL(), label: "cleanup debt ledger")
@@ -2311,7 +2328,11 @@ public actor RuntimeArtifactStore {
       }
       if count == 0 { break }
       copied += count
-      hasher.update(data: Data(buffer[0..<count]))
+      buffer.withUnsafeBytes { raw in
+        if let base = raw.baseAddress {
+          hasher.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: count))
+        }
+      }
       var offset = 0
       while offset < count {
         let written = buffer.withUnsafeBytes { bytes in

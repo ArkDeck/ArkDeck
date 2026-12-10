@@ -2389,6 +2389,15 @@ package struct WorkspaceOperationsProvider: DeviceProvider {
 
 package enum WorkspaceProviderSupport {
   package static func isNarrower(_ requested: String, than profileScope: String) -> Bool {
+    // Reject absolute paths, empty segments, and parent traversal ("..") so a
+    // requested scope like "Sources/../secrets.txt" can never satisfy "Sources/**".
+    guard !requested.isEmpty,
+      !requested.hasPrefix("/"),
+      !requested.contains("\\"),
+      !requested.split(separator: "/", omittingEmptySubsequences: false).contains(where: {
+        $0.isEmpty || $0 == "." || $0 == ".."
+      })
+    else { return false }
     if requested == profileScope { return true }
     if profileScope.hasSuffix("/**") {
       let prefix = String(profileScope.dropLast(3))

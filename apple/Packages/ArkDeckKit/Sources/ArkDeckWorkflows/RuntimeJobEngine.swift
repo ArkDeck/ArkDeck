@@ -1233,7 +1233,33 @@ public actor RuntimeJobEngine {
   private var flashArchiveProfileCache = RuntimeFlashArchiveProfileCache()
   private var activeProcessProgressKeys: Set<ProcessProgressKey> = []
   private var latestProcessProgress: [ProcessProgressKey: RuntimeProcessProgress] = [:]
+  private struct CachedRecoveryIndexes {
+    let recoveryFileStat: FileStatKey?
+    let targetsFileStat: FileStatKey?
+    let indexes: RecoveryEpochIndexes
+  }
+
+  private struct FileStatKey: Equatable {
+    let dev: dev_t
+    let ino: ino_t
+    let size: off_t
+    let mtimeSec: Int
+    let mtimeNsec: Int
+    let ctimeSec: Int
+    let ctimeNsec: Int
+
+    static func of(_ url: URL) -> FileStatKey? {
+      var st = stat()
+      guard lstat(url.path, &st) == 0 else { return nil }
+      return FileStatKey(
+        dev: st.st_dev, ino: st.st_ino, size: st.st_size,
+        mtimeSec: st.st_mtimespec.tv_sec, mtimeNsec: st.st_mtimespec.tv_nsec,
+        ctimeSec: st.st_ctimespec.tv_sec, ctimeNsec: st.st_ctimespec.tv_nsec)
+    }
+  }
+
   private var latestSucceededDeviceObservationCache: [String: RuntimeEvidenceObservation]?
+  private var cachedRecoveryEpochIndexes: CachedRecoveryIndexes?
 
   /// Jobs the last recovery could not read. Empty on every ordinary store.
   ///
@@ -5545,7 +5571,7 @@ public actor RuntimeJobEngine {
         guard query.matches(value) else { return }
         guard seen.insert(record.jobID).inserted else { throw RuntimeJobEngineError.jobRecordUnreadable(record.jobID) }
         let projection = try RuntimeJobReadProjection.history(value, current: Self.isCurrentJob(value), includeTimeline: query.includeTimeline)
-        size += try PortableCanonicalJSON.canonicalBytes(projection).count
+        size += try PortableCanonicalJSON.canonicalByteCount(projection)
         guard size <= 16 * 1024 * 1024 else {
           throw AgentExecutionControlFailure("operationUnavailable", "Job snapshot exceeds its storage bound; narrow the query")
         }
@@ -8885,6 +8911,9 @@ public actor RuntimeJobEngine {
         capabilityID: capabilityID)
       {
         if query.effect == .destructive {
+          if case .revoked = existing.capability.revocation {
+            return RuntimeCapabilityReference(capabilityID: capabilityID)
+          }
           if existing.remainingUses > 0,
             existing.capability.expiresAtUTC > issuedAtUTC,
             existing.lineageAllowsNewExecution
@@ -9908,9 +9937,22 @@ public actor RuntimeJobEngine {
   }
 
   private func recoveryEpochIndexes() async -> RecoveryEpochIndexes {
+    let recoveryURL = configuration.stateDirectory.appending(path: "superseding-recovery-epochs.json")
+    let targetsURL = configuration.stateDirectory
+      .appending(path: "targets", directoryHint: .isDirectory)
+      .appending(path: "targets.json")
+    let recoveryStat = FileStatKey.of(recoveryURL)
+    let targetsStat = FileStatKey.of(targetsURL)
+    if let cached = cachedRecoveryEpochIndexes,
+      cached.recoveryFileStat == recoveryStat,
+      cached.targetsFileStat == targetsStat
+    {
+      return cached.indexes
+    }
     var indexes = RecoveryEpochIndexes()
-    if let store = try? RuntimeSupersedingRecoveryStore(
-      stateDirectory: configuration.stateDirectory),
+    if recoveryStat != nil,
+      let store = try? RuntimeSupersedingRecoveryStore(
+        stateDirectory: configuration.stateDirectory),
       let epochs = try? await store.list()
     {
       for epoch in epochs {
@@ -9920,10 +9962,11 @@ public actor RuntimeJobEngine {
         }
       }
     }
-    if let targetStore = try? RuntimeTargetStore(
-      directoryURL: configuration.stateDirectory.appending(
-        path:
-          "targets", directoryHint: .isDirectory)),
+    if targetsStat != nil,
+      let targetStore = try? RuntimeTargetStore(
+        directoryURL: configuration.stateDirectory.appending(
+          path:
+            "targets", directoryHint: .isDirectory)),
       let resolutions = try? targetStore.aliasResolutions()
     {
       for resolution in resolutions {
@@ -9932,6 +9975,8 @@ public actor RuntimeJobEngine {
         }
       }
     }
+    cachedRecoveryEpochIndexes = CachedRecoveryIndexes(
+      recoveryFileStat: recoveryStat, targetsFileStat: targetsStat, indexes: indexes)
     return indexes
   }
 

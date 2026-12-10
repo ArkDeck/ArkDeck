@@ -882,12 +882,15 @@ package final class EvolutionWorkspaceManager: EvolutionWorkspacePort,
       // A self-contained `.git` directory is copied by value and remains
       // unreachable from typed source-control operations in the derived profile.
       if relative == ".git", values.isDirectory != true { continue }
+      var rewrittenSymlinkTarget: String?
       if values.isSymbolicLink == true {
         let target = try FileManager.default.destinationOfSymbolicLink(atPath: entry.path)
         // Absolute and relative targets are admitted by one criterion: the
-        // resolved destination must stay inside the source tree. An admitted
-        // absolute target is rewritten to a relative one when the link is
-        // recreated below, so the copy never addresses the primary tree.
+        // resolved destination must stay inside the source tree. Both absolute
+        // and relative links are rewritten to a canonical tree-relative path
+        // from the link's own directory so a relative link like `../repo/x`
+        // can never escape the isolated workspace copy, and readlink runs once
+        // to eliminate TOCTOU.
         let resolvedTarget =
           target.hasPrefix("/")
           ? URL(filePath: target)
@@ -896,26 +899,18 @@ package final class EvolutionWorkspaceManager: EvolutionWorkspacePort,
         guard resolvedPath == sourcePath || resolvedPath.hasPrefix(sourcePath + "/") else {
           throw EvolutionWorkspaceError.unsafeSourceEntry(relative)
         }
+        let treeRelativeTarget =
+          resolvedPath == sourcePath
+          ? "" : String(resolvedPath.dropFirst(sourcePath.count + 1))
+        rewrittenSymlinkTarget = Self.relativeLinkTarget(
+          fromLinkAt: relative, toTreeRelativeTarget: treeRelativeTarget)
       }
       let output = canonicalDestination.appending(path: relative)
       if values.isDirectory == true, values.isSymbolicLink != true {
         try FileManager.default.createDirectory(
           at: output, withIntermediateDirectories: false,
           attributes: [.posixPermissions: 0o700])
-      } else if values.isSymbolicLink == true {
-        let target = try FileManager.default.destinationOfSymbolicLink(atPath: entry.path)
-        let destinationTarget: String
-        if target.hasPrefix("/") {
-          let resolvedPath = URL(filePath: target)
-            .resolvingSymlinksInPath().standardizedFileURL.path
-          let treeRelativeTarget =
-            resolvedPath == sourcePath
-            ? "" : String(resolvedPath.dropFirst(sourcePath.count + 1))
-          destinationTarget = Self.relativeLinkTarget(
-            fromLinkAt: relative, toTreeRelativeTarget: treeRelativeTarget)
-        } else {
-          destinationTarget = target
-        }
+      } else if let destinationTarget = rewrittenSymlinkTarget {
         try FileManager.default.createSymbolicLink(
           atPath: output.path, withDestinationPath: destinationTarget)
       } else if values.isRegularFile == true {
@@ -1022,7 +1017,10 @@ package final class EvolutionWorkspaceManager: EvolutionWorkspacePort,
   }
 
   private static func isNarrower(_ requested: String, thanAny permitted: [String]) -> Bool {
-    permitted.contains { parent in
+    guard !requested.hasPrefix("/"),
+      !requested.split(separator: "/").contains("..")
+    else { return false }
+    return permitted.contains { parent in
       if requested == parent { return true }
       if parent.hasSuffix("/**") {
         return requested.hasPrefix(String(parent.dropLast(3)) + "/")

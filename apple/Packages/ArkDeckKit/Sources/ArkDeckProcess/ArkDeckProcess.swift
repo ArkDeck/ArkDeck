@@ -830,7 +830,12 @@ public final class FoundationProcessExecutor: @unchecked Sendable {
     defer { timeoutTask?.cancel() }
 
     let waitResult = await waitForExit(of: spawned.processIdentifier)
+    if control.markLeaderReapedIfGroupEmpty(processIdentifier: spawned.processIdentifier) {
+      timeoutTask?.cancel()
+    }
     await drain.waitUntilFinished()
+    control.markReaped()
+    timeoutTask?.cancel()
     let groupTermination = await control.waitForProcessGroupTermination()
     if control.termination != nil {
       capture.recordExecutionCutShort()
@@ -869,6 +874,9 @@ public final class FoundationProcessExecutor: @unchecked Sendable {
     guard unsafe Darwin.pipe(&stderrDescriptors) == 0 else {
       throw ProcessExecutionError.launchFailed(
         "could not allocate output pipes: \(unsafe String(cString: strerror(errno)))")
+    }
+    for fd in stdoutDescriptors + stderrDescriptors {
+      _ = Darwin.fcntl(fd, F_SETFD, FD_CLOEXEC)
     }
 
     var fileActions: posix_spawn_file_actions_t?
@@ -912,7 +920,7 @@ public final class FoundationProcessExecutor: @unchecked Sendable {
       throw ProcessExecutionError.launchFailed("could not initialize posix_spawn attributes")
     }
     initializedAttributes = true
-    var spawnFlags = Int16(POSIX_SPAWN_SETPGROUP)
+    var spawnFlags = Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT)
     if startSuspended {
       spawnFlags |= Int16(POSIX_SPAWN_START_SUSPENDED)
     }
@@ -1307,7 +1315,11 @@ package final class VerifiedExecutableDescriptor {
         if errno == EINTR { continue }
         throw ProcessExecutionError.executableDescriptorInvalid
       }
-      hasher.update(data: Data(buffer.prefix(count)))
+      buffer.withUnsafeBytes { raw in
+        if let base = raw.baseAddress {
+          unsafe hasher.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: count))
+        }
+      }
       offset += off_t(count)
     }
     return SHA256Hex.hexString(hasher.finalize())
@@ -1364,6 +1376,7 @@ private final class ProcessControl: @unchecked Sendable {
   private var processIdentifier: pid_t?
   private var drain: PipeDrain?
   private var stopped = false
+  private var reaped = false
   private var cleanupStarted = false
   private var storedTermination: ProcessTermination?
   private var groupTermination: ProcessGroupTerminationResult = .notRequested
@@ -1400,9 +1413,30 @@ private final class ProcessControl: @unchecked Sendable {
     }
   }
 
+  /// Disarms `stop()` once the leader has been reaped and no descendant
+  /// processes remain in `-pgid`, so a late timeout or cancellation cannot
+  /// signal a kernel-reused PGID while still allowing cancellation/timeout to
+  /// terminate surviving child processes that outlive the leader.
+  func markLeaderReapedIfGroupEmpty(processIdentifier: pid_t) -> Bool {
+    guard !processGroupExists(processIdentifier) else { return false }
+    markReaped()
+    return true
+  }
+
+  /// Detaches the reaped child PID so a late timeout or cancellation cannot
+  /// signal a kernel-reused PGID or overwrite an already-reaped clean exit.
+  func markReaped() {
+    lock.lock()
+    if !stopped {
+      processIdentifier = nil
+      reaped = true
+    }
+    lock.unlock()
+  }
+
   func stop(reason: ProcessTermination) {
     lock.lock()
-    guard !stopped else {
+    guard !stopped, !reaped else {
       lock.unlock()
       return
     }

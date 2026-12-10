@@ -1150,16 +1150,17 @@ let startupTask = Task.detached {
     let arkForgeDeviceProfileID: String?
     let arkForgeAvailability: ProviderOperationAvailability
     let authorityImplementationSHA256: String
-    if let executableURL = Bundle.main.executableURL,
+    if resolvedArkForgeInputs != nil,
+      let executableURL = Bundle.main.executableURL,
       let resolver = try? FixedExecutableResolver.hashing(
         path: executableURL.path, providerID: "arkdeck-agentd-authority"),
       let resolved = try? resolver.resolveExecutable(providerID: "arkdeck-agentd-authority")
     {
       authorityImplementationSHA256 = resolved.sha256
     } else {
-      // Composition below turns this into lane unavailability. Other providers
-      // remain usable, but no ArkForge authority key is invented for an
-      // executable this process could not identify and measure.
+      // Composition below turns this into lane unavailability when ArkForge is
+      // unconfigured or the executable cannot be measured, without hashing a
+      // 50+ MB daemon binary into RAM on every non-ArkForge cold start.
       authorityImplementationSHA256 = ""
     }
     switch await ArkForgeLaneComposition.composeFromEnvironment(

@@ -67,6 +67,7 @@ package final class RuntimeJobRepository: @unchecked Sendable {
   private let url: URL
   private let lock = NSLock()
   private var handle: OpaquePointer?
+  private var statementCache: [String: OpaquePointer] = [:]
 
   public init(stateDirectory: URL) throws {
     try DurableFilePrimitives.requireAbsoluteFileURL(stateDirectory)
@@ -139,6 +140,8 @@ package final class RuntimeJobRepository: @unchecked Sendable {
   }
 
   deinit {
+    for stmt in statementCache.values { sqlite3_finalize(stmt) }
+    statementCache.removeAll()
     if let handle { sqlite3_close_v2(handle) }
   }
 
@@ -225,14 +228,14 @@ package final class RuntimeJobRepository: @unchecked Sendable {
   package func allJobs() throws -> [RuntimePersistedJob] {
     lock.lock()
     defer { lock.unlock() }
-    return try query(
+    return try queryJobs(
       """
       SELECT job_id, idempotency_key, request_hash, state, created_at_utc,
              updated_at_utc, version, initial_record_json
       FROM runtime_job
       ORDER BY created_at_order_key, job_id COLLATE BINARY
-      """
-    ).map(persistedJob)
+      """,
+      [])
   }
 
   /// One SQLite read snapshot, one bounded record at a time. The callback may
@@ -242,12 +245,16 @@ package final class RuntimeJobRepository: @unchecked Sendable {
   package func forEachJob(jobID: String? = nil, _ body: (RuntimePersistedJob) throws -> Void) throws {
     lock.lock()
     defer { lock.unlock() }
-    let statement = try prepare("""
+    let sql = """
       SELECT job_id, idempotency_key, request_hash, state, created_at_utc,
              updated_at_utc, version, initial_record_json
       FROM runtime_job
-      """ + (jobID == nil ? "" : " WHERE job_id = ?"))
-    defer { sqlite3_finalize(statement) }
+      """ + (jobID == nil ? "" : " WHERE job_id = ?")
+    let statement = try prepareCached(sql)
+    defer {
+      sqlite3_reset(statement)
+      sqlite3_clear_bindings(statement)
+    }
     if let jobID { try bind([.text(jobID)], to: statement) }
     while true {
       let result = sqlite3_step(statement)
@@ -256,27 +263,13 @@ package final class RuntimeJobRepository: @unchecked Sendable {
       try autoreleasepool {
         // Check byte lengths before copying SQLite values into Swift memory.
         // A malformed large row is never silently omitted from a complete list.
-        for column in 0..<sqlite3_column_count(statement) {
+        for column: Int32 in 0..<8 {
           let count = Int(sqlite3_column_bytes(statement, column))
           guard count <= (column == 7 ? 16 * 1024 * 1024 : 4096) else {
             throw RuntimeJobRepositoryError.corrupt("Runtime Job snapshot record exceeds its read bound")
           }
         }
-        var values: [String: Value] = [:]
-        for column in 0..<sqlite3_column_count(statement) {
-          let name = String(cString: sqlite3_column_name(statement, column))
-          switch sqlite3_column_type(statement, column) {
-          case SQLITE_INTEGER: values[name] = .integer(sqlite3_column_int64(statement, column))
-          case SQLITE_TEXT:
-            if let text = sqlite3_column_text(statement, column) { values[name] = .text(String(cString: text)) }
-          case SQLITE_BLOB:
-            let count = Int(sqlite3_column_bytes(statement, column))
-            if count == 0 { values[name] = .blob(Data()) }
-            else if let bytes = sqlite3_column_blob(statement, column) { values[name] = .blob(Data(bytes: bytes, count: count)) }
-          default: break
-          }
-        }
-        try body(persistedJob(Row(values: values)))
+        try body(try readPersistedJob(from: statement, columnOffset: 0))
       }
     }
   }
@@ -293,28 +286,28 @@ package final class RuntimeJobRepository: @unchecked Sendable {
   public func activeJobs() throws -> [RuntimePersistedJob] {
     lock.lock()
     defer { lock.unlock() }
-    return try query(
+    return try queryJobs(
       """
       SELECT job_id, idempotency_key, request_hash, state, created_at_utc,
              updated_at_utc, version, initial_record_json
       FROM runtime_job
       WHERE state NOT IN ('planned', 'succeeded', 'recovered', 'failed', 'cancelled', 'interrupted')
       ORDER BY created_at_order_key, job_id COLLATE BINARY
-      """
-    ).map(persistedJob)
+      """,
+      [])
   }
 
   public func job(jobID: String) throws -> RuntimePersistedJob? {
     lock.lock()
     defer { lock.unlock() }
-    return try query(
+    return try queryJobs(
       """
       SELECT job_id, idempotency_key, request_hash, state, created_at_utc,
              updated_at_utc, version, initial_record_json
       FROM runtime_job WHERE job_id = ? LIMIT 1
       """,
       [.text(jobID)]
-    ).first.map(persistedJob)
+    ).first
   }
 
   public func listJobs(
@@ -328,11 +321,11 @@ package final class RuntimeJobRepository: @unchecked Sendable {
     }
     lock.lock()
     defer { lock.unlock() }
-    let rows: [Row]
+    let sql: String
+    let bindings: [Value]
     if newestFirst {
       if let decodedCursor {
-        rows = try query(
-          """
+        sql = """
           SELECT created_at_order_key, job_id, idempotency_key, request_hash, state,
                  created_at_utc, updated_at_utc, version, initial_record_json
           FROM runtime_job
@@ -340,25 +333,23 @@ package final class RuntimeJobRepository: @unchecked Sendable {
              OR (created_at_order_key = ? AND job_id COLLATE BINARY > ?)
           ORDER BY created_at_order_key DESC, job_id COLLATE BINARY ASC
           LIMIT ?
-          """,
-          [
-            .text(decodedCursor.createdAtOrderKey), .text(decodedCursor.createdAtOrderKey),
-            .text(decodedCursor.jobID), .integer(Int64(pageSize + 1)),
-          ])
-      } else {
-        rows = try query(
           """
+        bindings = [
+          .text(decodedCursor.createdAtOrderKey), .text(decodedCursor.createdAtOrderKey),
+          .text(decodedCursor.jobID), .integer(Int64(pageSize + 1)),
+        ]
+      } else {
+        sql = """
           SELECT created_at_order_key, job_id, idempotency_key, request_hash, state,
                  created_at_utc, updated_at_utc, version, initial_record_json
           FROM runtime_job
           ORDER BY created_at_order_key DESC, job_id COLLATE BINARY ASC
           LIMIT ?
-          """,
-          [.integer(Int64(pageSize + 1))])
+          """
+        bindings = [.integer(Int64(pageSize + 1))]
       }
     } else if let decodedCursor {
-      rows = try query(
-        """
+      sql = """
         SELECT created_at_order_key, job_id, idempotency_key, request_hash, state,
                created_at_utc, updated_at_utc, version, initial_record_json
         FROM runtime_job
@@ -366,29 +357,48 @@ package final class RuntimeJobRepository: @unchecked Sendable {
            OR (created_at_order_key = ? AND job_id COLLATE BINARY > ?)
         ORDER BY created_at_order_key ASC, job_id COLLATE BINARY ASC
         LIMIT ?
-        """,
-        [
-          .text(decodedCursor.createdAtOrderKey), .text(decodedCursor.createdAtOrderKey),
-          .text(decodedCursor.jobID), .integer(Int64(pageSize + 1)),
-        ])
-    } else {
-      rows = try query(
         """
+      bindings = [
+        .text(decodedCursor.createdAtOrderKey), .text(decodedCursor.createdAtOrderKey),
+        .text(decodedCursor.jobID), .integer(Int64(pageSize + 1)),
+      ]
+    } else {
+      sql = """
         SELECT created_at_order_key, job_id, idempotency_key, request_hash, state,
                created_at_utc, updated_at_utc, version, initial_record_json
         FROM runtime_job
         ORDER BY created_at_order_key ASC, job_id COLLATE BINARY ASC
         LIMIT ?
-        """,
-        [.integer(Int64(pageSize + 1))])
+        """
+      bindings = [.integer(Int64(pageSize + 1))]
     }
-    let pageRows = rows.prefix(pageSize)
-    let jobs = try pageRows.map(persistedJob)
+    let statement = try prepareCached(sql)
+    defer {
+      sqlite3_reset(statement)
+      sqlite3_clear_bindings(statement)
+    }
+    try bind(bindings, to: statement)
+    var jobs: [RuntimePersistedJob] = []
+    jobs.reserveCapacity(min(pageSize, 128))
+    var lastOrderKey: String?
+    var lastJobID: String?
+    var hasMore = false
+    while true {
+      let result = sqlite3_step(statement)
+      if result == SQLITE_DONE { break }
+      guard result == SQLITE_ROW else { throw failure("Runtime SQLite query", code: result) }
+      if jobs.count == pageSize {
+        hasMore = true
+        break
+      }
+      let orderKey = readTextColumn(statement, 0)
+      let job = try readPersistedJob(from: statement, columnOffset: 1)
+      lastOrderKey = orderKey
+      lastJobID = job.jobID
+      jobs.append(job)
+    }
     let nextCursor: String?
-    if rows.count > pageSize, let last = pageRows.last,
-      let createdAtOrderKey = last.text("created_at_order_key"),
-      let jobID = last.text("job_id")
-    {
+    if hasMore, let createdAtOrderKey = lastOrderKey, let jobID = lastJobID {
       nextCursor = try Self.encodeListCursor(
         createdAtOrderKey: createdAtOrderKey, jobID: jobID, newestFirst: newestFirst)
     } else {
@@ -546,24 +556,26 @@ package final class RuntimeJobRepository: @unchecked Sendable {
       )
     }
     // Logical ordering is part of the durable contract, not a migration.
-    var afterJobID = ""
+    // Single streaming pass without per-row dictionary allocation or empty-id skip.
+    let statement = try prepare(
+      "SELECT job_id, created_at_utc, created_at_order_key, admission_sequence, version "
+        + "FROM runtime_job ORDER BY job_id COLLATE BINARY")
+    defer { sqlite3_finalize(statement) }
     while true {
-      let rows = try query(
-        "SELECT job_id, created_at_utc, created_at_order_key, admission_sequence, version "
-          + "FROM runtime_job WHERE job_id COLLATE BINARY > ? "
-          + "ORDER BY job_id COLLATE BINARY LIMIT 256", [.text(afterJobID)])
-      guard !rows.isEmpty else { break }
-      for row in rows {
-        guard let jobID = row.text("job_id"), Self.validJobID(jobID),
-          let created = row.text("created_at_utc"),
-          row.text("created_at_order_key") == (try Self.creationOrderKey(createdAtUTC: created)),
-          let sequence = row.integer("admission_sequence"), sequence > 0,
-          let rowVersion = row.integer("version"), rowVersion > 0
-        else {
-          throw RuntimeJobRepositoryError.corrupt(
-            "invalid current Runtime job ordering or row version")
-        }
-        afterJobID = jobID
+      let stepCode = sqlite3_step(statement)
+      if stepCode == SQLITE_DONE { break }
+      guard stepCode == SQLITE_ROW else { throw failure("Runtime layout scan", code: stepCode) }
+      guard let jobID = readTextColumn(statement, 0), Self.validJobID(jobID),
+        let created = readTextColumn(statement, 1),
+        let orderKey = readTextColumn(statement, 2),
+        orderKey == (try Self.creationOrderKey(createdAtUTC: created)),
+        sqlite3_column_type(statement, 3) == SQLITE_INTEGER,
+        sqlite3_column_int64(statement, 3) > 0,
+        sqlite3_column_type(statement, 4) == SQLITE_INTEGER,
+        sqlite3_column_int64(statement, 4) > 0
+      else {
+        throw RuntimeJobRepositoryError.corrupt(
+          "invalid current Runtime job ordering or row version")
       }
     }
   }
@@ -708,6 +720,72 @@ package final class RuntimeJobRepository: @unchecked Sendable {
     }
   }
 
+  private func readTextColumn(_ statement: OpaquePointer, _ column: Int32) -> String? {
+    guard sqlite3_column_type(statement, column) == SQLITE_TEXT,
+      let raw = sqlite3_column_text(statement, column)
+    else { return nil }
+    let byteCount = Int(sqlite3_column_bytes(statement, column))
+    if byteCount == 0 { return "" }
+    return String(decoding: UnsafeBufferPointer(start: raw, count: byteCount), as: UTF8.self)
+  }
+
+  private func readPersistedJob(
+    from statement: OpaquePointer, columnOffset c: Int32
+  ) throws -> RuntimePersistedJob {
+    guard let jobID = readTextColumn(statement, c + 0),
+      let idempotencyKey = readTextColumn(statement, c + 1),
+      let requestHash = readTextColumn(statement, c + 2),
+      let state = readTextColumn(statement, c + 3),
+      let created = readTextColumn(statement, c + 4),
+      let updated = readTextColumn(statement, c + 5),
+      sqlite3_column_type(statement, c + 6) == SQLITE_INTEGER
+    else {
+      throw RuntimeJobRepositoryError.corrupt("Runtime job row has missing required columns")
+    }
+    let version = sqlite3_column_int64(statement, c + 6)
+    let blobData: Data?
+    if sqlite3_column_type(statement, c + 7) == SQLITE_BLOB {
+      let count = Int(sqlite3_column_bytes(statement, c + 7))
+      if count == 0 {
+        blobData = Data()
+      } else if let bytes = sqlite3_column_blob(statement, c + 7) {
+        blobData = Data(bytes: bytes, count: count)
+      } else {
+        blobData = nil
+      }
+    } else {
+      blobData = nil
+    }
+    return RuntimePersistedJob(
+      jobID: jobID, idempotencyKey: idempotencyKey, requestHash: requestHash,
+      state: state, createdAtUTC: created, updatedAtUTC: updated,
+      version: Int(version), initialRecordData: blobData)
+  }
+
+  private func queryJobs(_ sql: String, _ bindings: [Value]) throws -> [RuntimePersistedJob] {
+    let statement = try prepareCached(sql)
+    defer {
+      sqlite3_reset(statement)
+      sqlite3_clear_bindings(statement)
+    }
+    try bind(bindings, to: statement)
+    var jobs: [RuntimePersistedJob] = []
+    while true {
+      let result = sqlite3_step(statement)
+      if result == SQLITE_DONE { break }
+      guard result == SQLITE_ROW else { throw failure("Runtime SQLite query", code: result) }
+      jobs.append(try readPersistedJob(from: statement, columnOffset: 0))
+    }
+    return jobs
+  }
+
+  private func prepareCached(_ sql: String) throws -> OpaquePointer {
+    if let existing = statementCache[sql] { return existing }
+    let statement = try prepare(sql)
+    statementCache[sql] = statement
+    return statement
+  }
+
   private func prepare(_ sql: String) throws -> OpaquePointer {
     var statement: OpaquePointer?
     let code = sqlite3_prepare_v2(requiredHandle(), sql, -1, &statement, nil)
@@ -723,12 +801,30 @@ package final class RuntimeJobRepository: @unchecked Sendable {
       let code: Int32
       switch value {
       case .text(let value):
-        code = value.withCString { sqlite3_bind_text(statement, index, $0, -1, Self.transient) }
+        let utf8 = Array(value.utf8)
+        if utf8.isEmpty {
+          var emptyChar: CChar = 0
+          code = withUnsafePointer(to: &emptyChar) { ptr in
+            sqlite3_bind_text(statement, index, ptr, 0, Self.transient)
+          }
+        } else {
+          code = utf8.withUnsafeBytes { raw in
+            let ptr = raw.baseAddress!.assumingMemoryBound(to: CChar.self)
+            return sqlite3_bind_text(statement, index, ptr, Int32(utf8.count), Self.transient)
+          }
+        }
       case .integer(let value):
         code = sqlite3_bind_int64(statement, index, value)
       case .blob(let value):
-        code = value.withUnsafeBytes {
-          sqlite3_bind_blob(statement, index, $0.baseAddress, Int32($0.count), Self.transient)
+        if value.isEmpty {
+          var emptyByte: UInt8 = 0
+          code = withUnsafeBytes(of: &emptyByte) { raw in
+            sqlite3_bind_blob(statement, index, raw.baseAddress, 0, Self.transient)
+          }
+        } else {
+          code = value.withUnsafeBytes {
+            sqlite3_bind_blob(statement, index, $0.baseAddress, Int32($0.count), Self.transient)
+          }
         }
       }
       guard code == SQLITE_OK else { throw failure("cannot bind Runtime SQLite value", code: code) }

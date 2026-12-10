@@ -354,11 +354,15 @@ package struct SessionRetentionCatalog: Sendable {
     case .valid(var document):
       var changed = false
       var retainedEntryIDs = Set<String>()
-      let byID = Dictionary(uniqueKeysWithValues: document.entries.map { ($0.sessionID, $0) })
+      var indexByID: [String: Int] = [:]
+      indexByID.reserveCapacity(document.entries.count)
+      for (idx, entry) in document.entries.enumerated() {
+        indexByID[entry.sessionID] = idx
+      }
       for scanned in tree.sessions {
         guard !duplicateIDs.contains(scanned.sessionID),
-          var entry = byID[scanned.sessionID],
-          parseTimestamp(entry.completedAt) == scanned.completedAt
+          let index = indexByID[scanned.sessionID],
+          parseTimestamp(document.entries[index].completedAt) == scanned.completedAt
         else {
           unknownPressure = true
           if unknown[scanned.sessionID] == nil {
@@ -366,6 +370,7 @@ package struct SessionRetentionCatalog: Sendable {
           }
           continue
         }
+        var entry = document.entries[index]
         let expiresAt = try expiration(
           completedAt: scanned.completedAt, retentionDays: retentionDays)
         if parseTimestamp(entry.expiresAt) != expiresAt
@@ -373,11 +378,6 @@ package struct SessionRetentionCatalog: Sendable {
         {
           entry.expiresAt = try formatTimestamp(expiresAt)
           entry.policyGeneration = policyGeneration
-          guard
-            let index = document.entries.firstIndex(where: {
-              $0.sessionID == scanned.sessionID
-            })
-          else { throw SessionRetentionCatalogError.metadataCorrupt }
           document.entries[index] = entry
           changed = true
         }

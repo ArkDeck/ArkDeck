@@ -1359,6 +1359,7 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
   private var confirmations: [UUID: HDCServerLifecycleConfirmation] = [:]
   private var managedStartAuthorizations: [UUID: HDCManagedStartAuthorization] = [:]
   private var activeDispatchLeases: [UUID: HDCServerLifecycleDispatchLease] = [:]
+  private var consumedDispatchLeaseIDs: Set<UUID> = []
   private let permitsImplicitTestFixtureReliability: Bool
   /// Observability spine: counts identity-bound spawns and registers the
   /// opaque permits this actor mints. It has no dispatch authority.
@@ -1807,6 +1808,7 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
     } catch {
       return .blocked(.auditPersistenceFailed)
     }
+    previews.removeValue(forKey: previewID)
     confirmations[confirmation.id] = confirmation
     return .accepted(confirmation)
   }
@@ -1910,6 +1912,9 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
       return await recordPostIntentBlock(step: step, block: .criticalJobs(postIntentBlockers))
     }
 
+    // Enforce single in-flight lifecycle dispatch per endpoint: invalidate any
+    // earlier active leases for this endpoint before minting the new lease.
+    invalidateDispatchLeases(for: step.endpoint)
     // The confirmed dispatch permit is minted in the same actor turn as the
     // lease: durable confirmation plus the current lease are its only source.
     let lease = HDCServerLifecycleDispatchLease(
@@ -1919,6 +1924,7 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
     activeDispatchLeases[lease.id] = lease
     let executorResult = await executor.execute(step, lease: lease)
     activeDispatchLeases.removeValue(forKey: lease.id)
+    consumedDispatchLeaseIDs.remove(lease.id)
     let outcome = reconciledLifecycleOutcome(executorResult.outcome, for: step)
     do {
       try await auditStore.append(
@@ -2014,6 +2020,10 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
           ownership: current.ownership
         )
       case .stopped:
+        if var provenance = managedProvenance[step.endpoint] {
+          provenance.state = .retired
+          managedProvenance[step.endpoint] = provenance
+        }
         endpoints[step.endpoint] = HDCServerState(
           endpoint: current.endpoint,
           health: .unavailable,
@@ -2037,6 +2047,7 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
     for step: HDCServerLifecycleStep
   ) -> Bool {
     guard activeDispatchLeases[lease.id] == lease,
+      !consumedDispatchLeaseIDs.contains(lease.id),
       lease.stepID == step.id,
       lease.auditID == step.auditID,
       lease.endpoint == step.endpoint,
@@ -2048,6 +2059,11 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
     else {
       return false
     }
+    // Mark the lease consumed so duplicate/replayed calls cannot re-enter, while
+    // keeping it in `activeDispatchLeases` until execution returns so any
+    // concurrent supervisor state change still invalidates `lease.launchGate`
+    // before `posix_spawn`.
+    consumedDispatchLeaseIDs.insert(lease.id)
     return true
   }
 
@@ -2252,6 +2268,7 @@ public actor HDCServerSupervisor: HDCServerLifecycleDispatchLeaseValidating {
   private func invalidateDispatchLeases(for endpoint: HDCServerEndpoint) {
     for lease in activeDispatchLeases.values where lease.endpoint == endpoint {
       lease.launchGate.invalidate()
+      consumedDispatchLeaseIDs.remove(lease.id)
     }
     activeDispatchLeases = activeDispatchLeases.filter { $0.value.endpoint != endpoint }
   }

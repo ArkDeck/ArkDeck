@@ -1007,31 +1007,74 @@ package struct SessionDiagnosticExporter: Sendable {
     identifiers: Set<String>,
     replacement: [UInt8]
   ) throws -> Data {
-    let input = [UInt8](data)
     let patterns = identifiers.map { [UInt8]($0.utf8) }
       .filter { $0.count >= Self.minimumSubstringIdentifierBytes }
       .sorted { $0.count > $1.count }
+    guard !patterns.isEmpty else {
+      guard data.count <= Self.maximumRedactedArtifactBytes else {
+        throw SessionStorageError.invalidRecord(
+          "redacted Artifact expansion exceeds 64 MiB")
+      }
+      return data
+    }
+    // Index patterns by first byte (longest-first within each bucket) so
+    // non-matching bytes skip all pattern comparisons in O(1) and unmatched
+    // runs are bulk-copied directly from the source buffer.
+    var byFirstByte = [[[UInt8]]](repeating: [], count: 256)
+    for pattern in patterns {
+      byFirstByte[Int(pattern[0])].append(pattern)
+    }
     var output = Data()
     output.reserveCapacity(data.count)
-    var index = 0
-    while index < input.count {
-      if let match = patterns.first(where: { pattern in
-        index + pattern.count <= input.count
-          && input[index..<(index + pattern.count)].elementsEqual(pattern)
-      }) {
-        guard output.count <= Self.maximumRedactedArtifactBytes - replacement.count else {
-          throw SessionStorageError.invalidRecord(
-            "redacted Artifact expansion exceeds 64 MiB")
+    try data.withUnsafeBytes { rawBuffer in
+      guard let base = rawBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+      let count = rawBuffer.count
+      var index = 0
+      var spanStart = 0
+      while index < count {
+        let candidates = byFirstByte[Int(base[index])]
+        if !candidates.isEmpty {
+          var matchedLen = 0
+          for pattern in candidates {
+            let pLen = pattern.count
+            if index + pLen <= count {
+              let matches = pattern.withUnsafeBufferPointer { pBuf in
+                memcmp(base + index, pBuf.baseAddress!, pLen) == 0
+              }
+              if matches {
+                matchedLen = pLen
+                break
+              }
+            }
+          }
+          if matchedLen > 0 {
+            let spanLen = index - spanStart
+            if spanLen > 0 {
+              guard output.count <= Self.maximumRedactedArtifactBytes - spanLen else {
+                throw SessionStorageError.invalidRecord(
+                  "redacted Artifact expansion exceeds 64 MiB")
+              }
+              output.append(base + spanStart, count: spanLen)
+            }
+            guard output.count <= Self.maximumRedactedArtifactBytes - replacement.count else {
+              throw SessionStorageError.invalidRecord(
+                "redacted Artifact expansion exceeds 64 MiB")
+            }
+            output.append(contentsOf: replacement)
+            index += matchedLen
+            spanStart = index
+            continue
+          }
         }
-        output.append(contentsOf: replacement)
-        index += match.count
-      } else {
-        guard output.count < Self.maximumRedactedArtifactBytes else {
-          throw SessionStorageError.invalidRecord(
-            "redacted Artifact expansion exceeds 64 MiB")
-        }
-        output.append(input[index])
         index += 1
+      }
+      let trailingLen = count - spanStart
+      if trailingLen > 0 {
+        guard output.count <= Self.maximumRedactedArtifactBytes - trailingLen else {
+          throw SessionStorageError.invalidRecord(
+            "redacted Artifact expansion exceeds 64 MiB")
+        }
+        output.append(base + spanStart, count: trailingLen)
       }
     }
     return output

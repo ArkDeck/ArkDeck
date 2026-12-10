@@ -41,6 +41,8 @@ final class UIDumpOutlineTreeViewController: NSViewController,
   private var lastRevealGeneration = -1
   private var isSyncingFromModel = false
   private var lastClipSize: CGSize = .zero
+  private var lastSyncedExpanded: Set<String> = []
+  private var lastSyncedHasQuery = false
 
   init(model: UIDumpWorkspaceViewModel) {
     self.model = model
@@ -362,11 +364,15 @@ final class UIDumpOutlineTreeViewController: NSViewController,
 
     emptyMatchesLabel.isHidden = !(capture != nil && visibleNodes.isEmpty)
 
-    // Synchronize expansion state from model to NSOutlineView
-    syncExpandedState(expanded: expanded, forceExpandAllForQuery: hasQuery)
-
-    // Recompute column width so deep rows never truncate and horizontal scrolling works
-    updateScrollInsetsAndColumnWidth()
+    // Only walk expansion state and recompute column widths when the tree,
+    // query, or expanded set actually changed (skip on pure selection moves).
+    let expansionChanged = captureChanged || queryChanged || expanded != lastSyncedExpanded || hasQuery != lastSyncedHasQuery
+    if expansionChanged {
+      lastSyncedExpanded = expanded
+      lastSyncedHasQuery = hasQuery
+      syncExpandedState(expanded: expanded, forceExpandAllForQuery: hasQuery)
+      updateScrollInsetsAndColumnWidth()
+    }
 
     // Synchronize selection & deterministic two-axis reveal
     if let selectedID, let item = itemsByIdentity[selectedID] {
@@ -512,12 +518,33 @@ final class UIDumpOutlineTreeViewController: NSViewController,
 
     var widest: CGFloat = clipSize.width
     let rowCount = outlineView.numberOfRows
-    for row in 0..<rowCount {
-      guard let item = outlineView.item(atRow: row) as? UIDumpOutlineItem else { continue }
-      let level = outlineView.level(forRow: row)
-      let rowWidth = estimatedRowWidth(for: item.node, level: level)
-      if rowWidth > widest {
-        widest = rowWidth
+    if rowCount <= 128 {
+      for row in 0..<rowCount {
+        guard let item = outlineView.item(atRow: row) as? UIDumpOutlineItem else { continue }
+        let level = outlineView.level(forRow: row)
+        let rowWidth = estimatedRowWidth(for: item.node, level: level)
+        if rowWidth > widest { widest = rowWidth }
+      }
+    } else {
+      // O(N) fast character-score prefilter + exact CoreText measurement on only
+      // the top-24 widest candidate rows (eliminates 60,000 main-thread layouts).
+      var topCandidates: [(score: Int, row: Int, level: Int, item: UIDumpOutlineItem)] = []
+      topCandidates.reserveCapacity(25)
+      let indentChars = max(1, Int(outlineView.indentationPerLevel / 7))
+      for row in 0..<rowCount {
+        guard let item = outlineView.item(atRow: row) as? UIDumpOutlineItem else { continue }
+        let level = outlineView.level(forRow: row)
+        let n = item.node
+        let score = level * indentChars + n.type.count + (n.text?.count ?? 0) + (n.deviceID?.count ?? 0)
+        if topCandidates.count < 24 || score > topCandidates.last!.score {
+          topCandidates.append((score, row, level, item))
+          topCandidates.sort { $0.score > $1.score }
+          if topCandidates.count > 24 { topCandidates.removeLast() }
+        }
+      }
+      for candidate in topCandidates {
+        let rowWidth = estimatedRowWidth(for: candidate.item.node, level: candidate.level)
+        if rowWidth > widest { widest = rowWidth }
       }
     }
     if let column = unsafe outlineView.outlineTableColumn, abs(column.width - widest) > 1 {

@@ -35,18 +35,28 @@ private struct JournalCompensationValidationState {
   ) throws {
     switch event.kind {
     case .stepIntent:
-      guard let value = event.payload["step"] else { return }
-      let step = try JournalCanonicalJSON.decodeWorkflowStep(value)
-      if state == .finalizing, step.kind != .finalizeSession {
+      // `JournalEventValidator` has already decoded and validated `payload["step"]`
+      // as a valid `WorkflowStep`; inspect the validated JSON object directly to
+      // avoid decoding the entire step a second time on every replay event.
+      guard case .object(let stepObj)? = event.payload["step"] else { return }
+      if state == .finalizing,
+        stepObj.string("kind") != WorkflowStepKind.finalizeSession.rawValue
+      {
         throw DurableFileError.sequenceViolation(
           "finalizing rejects ordinary Workflow dispatch other than finalizeSession")
       }
-      var declared = Set<String>()
-      for descriptor in step.compensationDescriptors {
-        guard declared.insert(descriptor.id).inserted,
-          descriptorSources[descriptor.id].map({ $0 == step.id }) ?? true
-        else {
-          throw DurableFileError.sequenceViolation("ambiguous compensation source declaration")
+      if let stepID = stepObj.string("id"),
+        case .array(let descriptors)? = stepObj["compensationDescriptors"],
+        !descriptors.isEmpty
+      {
+        var declared = Set<String>()
+        for case .object(let descriptor) in descriptors {
+          guard let descID = descriptor.string("id"),
+            declared.insert(descID).inserted,
+            descriptorSources[descID].map({ $0 == stepID }) ?? true
+          else {
+            throw DurableFileError.sequenceViolation("ambiguous compensation source declaration")
+          }
         }
       }
     case .compensationIntent:
@@ -284,6 +294,7 @@ package enum DurableJournalRecovery {
     var lastConfirmedStepID: String?
     var finalized = false
     var intents: [String: OutstandingJournalIntent] = [:]
+    var activeIntentIDs: Set<String> = []
     var completedIntentIDs: Set<String> = []
     var unknownOutcomes: [UnknownJournalOutcome] = []
     var hasUnknownOutcome = false
@@ -362,7 +373,7 @@ package enum DurableJournalRecovery {
 
       try compensationValidation.validate(
         event, state: state, executionMode: executionMode,
-        hasOutstandingIntents: intents.values.contains { !completedIntentIDs.contains($0.eventID) })
+        hasOutstandingIntents: !activeIntentIDs.isEmpty)
       compensationValidation.accept(event)
 
       switch event.kind {
@@ -436,9 +447,7 @@ package enum DurableJournalRecovery {
           throw DurableFileError.sequenceViolation(
             "durable abandon intent must transition to userAbandonRequested")
         }
-        let hasOutstandingIntent = intents.values.contains { intent in
-          !completedIntentIDs.contains(intent.eventID)
-        }
+        let hasOutstandingIntent = !activeIntentIDs.isEmpty
         if hasOutstandingIntent,
           transition.to == .finalizing || transition.to.isTerminal
         {
@@ -459,6 +468,7 @@ package enum DurableJournalRecovery {
         intents[event.eventID] = OutstandingJournalIntent(
           eventID: event.eventID, stepID: stepID, attempt: attempt, effect: effect,
           bindingRevision: event.bindingRevision)
+        activeIntentIDs.insert(event.eventID)
       case .compensationIntent:
         guard state?.permitsJournalIntent == true,
           let stepID = event.stepID, let attempt = event.attempt,
@@ -471,6 +481,7 @@ package enum DurableJournalRecovery {
         intents[event.eventID] = OutstandingJournalIntent(
           eventID: event.eventID, stepID: stepID, attempt: attempt, effect: effect,
           bindingRevision: event.bindingRevision)
+        activeIntentIDs.insert(event.eventID)
       case .stepOutcome, .compensationOutcome:
         guard let correlation = event.correlatedIntentEventID, let intent = intents[correlation],
           !completedIntentIDs.contains(correlation),
@@ -479,6 +490,7 @@ package enum DurableJournalRecovery {
           throw DurableFileError.sequenceViolation("invalid or duplicate outcome correlation")
         }
         completedIntentIDs.insert(correlation)
+        activeIntentIDs.remove(correlation)
         if event.payload.string("outcomeCertainty") == JournalOutcomeCertainty.confirmed.rawValue {
           lastConfirmedStepID = event.stepID
         } else {
@@ -526,7 +538,7 @@ package enum DurableJournalRecovery {
         let requiresOutcomeUnknown =
           hasUnknownOutcome
           || lastReconcileOutcomeCertainty == .outcomeUnknown
-          || intents.values.contains { !completedIntentIDs.contains($0.eventID) }
+          || !activeIntentIDs.isEmpty
         guard state == .waitingForRecovery, activeAbandonIntentID == nil,
           abandonIntentIDs.insert(event.eventID).inserted,
           let hazards = event.payload.journalStringArray("deviceHazards"),
@@ -536,9 +548,8 @@ package enum DurableJournalRecovery {
           Set(hazards).isSuperset(
             of: Set(
               derivedAbandonmentHazards(
-                intents: intents.values.filter {
-                  !completedIntentIDs.contains($0.eventID)
-                }, unknownOutcomes: unknownOutcomes)))
+                intents: activeIntentIDs.compactMap { intents[$0] },
+                unknownOutcomes: unknownOutcomes)))
         else {
           throw DurableFileError.sequenceViolation(
             "abandon intent must start from waitingForRecovery and preserve device hazards")
@@ -573,9 +584,7 @@ package enum DurableJournalRecovery {
           throw DurableFileError.sequenceViolation(
             "finalized terminalStatus does not match the durable Job state")
         }
-        let hasOutstandingIntent = intents.values.contains { intent in
-          !completedIntentIDs.contains(intent.eventID)
-        }
+        let hasOutstandingIntent = !activeIntentIDs.isEmpty
         guard
           !hasOutstandingIntent
             || (state == .interrupted && (resourceReleaseAuthorized || retainedRiskArchive))
@@ -597,8 +606,8 @@ package enum DurableJournalRecovery {
       }
     }
 
-    let outstanding = intents.values
-      .filter { !completedIntentIDs.contains($0.eventID) }
+    let outstanding = activeIntentIDs
+      .compactMap { intents[$0] }
       .sorted { lhs, rhs in lhs.eventID < rhs.eventID }
     unknownOutcomes.sort { lhs, rhs in lhs.eventID < rhs.eventID }
     let requiredAbandonmentHazards = derivedAbandonmentHazards(
@@ -882,9 +891,10 @@ struct JournalAppendValidationState {
         let nextStateRaw = event.payload.string("nextState"),
         let nextState = JobState(rawValue: nextStateRaw),
         JobStateMachine.isAllowedTransition(
-          from: .reconciling, to: nextState, mode: .execute)
-          || JobStateMachine.isAllowedTransition(
-            from: .reconciling, to: nextState, mode: .planOnly)
+          from: .reconciling, to: nextState,
+          mode: executionMode == JobExecutionMode.planOnly.rawValue ? .planOnly : .execute),
+        let certaintyRaw = event.payload.string("outcomeCertainty"),
+        JournalOutcomeCertainty(rawValue: certaintyRaw) != nil
       else {
         throw DurableFileError.sequenceViolation("reconcile outcome has no durable start")
       }
@@ -915,6 +925,8 @@ struct JournalAppendValidationState {
         abandonIntents.contains(correlation), !completedAbandonIntents.contains(correlation),
         correlation == activeAbandonIntentID,
         currentState == .userAbandonRequested,
+        event.payload.string("result") != nil,
+        event.payload.bool("releaseAuthorized") != nil,
         let unresolvedHazards = event.payload.journalStringArray("unresolvedHazards"),
         let activeAbandonHazards,
         Set(unresolvedHazards).isSuperset(of: Set(activeAbandonHazards))
@@ -935,7 +947,9 @@ struct JournalAppendValidationState {
           "finalized cannot hide an unresolved external-effect intent")
       }
       if hasOutstandingIntent || hasUnknownOutcome || requiresUnknownFinalizedOutcome {
-        guard event.payload.string("outcomeCertainty") != "confirmed" else {
+        guard state == .interrupted,
+          event.payload.string("outcomeCertainty") != "confirmed"
+        else {
           throw DurableFileError.sequenceViolation(
             "finalized certainty cannot confirm an unresolved intent or unknown outcome")
         }
@@ -1034,6 +1048,9 @@ struct JournalAppendValidationState {
         completedRecoveryAttempts.insert(attempt)
         pendingReconcileTransition = PendingReconcileTransition(
           attemptID: attempt, outcomeEventID: event.eventID, nextState: nextState)
+      }
+      if let revision = event.bindingRevision {
+        latestBindingRevision = max(latestBindingRevision ?? 0, revision)
       }
     case .abandonIntent:
       abandonIntents.insert(event.eventID)

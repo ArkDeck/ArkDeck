@@ -33,27 +33,8 @@ package final class RuntimeHDCControlLifecycleAuditStore:
   }
 
   package func append(_ event: HDCServerLifecycleAuditEvent) async throws {
-    switch event {
-    case .impactPreview(let preview):
-      try append(
-        kind: "impactPreview", auditID: preview.auditID,
-        payload: Self.preview(preview))
-    case .confirmation(let confirmation):
-      try append(
-        kind: "confirmation", auditID: confirmation.auditID,
-        payload: Self.confirmation(confirmation))
-    case .intent(let step):
-      try append(kind: "intent", auditID: step.auditID, payload: Self.intent(step))
-    case .outcome(let stepID, let auditID, let outcome):
-      try append(
-        kind: "outcome", auditID: auditID,
-        payload: [
-          "stepId": .string(stepID.uuidString.lowercased()),
-          "outcome": .object(Self.outcome(outcome)),
-        ])
-    case .reconciliation(let reconciliation):
-      try appendReconciliation(reconciliation)
-    }
+    let material = Self.auditEventMaterial(event)
+    try append(kind: material.kind, auditID: material.auditID, payload: material.payload)
   }
 
   package nonisolated func appendTerminalReconciliation(
@@ -81,12 +62,7 @@ package final class RuntimeHDCControlLifecycleAuditStore:
     else { return false }
     try append(
       kind: "actualCommand", auditID: step.auditID,
-      payload: [
-        "stepId": .string(step.id.uuidString.lowercased()),
-        "executable": .string(actualCommand.executable.path),
-        "argv": .array(actualCommand.arguments.map(JSONValue.string)),
-        "endpoint": .string(actualCommand.endpoint.rawValue),
-      ])
+      payload: Self.actualCommandPayload(step: step, actualCommand: actualCommand))
     return true
   }
 
@@ -117,24 +93,85 @@ package final class RuntimeHDCControlLifecycleAuditStore:
     else { return false }
     try append(
       kind: "launchWindowEntered", auditID: step.auditID,
-      payload: [
-        "stepId": .string(step.id.uuidString.lowercased()),
-        "executable": .string(actualCommand.executable.path),
-        "argv": .array(actualCommand.arguments.map(JSONValue.string)),
-        "endpoint": .string(actualCommand.endpoint.rawValue),
-        "authorizedExecutable": .string(executableIdentity.authorizedPath),
-        "inodeLaunchPath": .string(executableIdentity.inodeLaunchPath),
-        "executableDevice": .string(String(executableIdentity.device)),
-        "executableInode": .string(String(executableIdentity.inode)),
-        "executableFileSize": .integer(executableIdentity.fileSize),
-        "executableMode": .string(String(executableIdentity.mode)),
-        "executableSha256": .string(executableIdentity.sha256),
-      ])
+      payload: Self.launchWindowPayload(
+        step: step, actualCommand: actualCommand, executableIdentity: executableIdentity))
     // The marker is already durably synchronized. The managed foreground
     // owner may now classify its exact imminent exit as confirmed lifecycle,
     // rather than terminating the Runtime as an unrelated crash.
     onLaunchWindowEntered()
     return true
+  }
+
+  package static func auditEventMaterial(
+    _ event: HDCServerLifecycleAuditEvent
+  ) -> (kind: String, auditID: UUID, payload: [String: JSONValue]) {
+    switch event {
+    case .impactPreview(let preview):
+      ("impactPreview", preview.auditID, Self.preview(preview))
+    case .confirmation(let confirmation):
+      ("confirmation", confirmation.auditID, Self.confirmation(confirmation))
+    case .intent(let step):
+      ("intent", step.auditID, Self.intent(step))
+    case .outcome(let stepID, let auditID, let outcome):
+      (
+        "outcome", auditID,
+        [
+          "stepId": .string(stepID.uuidString.lowercased()),
+          "outcome": .object(Self.outcome(outcome)),
+        ]
+      )
+    case .reconciliation(let reconciliation):
+      ("reconciliation", reconciliation.auditID, Self.reconciliationPayload(reconciliation))
+    }
+  }
+
+  package static func actualCommandPayload(
+    step: HDCServerLifecycleStep,
+    actualCommand: HDCServerLifecycleActualCommand
+  ) -> [String: JSONValue] {
+    [
+      "stepId": .string(step.id.uuidString.lowercased()),
+      "executable": .string(actualCommand.executable.path),
+      "argv": .array(actualCommand.arguments.map(JSONValue.string)),
+      "endpoint": .string(actualCommand.endpoint.rawValue),
+    ]
+  }
+
+  package static func launchWindowPayload(
+    step: HDCServerLifecycleStep,
+    actualCommand: HDCServerLifecycleActualCommand,
+    executableIdentity: HDCServerLifecycleExecutableIdentityReceipt
+  ) -> [String: JSONValue] {
+    [
+      "stepId": .string(step.id.uuidString.lowercased()),
+      "executable": .string(actualCommand.executable.path),
+      "argv": .array(actualCommand.arguments.map(JSONValue.string)),
+      "endpoint": .string(actualCommand.endpoint.rawValue),
+      "authorizedExecutable": .string(executableIdentity.authorizedPath),
+      "inodeLaunchPath": .string(executableIdentity.inodeLaunchPath),
+      "executableDevice": .string(String(executableIdentity.device)),
+      "executableInode": .string(String(executableIdentity.inode)),
+      "executableFileSize": .integer(executableIdentity.fileSize),
+      "executableMode": .string(String(executableIdentity.mode)),
+      "executableSha256": .string(executableIdentity.sha256),
+    ]
+  }
+
+  package static func reconciliationPayload(
+    _ reconciliation: HDCServerLifecycleReconciliation
+  ) -> [String: JSONValue] {
+    [
+      "reconciliationId": .string(reconciliation.id.uuidString.lowercased()),
+      "stepId": .string(reconciliation.stepID.uuidString.lowercased()),
+      "expectedScopeHash": .string(reconciliation.expectedScopeHash),
+      "historicalOutcome": .object(Self.outcome(reconciliation.historicalOutcome)),
+      "outwardOutcome": .object(Self.outcome(reconciliation.outwardOutcome)),
+      "postDispatchObservation": .object(
+        Self.postDispatchObservation(reconciliation.postDispatchObservation)),
+      "requiresReconcile": .bool(reconciliation.requiresReconcile),
+      "reason": .string(reconciliation.reason),
+      "observedScope": .object(Self.observedScope(reconciliation.observedScope)),
+    ]
   }
 
   package func record() throws -> HDCControlActionRecord {
@@ -256,18 +293,7 @@ package final class RuntimeHDCControlLifecycleAuditStore:
   ) throws {
     try append(
       kind: "reconciliation", auditID: reconciliation.auditID,
-      payload: [
-        "reconciliationId": .string(reconciliation.id.uuidString.lowercased()),
-        "stepId": .string(reconciliation.stepID.uuidString.lowercased()),
-        "expectedScopeHash": .string(reconciliation.expectedScopeHash),
-        "historicalOutcome": .object(Self.outcome(reconciliation.historicalOutcome)),
-        "outwardOutcome": .object(Self.outcome(reconciliation.outwardOutcome)),
-        "postDispatchObservation": .object(
-          Self.postDispatchObservation(reconciliation.postDispatchObservation)),
-        "requiresReconcile": .bool(reconciliation.requiresReconcile),
-        "reason": .string(reconciliation.reason),
-        "observedScope": .object(Self.observedScope(reconciliation.observedScope)),
-      ])
+      payload: Self.reconciliationPayload(reconciliation))
   }
 
   private nonisolated func append(

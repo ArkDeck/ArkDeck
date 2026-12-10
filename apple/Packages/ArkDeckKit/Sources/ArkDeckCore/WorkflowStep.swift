@@ -647,6 +647,13 @@ public struct WorkflowStep: Equatable, Sendable, Codable {
 }
 
 package enum WorkflowStepDecoder {
+  private static let stepAllowedKeys: Set<String> = [
+    "id", "kind", "effect", "cancellation", "bindingRequirement", "arguments", "compensationDescriptors",
+  ]
+  private static let compensationAllowedKeys: Set<String> = [
+    "id", "kind", "effect", "cancellation", "bindingRequirement", "trigger", "arguments", "argumentsHash",
+  ]
+
   package static func decodeCoreOrProviderStep(_ data: Data) throws -> WorkflowStep {
     try decode(data, enforceProfileExposure: false)
   }
@@ -655,10 +662,93 @@ package enum WorkflowStepDecoder {
     try decode(data, enforceProfileExposure: true)
   }
 
+  /// Fast single-pass decode directly from an already-validated `JSONValue`,
+  /// eliminating redundant `JSONEncoder` -> `StrictJSONDuplicateValidator` ->
+  /// `JSONDecoder` round-trips during journal replay and step inspection.
+  package static func decodeCoreOrProviderStep(from value: JSONValue) throws -> WorkflowStep {
+    guard case .object(let obj) = value else {
+      throw DecodingError.typeMismatch(
+        [String: JSONValue].self,
+        .init(codingPath: [], debugDescription: "expected workflow step object"))
+    }
+    let unexpected = Set(obj.keys).subtracting(stepAllowedKeys).sorted()
+    guard unexpected.isEmpty else {
+      throw WorkflowStepValidationError.unexpectedFields(unexpected)
+    }
+    guard case .string(let rawKind)? = obj["kind"],
+      case .string(let id)? = obj["id"],
+      case .string(let rawEffect)? = obj["effect"],
+      let effect = WorkflowEffect(rawValue: rawEffect),
+      case .string(let rawCancellation)? = obj["cancellation"],
+      let cancellation = WorkflowCancellationPolicy(rawValue: rawCancellation),
+      case .string(let rawBinding)? = obj["bindingRequirement"],
+      let binding = WorkflowBindingRequirement(rawValue: rawBinding),
+      case .object(let arguments)? = obj["arguments"],
+      case .array(let rawCompensations)? = obj["compensationDescriptors"]
+    else {
+      throw DecodingError.dataCorrupted(
+        .init(codingPath: [], debugDescription: "malformed or missing WorkflowStep field"))
+    }
+    let kind = try WorkflowStepValidator.resolveKind(rawKind)
+    var compensations: [CompensationDescriptor] = []
+    if !rawCompensations.isEmpty {
+      compensations.reserveCapacity(rawCompensations.count)
+      for item in rawCompensations {
+        compensations.append(try decodeCompensation(from: item))
+      }
+    }
+    return try WorkflowStep(
+      id: id,
+      kind: kind,
+      declaredEffect: effect,
+      declaredCancellation: cancellation,
+      declaredBindingRequirement: binding,
+      arguments: arguments,
+      compensationDescriptors: compensations)
+  }
+
+  package static func decodeCompensation(from value: JSONValue) throws -> CompensationDescriptor {
+    guard case .object(let obj) = value else {
+      throw DecodingError.typeMismatch(
+        [String: JSONValue].self,
+        .init(codingPath: [], debugDescription: "expected compensation descriptor object"))
+    }
+    let unexpected = Set(obj.keys).subtracting(compensationAllowedKeys).sorted()
+    guard unexpected.isEmpty else {
+      throw WorkflowStepValidationError.unexpectedFields(unexpected)
+    }
+    guard case .string(let rawKind)? = obj["kind"],
+      case .string(let id)? = obj["id"],
+      case .string(let rawEffect)? = obj["effect"],
+      let effect = WorkflowEffect(rawValue: rawEffect),
+      case .string(let rawCancellation)? = obj["cancellation"],
+      let cancellation = WorkflowCancellationPolicy(rawValue: rawCancellation),
+      case .string(let rawBinding)? = obj["bindingRequirement"],
+      let binding = WorkflowBindingRequirement(rawValue: rawBinding),
+      case .string(let rawTrigger)? = obj["trigger"],
+      let trigger = CompensationTrigger(rawValue: rawTrigger),
+      case .object(let arguments)? = obj["arguments"],
+      case .string(let argumentsHash)? = obj["argumentsHash"]
+    else {
+      throw DecodingError.dataCorrupted(
+        .init(codingPath: [], debugDescription: "malformed or missing CompensationDescriptor field"))
+    }
+    let kind = try WorkflowStepValidator.resolveKind(rawKind)
+    return try CompensationDescriptor(
+      id: id,
+      kind: kind,
+      declaredEffect: effect,
+      declaredCancellation: cancellation,
+      declaredBindingRequirement: binding,
+      trigger: trigger,
+      arguments: arguments,
+      argumentsHash: argumentsHash)
+  }
+
   private static func decode(_ data: Data, enforceProfileExposure: Bool) throws -> WorkflowStep {
-    var duplicateMemberValidator = StrictJSONDuplicateValidator(data: data)
+    let parsed: JSONValue
     do {
-      try duplicateMemberValidator.validate()
+      parsed = try StrictJSONDuplicateValidator.parseValue(data: data)
     } catch let error as StrictJSONError {
       switch error {
       case .duplicateMemberName(let path):
@@ -667,7 +757,7 @@ package enum WorkflowStepDecoder {
         throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: reason))
       }
     }
-    let step = try JSONDecoder().decode(WorkflowStep.self, from: data)
+    let step = try decodeCoreOrProviderStep(from: parsed)
     if enforceProfileExposure {
       let declaredKinds = [step.kind] + step.compensationDescriptors.map(\.kind)
       for kind in declaredKinds
@@ -866,6 +956,9 @@ private enum WorkflowStepValidator {
     case .cleanupOwnedRemotePath:
       try reader.remoteAbsolutePath("remotePath")
       try reader.identifier("ownershipEvidenceId")
+      if reader.has("framesDirectory") {
+        try reader.remoteAbsolutePath("framesDirectory")
+      }
     case .requestConfirmation:
       try reader.identifier("confirmationId")
       try reader.identifier("promptKey")
@@ -1003,8 +1096,14 @@ private enum WorkflowStepValidator {
       // A repository-relative path the provider joins to the root it
       // resolved itself; traversal and absolute paths are refused there.
       _ = try reader.string("filePath", minimumLength: 1, maximumLength: 240)
-      try reader.integer("lineStart", minimum: 1, maximum: 1_000_000)
-      try reader.integer("lineEnd", minimum: 1, maximum: 1_000_000)
+      let lineStart = try reader.integerValue("lineStart", minimum: 1, maximum: 1_000_000)
+      let lineEnd = try reader.integerValue("lineEnd", minimum: 1, maximum: 1_000_000)
+      guard lineStart <= lineEnd else {
+        throw WorkflowStepValidationError.invalidArgument(
+          kind: kind,
+          path: "arguments.lineEnd",
+          expectation: "lineEnd >= lineStart")
+      }
       try reader.identifier("artifactId")
     case .createWorkspaceCheckpoint:
       try reader.identifier("projectRef")
@@ -1035,7 +1134,7 @@ private enum WorkflowStepValidator {
     case .sweepWorkspaceIsolation:
       try reader.integer("retainLatestCount", minimum: 0, maximum: 64)
       try reader.integer("minimumQuiescentSeconds", minimum: 0, maximum: 7_776_000)
-      _ = try reader.string("dryRun", minimumLength: 4, maximumLength: 5)
+      _ = try reader.enumeration("dryRun", allowed: ["true", "false"])
       try reader.identifier("artifactId")
     case .applyWorkspacePatch:
       try reader.identifier("projectRef")
@@ -1126,6 +1225,17 @@ private enum WorkflowStepValidator {
     func optionalSHA256(_ key: String) throws {
       guard arguments[key] != nil else { return }
       try sha256(key)
+    }
+
+    func has(_ key: String) -> Bool {
+      arguments[key] != nil
+    }
+
+    func integerValue(_ key: String, minimum: Int64, maximum: Int64? = nil) throws -> Int64 {
+      try integer(key, minimum: minimum, maximum: maximum)
+      if case .integer(let v)? = arguments[key] { return v }
+      if case .unsignedInteger(let u)? = arguments[key], let v = Int64(exactly: u) { return v }
+      throw invalid(key, "integer in \(minimum)...\(maximum.map(String.init) ?? "unbounded")")
     }
 
     func integer(_ key: String, minimum: Int64, maximum: Int64? = nil) throws {
@@ -1325,6 +1435,8 @@ private enum WorkflowStepValidator {
       for (index, value) in filters.enumerated() {
         guard case .string(let filter) = value,
           (1...200).contains(filter.unicodeScalars.count),
+          !filter.hasPrefix("-"),
+          !filter.hasPrefix("/"),
           filter.unicodeScalars.allSatisfy({
             WorkflowStepValidator.isASCIIAlphaNumeric($0)
               || ":*./_-".unicodeScalars.contains($0)
@@ -1332,7 +1444,7 @@ private enum WorkflowStepValidator {
         else {
           throw invalid(
             "\(key).filters[\(index)]",
-            "1...200 ASCII letters, digits, or :*./_-")
+            "1...200 ASCII letters, digits, or :*./_- without leading '-' or '/'")
         }
       }
     }
@@ -1513,9 +1625,12 @@ private enum WorkflowStepValidator {
   }
 
   private static func isValidSHA256(_ hash: String) -> Bool {
-    let allowed = CharacterSet(charactersIn: "0123456789abcdefABCDEF")
-    return hash.unicodeScalars.count == 64
-      && hash.unicodeScalars.allSatisfy(allowed.contains)
+    hash.utf8.count == 64
+      && hash.utf8.allSatisfy {
+        ($0 >= 0x30 && $0 <= 0x39)
+          || ($0 >= 0x61 && $0 <= 0x66)
+          || ($0 >= 0x41 && $0 <= 0x46)
+      }
   }
 
   private static func isASCIIAlpha(_ scalar: UnicodeScalar) -> Bool {

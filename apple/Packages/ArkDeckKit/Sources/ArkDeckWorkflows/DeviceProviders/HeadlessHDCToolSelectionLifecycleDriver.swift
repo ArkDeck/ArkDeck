@@ -74,79 +74,19 @@ package struct HeadlessHDCToolSelectionLifecycleDriver:
     newExecutable: ResolvedExecutable,
     audit: RuntimeToolSelectionLifecycleAuditStore
   ) async throws {
-    let participants =
-      expected.affectedDeviceCoordinators.map {
-        (
-          HDCServerRecipient(id: $0, kind: .deviceCoordinator, endpoint: endpoint.endpoint),
-          HDCServerCriticalState.none
-        )
-      }
-      + expected.affectedJobs.map {
-        (
-          HDCServerRecipient(id: $0, kind: .job, endpoint: endpoint.endpoint),
-          HDCServerCriticalState.none
-        )
-      }
-    guard expected.affectedJobs.isEmpty,
-      await supervisor.replaceParticipants(participants, for: endpoint.endpoint)
-    else {
-      throw HDCControlValue.failure(
-        "factsDrifted", "final HDC participant inventory contains current Jobs")
-    }
-    await supervisor.setOtherClientDetection(
-      expected.otherClientDetection, for: endpoint.endpoint)
-
-    let oldTool = HDCCandidate(
-      path: URL(filePath: oldExecutable.path), source: .userConfigured,
-      sha256: oldExecutable.sha256)
-    let observed = await HDCServerProcessSupervisor(supervisor: supervisor)
-      .observeRegisteredExistingServer(endpoint: endpoint, toolchain: oldTool)
-    guard case .observed(let generation, _) = observed.classification,
-      generation == expected.generation,
-      let state = await supervisor.state(for: endpoint.endpoint),
-      state.health == .healthy, state.generation == expected.generation,
-      state.ownership == expected.ownership
-    else {
-      throw HDCControlValue.failure(
-        "factsDrifted", "managed HDC differs from the approved old tool and generation")
-    }
-
     let binding = try auditRouter.bind(audit)
     defer { try? auditRouter.unbind(binding) }
-    let lifecyclePreview: HDCServerLifecycleImpactPreview
-    switch await supervisor.createImpactPreview(
-      action: .restartConfirmedGeneration, endpoint: endpoint.endpoint)
-    {
-    case .ready(let preview):
-      guard preview.snapshot == expected else {
-        throw HDCControlValue.failure(
-          "factsDrifted", "accepted HDC lifecycle scope differs from the tool-selection preview")
-      }
-      lifecyclePreview = preview
-    case .blocked(let block):
-      throw HDCControlValue.failure(
-        "admissionDenied", "HDC lifecycle preview was blocked: \(String(describing: block))")
-    }
-
-    let confirmation: HDCServerLifecycleConfirmation
-    switch await supervisor.confirm(lifecyclePreview.id) {
-    case .accepted(let accepted): confirmation = accepted
-    case .blocked(let block):
-      throw HDCControlValue.failure(
-        "factsDrifted", "HDC lifecycle confirmation was blocked: \(String(describing: block))")
-    }
-    let coreStep = try HDCServerLifecycleStep.coreWorkflowStep(confirmation: confirmation)
-    let newTool = HDCCandidate(
-      path: URL(filePath: newExecutable.path), source: .userConfigured,
-      sha256: newExecutable.sha256)
-    let executor = HDCProcessLifecycleExecutor(
-      toolchain: newTool, endpointSelection: endpoint,
-      durableAuthorization: auditRouter, supervisor: supervisor,
-      postDispatchProbe: { [newTool, endpoint] step in
-        await Self.postDispatchProbe(toolchain: newTool, endpoint: endpoint, step: step)
-      })
-    switch await supervisor.dispatch(
-      confirmationID: confirmation.id, coreStep: coreStep, using: executor)
+    switch try await HeadlessHDCLifecycleDispatcher.dispatchRestart(
+      expected: expected,
+      endpoint: endpoint,
+      observeExecutable: oldExecutable,
+      dispatchExecutable: newExecutable,
+      supervisor: supervisor,
+      auditRouter: auditRouter,
+      driftMessages: .init(
+        participants: "final HDC participant inventory contains current Jobs",
+        observed: "managed HDC differs from the approved old tool and generation",
+        preview: "accepted HDC lifecycle scope differs from the tool-selection preview"))
     {
     case .completed: return
     case .blocked(let block):
@@ -164,68 +104,18 @@ package struct HeadlessHDCToolSelectionLifecycleDriver:
     guard let preview = approved.preview, preview.impact == reading.impact,
       approved.value["observationRelations"] == .array(reading.observationRelations),
       reading.impact.hdc.criticalGateIsClear,
-      reading.blockerReasonCode == nil,
-      reading.impact.hdc.value["serverEndpointRef"]
-        == .string("hdc-endpoint:" + SHA256Hex.string(of: Data(endpoint.endpoint.rawValue.utf8))),
-      reading.impact.hdc.value["endpoint"] == .string(endpoint.endpoint.rawValue),
-      reading.impact.hdc.value["serverHealth"] == .string("healthy"),
-      case .string(let generationText)? = reading.impact.hdc.value["serverGeneration"],
-      let generation = Int(generationText),
-      case .string(let ownershipText)? = reading.impact.hdc.value["serverOwnership"],
-      let ownership = HDCServerOwnership(rawValue: ownershipText),
-      let targets = Self.stringArray(reading.impact.hdc.value["affectedTargetIds"]),
-      let jobs = Self.stringArray(reading.impact.hdc.value["affectedJobIds"]), jobs.isEmpty,
-      let clients = Self.stringArray(reading.impact.hdc.value["detectedOtherClientIds"]),
-      case .bool(let clientsMayExist)? = reading.impact.hdc.value["otherClientsMayExist"]
+      reading.blockerReasonCode == nil
     else {
       throw HDCControlValue.failure(
         "factsDrifted", "tool-selection impact cannot reproduce the accepted HDC scope")
     }
-    let detection: HDCServerOtherClientDetection
-    if !clients.isEmpty {
-      detection = .detected(clients)
-    } else if clientsMayExist {
-      detection = .unavailableExternalClientsMayStillExist
-    } else {
-      detection = .noneDetectedExternalClientsMayStillExist
-    }
-    return HDCServerImpactSnapshot(
-      action: .restartConfirmedGeneration, endpoint: endpoint.endpoint,
-      generation: generation, ownership: ownership,
-      affectedDeviceCoordinators: targets, affectedJobs: jobs,
-      otherClientDetection: detection,
-      expectedInterruption: "HDC requests using this endpoint will be interrupted.",
-      recoveryPath: "Re-probe the shared endpoint and reconcile every affected Job.")
-  }
-
-  private static func stringArray(_ value: JSONValue?) -> [String]? {
-    guard case .array(let rows)? = value else { return nil }
-    let values = rows.compactMap {
-      if case .string(let value) = $0 { return value }
-      return nil
-    }
-    guard values.count == rows.count, values == values.sorted(), Set(values).count == values.count
-    else { return nil }
-    return values
-  }
-
-  private static func postDispatchProbe(
-    toolchain: HDCCandidate,
-    endpoint: HDCServerEndpointSelection,
-    step: HDCServerLifecycleStep
-  ) async -> HDCServerLifecyclePostDispatchObservation? {
-    let deadline = ContinuousClock().now.advanced(by: .seconds(12))
-    while ContinuousClock().now < deadline {
-      if Task.isCancelled { return nil }
-      let observation = await HDCCommandlessServerIdentity.observe(
-        toolchain: toolchain, endpoint: endpoint.endpoint)
-      if case .observed(let generation) = observation.classification,
-        let expected = step.expectedGeneration, generation > expected
-      {
-        return .generation(generation)
-      }
-      do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
-    }
-    return nil
+    return try HeadlessHDCLifecycleDispatcher.impactSnapshot(
+      from: reading.impact.hdc.value,
+      endpoint: endpoint.endpoint,
+      expectedEndpointRef: "hdc-endpoint:"
+        + SHA256Hex.string(of: Data(endpoint.endpoint.rawValue.utf8)),
+      expectedGeneration: nil,
+      requireNonEmptyStrings: false,
+      driftMessage: "tool-selection impact cannot reproduce the accepted HDC scope")
   }
 }

@@ -41,12 +41,20 @@ struct StrictJSONDuplicateValidator {
 /// cannot disappear through Codable's default permissive decoding.
 package enum CurrentDurableJSON {
   package static func decode<Value: Codable>(_ type: Value.Type, from data: Data) throws -> Value {
-    var duplicateValidator = StrictJSONDuplicateValidator(data: data)
-    try duplicateValidator.validate()
-    let decoder = JSONDecoder()
-    let value = try decoder.decode(type, from: data)
-    let supplied = try decoder.decode(JSONValue.self, from: data)
-    let current = try decoder.decode(JSONValue.self, from: JSONEncoder().encode(value))
+    let supplied: JSONValue
+    do {
+      supplied = try ArkDeckCore.StrictJSONDuplicateValidator.parseValue(data: data)
+    } catch let error as ArkDeckCore.StrictJSONError {
+      switch error {
+      case .duplicateMemberName(let path):
+        throw StrictJSONError.duplicateMemberName(path: path)
+      case .malformed(let reason):
+        throw StrictJSONError.malformed(reason)
+      }
+    }
+    let value = try JSONDecoder().decode(type, from: data)
+    let encoded = try JSONEncoder().encode(value)
+    let current = try ArkDeckCore.StrictJSONDuplicateValidator.parseValue(data: encoded)
     guard supplied == current else {
       throw StrictJSONError.malformed("record does not match the current durable field shape")
     }

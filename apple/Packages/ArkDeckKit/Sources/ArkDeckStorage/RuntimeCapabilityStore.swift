@@ -858,7 +858,18 @@ public actor RuntimeCapabilityStore {
     }
     guard !data.isEmpty else { return [] }
     var lines = data.split(separator: 0x0A, omittingEmptySubsequences: false)
-    if data.last != 0x0A { lines.removeLast() }
+    if data.last != 0x0A {
+      let tornTailBytes = lines.removeLast().count
+      let validLength = data.count - tornTailBytes
+      // Truncate torn tail on disk so the next O_APPEND cannot concatenate onto partial bytes.
+      let truncateFD = Darwin.open(ledgerURL.path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW)
+      if truncateFD >= 0 {
+        defer { Darwin.close(truncateFD) }
+        if ftruncate(truncateFD, off_t(validLength)) == 0 {
+          try? DurableFilePrimitives.fullSync(truncateFD, path: ledgerURL.path)
+        }
+      }
+    }
     return try lines.compactMap { line -> StoredLedgerEvent? in
       guard !line.isEmpty else { return nil }
       do {
@@ -888,15 +899,11 @@ public actor RuntimeCapabilityStore {
     } catch {
       throw RuntimeCapabilityStoreError.ioFailure("cannot read capability store: \(error)")
     }
-    var validator = StrictJSONDuplicateValidator(data: data)
-    do {
-      try validator.validate()
-    } catch {
-      throw RuntimeCapabilityStoreError.storeCorrupted("duplicate or malformed JSON: \(error)")
-    }
     let document: StoreDocument
     do {
       document = try CurrentDurableJSON.decode(StoreDocument.self, from: data)
+    } catch let error as StrictJSONError {
+      throw RuntimeCapabilityStoreError.storeCorrupted("duplicate or malformed JSON: \(error)")
     } catch {
       throw RuntimeCapabilityStoreError.storeCorrupted(
         "undecodable current store document: \(error)")
@@ -1042,6 +1049,7 @@ public actor RuntimeCapabilityStore {
       throw RuntimeCapabilityStoreError.ioFailure("cannot encode capability ledger event: \(error)")
     }
     line.append(0x0A)
+    let existedBeforeOpen = FileManager.default.fileExists(atPath: ledgerURL.path)
     let descriptor = Darwin.open(
       ledgerURL.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
     guard descriptor >= 0 else {
@@ -1053,6 +1061,9 @@ public actor RuntimeCapabilityStore {
       // The use is authorized only once its record is on the platter. A use
       // that survived a crash unrecorded would be a use nothing accounted for.
       try DurableFilePrimitives.fullSync(descriptor, path: ledgerURL.path)
+      if !existedBeforeOpen {
+        try DurableFilePrimitives.syncDirectory(directoryURL)
+      }
     } catch {
       // The append may have landed partially. Drop the in-memory document so
       // the next call rebuilds from what is actually on disk.
@@ -1071,7 +1082,9 @@ public actor RuntimeCapabilityStore {
       throw RuntimeCapabilityStoreError.ioFailure("cannot open capability store lock")
     }
     defer { close(fd) }
-    guard flock(fd, LOCK_EX) == 0 else {
+    while true {
+      if flock(fd, LOCK_EX) == 0 { break }
+      if errno == EINTR { continue }
       throw RuntimeCapabilityStoreError.ioFailure("cannot acquire capability store lock")
     }
     defer { flock(fd, LOCK_UN) }

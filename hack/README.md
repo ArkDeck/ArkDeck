@@ -35,17 +35,10 @@ TASK-DEC-001(chg-2026-040)交付的一页索引:`hack/` 下每个一级条目
 
 ## 产品工具(product,一 change 一目录)
 
-| 条目 | 职责(出处 change) |
-| --- | --- |
-| `ui_dump_redaction/` | UI Dump 派生 golden 脱敏器(host-only 隐私边界) |
-| `bench/` | Runtime 性能基线与回归比对 harness(CHG-2026-074 SPK-1/TASK-XPA-023);自起隔离 daemon 于私有 state 目录测量,不碰设备、不碰已安装 Runtime |
-
-产品工具的实例参数(设备身份、镜像 pins、fixtures、脱敏词表)一律钉在
-**各自目录内**(README + 数据文件),不进框架面;守卫与循环对它们零
-依赖。`__pycache__/` 是未跟踪的 Python 字节码缓存,不属于任何一类。
+当前无常驻产品工具目录；产品工具的实例参数（如有）一律钉在各自目录内，不进框架面；守卫与循环对它们零依赖。`__pycache__/` 是未跟踪的 Python 字节码缓存，不属于任何一类。
 
 无 workflow 或产品代码引用、已删除的一次性目录：`m0b_capture`、`ud_capture`、
 `archive_characterization`、`ui_dump_diagnosis`、`partition_decode`、
-`trace_capture`。`host_loop`、`gj_record` 与 `manual_ui_flash` 在
+`trace_capture`、`ui_dump_redaction`、`bench`。`host_loop`、`gj_record` 与 `manual_ui_flash` 在
 `tools/experiments/`：前两个仍由 SDD Guard discover，后者由
 `ManualUIFlashDriverContractTests` 解释执行。

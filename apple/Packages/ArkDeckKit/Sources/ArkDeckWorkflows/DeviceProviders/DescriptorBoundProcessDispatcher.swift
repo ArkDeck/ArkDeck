@@ -11,6 +11,7 @@ import ArkDeckCore
 import ArkDeckOpenHarmony
 import ArkDeckProcess
 import CryptoKit
+import Darwin
 import Foundation
 
 package struct ResolvedExecutable: Sendable, Equatable {
@@ -108,8 +109,31 @@ package struct FixedExecutableResolver: RuntimeExecutableResolving {
       throw RuntimeDispatchFailure.failed(
         "provider executable must be a regular executable file: \(executable.path)")
     }
-    let data = try Data(contentsOf: executable)
-    let sha = SHA256Hex.string(of: data)
+    let fd = Darwin.open(executable.path, O_RDONLY | O_CLOEXEC)
+    guard fd >= 0 else {
+      throw RuntimeDispatchFailure.failed(
+        "cannot open provider executable for hashing: \(executable.path)")
+    }
+    defer { Darwin.close(fd) }
+    var hasher = SHA256()
+    var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+    while true {
+      let count = buffer.withUnsafeMutableBytes { raw in
+        Darwin.read(fd, raw.baseAddress, raw.count)
+      }
+      if count < 0, errno == EINTR { continue }
+      guard count >= 0 else {
+        throw RuntimeDispatchFailure.failed(
+          "cannot read provider executable for hashing: \(executable.path)")
+      }
+      if count == 0 { break }
+      buffer.withUnsafeBytes { raw in
+        if let base = raw.baseAddress {
+          hasher.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: count))
+        }
+      }
+    }
+    let sha = SHA256Hex.hexString(hasher.finalize())
     return FixedExecutableResolver(
       table: [providerID: ResolvedExecutable(path: executable.path, sha256: sha)])
   }

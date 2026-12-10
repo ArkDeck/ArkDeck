@@ -3,7 +3,9 @@ import ArkDeckStorage
 import Darwin
 import Foundation
 
-package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
+/// Shared durable preview-record store backing both Session Export and Session Cleanup.
+/// Eliminates duplicated POSIX validation, canonical verification, and retention logic.
+package class RuntimeSessionOperationRecordStore: @unchecked Sendable {
   package enum State: String, Codable, Sendable {
     case ready
     case applying
@@ -23,14 +25,25 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
   private static let maximumRecordBytes = 16 * 1_024 * 1_024
   private static let maximumRecordCount = 64
   private let directory: URL
+  private let kindLabel: String
+  private let filePrefix: String
+  private let expectedSchemaVersion: String
 
-  package init(directory: URL) throws {
+  package init(
+    directory: URL,
+    kindLabel: String,
+    filePrefix: String,
+    expectedSchemaVersion: String
+  ) throws {
     try DurableFilePrimitives.requireAbsoluteFileURL(directory)
     try DurableFilePrimitives.rejectSymbolicLink(directory)
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
     self.directory = directory.standardizedFileURL
+    self.kindLabel = kindLabel
+    self.filePrefix = filePrefix
+    self.expectedSchemaVersion = expectedSchemaVersion
     try validateDirectory()
   }
 
@@ -47,11 +60,11 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
     let destination = file(previewID)
     guard lstat(destination.path, &metadata) != 0, errno == ENOENT else {
       throw RuntimeSessionStorageFailure(
-        "resourceConflict", "Session export preview identity already exists")
+        "resourceConflict", "Session \(kindLabel) preview identity already exists")
     }
     try save(
       Record(
-        schemaVersion: "arkdeck.session-export-record/1",
+        schemaVersion: expectedSchemaVersion,
         previewID: previewID, previewDigest: previewDigest,
         expiresAtUTC: expiresAtUTC, state: .ready,
         preview: preview, result: .null))
@@ -59,17 +72,17 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
 
   package func load(_ previewID: String) throws -> Record {
     guard canonicalUUID(previewID) else {
-      throw RuntimeSessionStorageFailure("invalidInput", "export preview identity is malformed")
+      throw RuntimeSessionStorageFailure("invalidInput", "\(kindLabel) preview identity is malformed")
     }
     let descriptor = Darwin.open(
       file(previewID).path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
     if descriptor < 0, errno == ENOENT {
       throw RuntimeSessionStorageFailure(
-        "resourceNotFound", "Session export preview is not present")
+        "resourceNotFound", "Session \(kindLabel) preview is not present")
     }
     guard descriptor >= 0 else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export preview cannot be opened")
+        "recordUnreadable", "Session \(kindLabel) preview cannot be opened")
     }
     defer { Darwin.close(descriptor) }
     var metadata = stat()
@@ -80,7 +93,7 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
       metadata.st_size > 0, metadata.st_size <= Self.maximumRecordBytes
     else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export preview failed file validation")
+        "recordUnreadable", "Session \(kindLabel) preview failed file validation")
     }
     var data = Data()
     var buffer = [UInt8](repeating: 0, count: 64 * 1_024)
@@ -89,13 +102,13 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
       if count < 0, errno == EINTR { continue }
       guard count >= 0 else {
         throw RuntimeSessionStorageFailure(
-          "recordUnreadable", "Session export preview read failed")
+          "recordUnreadable", "Session \(kindLabel) preview read failed")
       }
       if count == 0 { break }
       data.append(contentsOf: buffer.prefix(count))
       guard data.count <= Self.maximumRecordBytes else {
         throw RuntimeSessionStorageFailure(
-          "recordUnreadable", "Session export preview exceeds its byte bound")
+          "recordUnreadable", "Session \(kindLabel) preview exceeds its byte bound")
       }
     }
     do {
@@ -107,7 +120,7 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
         "preview", "result",
       ] else {
         throw RuntimeSessionStorageFailure(
-          "recordUnreadable", "Session export preview schema drifted")
+          "recordUnreadable", "Session \(kindLabel) preview schema drifted")
       }
       let record = try JSONDecoder().decode(Record.self, from: data)
       try validate(record)
@@ -115,73 +128,45 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
       canonical.append(0x0A)
       guard canonical == data, record.previewID == previewID else {
         throw RuntimeSessionStorageFailure(
-          "recordUnreadable", "Session export preview is not canonical")
+          "recordUnreadable", "Session \(kindLabel) preview is not canonical")
       }
       return record
     } catch let failure as RuntimeSessionStorageFailure {
       throw failure
     } catch {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export preview failed decoding")
+        "recordUnreadable", "Session \(kindLabel) preview failed decoding")
     }
   }
 
   package func markApplying(_ record: Record) throws -> Record {
-    guard record.state == .ready, record.result == .null else {
-      throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export preview transition is invalid")
-    }
-    var updated = record
-    updated.state = .applying
-    try save(updated)
-    return updated
-  }
-
-  /// Return a preview to `ready` after an attempt that provably published
-  /// nothing.
-  ///
-  /// `markApplying` is the point of no return for an outcome that cannot be
-  /// told apart from a partial publication, and it must stay that way. It is
-  /// not the right answer for a refusal raised before the exporter began
-  /// replacing the destination: nothing was written, the cause is known, and
-  /// burning the preview only forces the caller to build an identical one.
-  /// The caller must have proof of non-publication before calling this.
-  package func markRefusedBeforePublication(_ record: Record) throws -> Record {
-    guard record.state == .applying, record.result == .null else {
-      throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export refusal transition is invalid")
-    }
-    var updated = record
-    updated.state = .ready
-    try save(updated)
-    return updated
+    try transition(record, from: .ready, to: .applying, result: .null, label: "preview")
   }
 
   package func markApplied(_ record: Record, result: JSONValue) throws -> Record {
-    guard record.state == .applying, record.result == .null else {
+    try transition(record, from: .applying, to: .applied, result: result, label: "result")
+  }
+
+  package func restoreReady(_ record: Record) throws -> Record {
+    try transition(record, from: .applying, to: .ready, result: .null, label: "retry")
+  }
+
+  fileprivate func transition(
+    _ record: Record, from expected: State, to next: State, result: JSONValue, label: String
+  ) throws -> Record {
+    guard record.state == expected, record.result == .null else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export result transition is invalid")
+        "recordUnreadable", "Session \(kindLabel) \(label) transition is invalid")
     }
     var updated = record
-    updated.state = .applied
+    updated.state = next
     updated.result = result
     try save(updated)
     return updated
   }
 
-  package func restoreReady(_ record: Record) throws -> Record {
-    guard record.state == .applying, record.result == .null else {
-      throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export retry transition is invalid")
-    }
-    var updated = record
-    updated.state = .ready
-    try save(updated)
-    return updated
-  }
-
   private func file(_ previewID: String) -> URL {
-    directory.appending(path: "export-\(previewID).json")
+    directory.appending(path: "\(filePrefix)\(previewID).json")
   }
 
   private func save(_ record: Record) throws {
@@ -190,21 +175,21 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
     data.append(0x0A)
     guard data.count <= Self.maximumRecordBytes else {
       throw RuntimeSessionStorageFailure(
-        "quotaExceeded", "Session export preview exceeds its byte bound")
+        "quotaExceeded", "Session \(kindLabel) preview exceeds its byte bound")
     }
     do {
       try DurableFileWriter.createOrReplaceAtomically(
         destination: file(record.previewID), data: data)
     } catch {
       throw RuntimeSessionStorageFailure(
-        "outcomeUnknown", "Session export record publication is uncertain")
+        "outcomeUnknown", "Session \(kindLabel) record publication is uncertain")
     }
   }
 
   private func validate(_ record: Record) throws {
-    guard record.schemaVersion == "arkdeck.session-export-record/1" else {
+    guard record.schemaVersion == expectedSchemaVersion else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export record version is unsupported")
+        "recordUnreadable", "Session \(kindLabel) record version is unsupported")
     }
     try validateIdentity(
       record.previewID, digest: record.previewDigest, expiry: record.expiresAtUTC)
@@ -215,18 +200,16 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
       (record.state == .applied) == (record.result != .null)
     else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export record identity is inconsistent")
+        "recordUnreadable", "Session \(kindLabel) record identity is inconsistent")
     }
   }
 
-  private func validateIdentity(
-    _ previewID: String, digest: String, expiry: String
-  ) throws {
+  private func validateIdentity(_ previewID: String, digest: String, expiry: String) throws {
     guard canonicalUUID(previewID), SHA256Hex.isLowercaseSHA256(digest),
       ISO8601Timestamps.parseCanonicalPlain(expiry) != nil
     else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export record identity is malformed")
+        "recordUnreadable", "Session \(kindLabel) record identity is malformed")
     }
   }
 
@@ -242,7 +225,7 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
       metadata.st_uid == geteuid(), metadata.st_mode & 0o077 == 0
     else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export store is not a private Runtime directory")
+        "recordUnreadable", "Session \(kindLabel) store is not a private Runtime directory")
     }
   }
 
@@ -252,30 +235,30 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
       at: directory, includingPropertiesForKeys: [])
     guard files.count <= Self.maximumRecordCount else {
       throw RuntimeSessionStorageFailure(
-        "recordUnreadable", "Session export store exceeds its resource bound")
+        "recordUnreadable", "Session \(kindLabel) store exceeds its resource bound")
     }
     let descriptor = Darwin.open(
       directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
     guard descriptor >= 0 else {
       throw RuntimeSessionStorageFailure(
-        "ioFailure", "Session export store cannot be synchronized")
+        "ioFailure", "Session \(kindLabel) store cannot be synchronized")
     }
     defer { Darwin.close(descriptor) }
     var retained = 0
     for url in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
       let name = url.lastPathComponent
-      guard name.hasPrefix("export-"), name.hasSuffix(".json") else {
+      guard name.hasPrefix(filePrefix), name.hasSuffix(".json") else {
         throw RuntimeSessionStorageFailure(
-          "recordUnreadable", "Session export store contains an unknown record")
+          "recordUnreadable", "Session \(kindLabel) store contains an unknown record")
       }
-      let id = String(name.dropFirst("export-".count).dropLast(".json".count))
+      let id = String(name.dropFirst(filePrefix.count).dropLast(".json".count))
       let record = try load(id)
       let expired = ISO8601Timestamps.parseCanonicalPlain(record.expiresAtUTC)
         .map { $0 <= now } ?? false
       if expired && record.state != .applying {
         guard Darwin.unlinkat(descriptor, name, 0) == 0, Darwin.fsync(descriptor) == 0 else {
           throw RuntimeSessionStorageFailure(
-            "ioFailure", "Session export record retention failed")
+            "ioFailure", "Session \(kindLabel) record retention failed")
         }
       } else {
         retained += 1
@@ -283,7 +266,22 @@ package final class RuntimeSessionExportRecordStore: @unchecked Sendable {
     }
     guard retained < Self.maximumRecordCount else {
       throw RuntimeSessionStorageFailure(
-        "quotaExceeded", "Session export preview capacity is exhausted")
+        "quotaExceeded", "Session \(kindLabel) preview capacity is exhausted")
     }
+  }
+}
+
+package final class RuntimeSessionExportRecordStore: RuntimeSessionOperationRecordStore, @unchecked Sendable {
+  package init(directory: URL) throws {
+    try super.init(
+      directory: directory,
+      kindLabel: "export",
+      filePrefix: "export-",
+      expectedSchemaVersion: "arkdeck.session-export-record/1")
+  }
+
+  /// Return a preview to `ready` after an attempt that provably published nothing.
+  package func markRefusedBeforePublication(_ record: Record) throws -> Record {
+    try transition(record, from: .applying, to: .ready, result: .null, label: "refusal")
   }
 }

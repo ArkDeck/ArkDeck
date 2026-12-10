@@ -528,26 +528,7 @@ final class UIDumpScreenshotStageView: NSView {
     }
 
     // 2. Hover wireframe + floating dimension pill
-    if let hoveredID = hoveredNodeIdentity,
-      hoveredID != selectedNodeIdentity,
-      let hoveredNode = capture.node(identity: hoveredID),
-      let rect = mappedRect(for: hoveredNode, in: capture, contentSize: contentSize)
-    {
-      hoverBoundsLayer.path = unsafe CGPath(rect: rect.insetBy(dx: 0.5, dy: 0.5), transform: nil)
-      hoverBoundsLayer.isHidden = false
-      let dims = hoveredNode.bounds.map { " · \($0.width)×\($0.height)" } ?? ""
-      let badgeText = "#\(hoveredNode.deviceID ?? "—") \(hoveredNode.type)\(dims)"
-      hoverBadge.configure(
-        text: badgeText,
-        anchorRect: rect,
-        containerSize: contentSize,
-        isSelection: false,
-        contentsScale: unsafe window?.backingScaleFactor ?? 2.0)
-      hoverBadge.layer.isHidden = false
-    } else {
-      hoverBoundsLayer.isHidden = true
-      hoverBadge.layer.isHidden = true
-    }
+    updateHoverOverlay(capture: capture, contentSize: contentSize)
 
     // 3. Selected node outline + corner tag
     if let selectedID = selectedNodeIdentity,
@@ -772,13 +753,41 @@ final class UIDumpScreenshotStageView: NSView {
     panOffset.y = min(limitY, max(-limitY, panOffset.y))
   }
 
+  private func updateHoverOverlay(capture: ViewerCapture, contentSize: CGSize) {
+    guard capture.coordinatesAreVerified else {
+      hoverBoundsLayer.isHidden = true
+      hoverBadge.layer.isHidden = true
+      return
+    }
+    if let hoveredID = hoveredNodeIdentity,
+      hoveredID != selectedNodeIdentity,
+      let hoveredNode = capture.node(identity: hoveredID),
+      let rect = mappedRect(for: hoveredNode, in: capture, contentSize: contentSize)
+    {
+      hoverBoundsLayer.path = unsafe CGPath(rect: rect.insetBy(dx: 0.5, dy: 0.5), transform: nil)
+      hoverBoundsLayer.isHidden = false
+      let dims = hoveredNode.bounds.map { " · \($0.width)×\($0.height)" } ?? ""
+      let badgeText = "#\(hoveredNode.deviceID ?? "—") \(hoveredNode.type)\(dims)"
+      hoverBadge.configure(
+        text: badgeText,
+        anchorRect: rect,
+        containerSize: contentSize,
+        isSelection: false,
+        contentsScale: unsafe window?.backingScaleFactor ?? 2.0)
+      hoverBadge.layer.isHidden = false
+    } else {
+      hoverBoundsLayer.isHidden = true
+      hoverBadge.layer.isHidden = true
+    }
+  }
+
   private func setHoveredNode(_ identity: String?) {
     guard hoveredNodeIdentity != identity else { return }
     hoveredNodeIdentity = identity
     guard let capture else { return }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    updateOverlayPaths(capture: capture, contentSize: renderedImageRect(for: capture).size)
+    updateHoverOverlay(capture: capture, contentSize: renderedImageRect(for: capture).size)
     CATransaction.commit()
   }
 

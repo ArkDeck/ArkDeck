@@ -4145,13 +4145,29 @@ public final class AgentDaemonServer: @unchecked Sendable {
     var buffer = Data()
     var scannedByteCount = 0  // leading bytes already known to hold no terminator
     let chunkSize = 64 * 1024
-    var chunk = [UInt8](repeating: 0, count: chunkSize)
+    let readQueue = DispatchQueue.global(qos: .userInitiated)
     while true {
-      let count = read(connectionFD, &chunk, chunkSize)
-      if count <= 0 { return }
-      buffer.append(contentsOf: chunk[0..<count])
-      if buffer.count > 4 * 1024 * 1024 { return }  // frame bomb guard
+      // Never block Swift's fixed-size cooperative thread pool on a POSIX
+      // `read()` — idle persistent UDS connections would starve the daemon.
+      let received: Data? = await withCheckedContinuation { continuation in
+        readQueue.async {
+          var chunk = [UInt8](repeating: 0, count: chunkSize)
+          while true {
+            let count = read(connectionFD, &chunk, chunkSize)
+            if count < 0 && errno == EINTR { continue }
+            if count <= 0 {
+              continuation.resume(returning: nil)
+              return
+            }
+            continuation.resume(returning: Data(chunk[0..<count]))
+            return
+          }
+        }
+      }
+      guard let received else { return }
+      buffer.append(received)
       while let terminatorOffset = frameTerminatorOffset(in: buffer, from: scannedByteCount) {
+        if terminatorOffset > 4 * 1024 * 1024 { return }  // frame bomb guard per frame
         let start = buffer.startIndex
         let line = buffer.subdata(in: start..<(start + terminatorOffset))
         buffer.removeSubrange(start...(start + terminatorOffset))
@@ -4183,6 +4199,7 @@ public final class AgentDaemonServer: @unchecked Sendable {
           guard let base = raw.baseAddress else { return false }
           while written < total {
             let result = write(connectionFD, base + written, total - written)
+            if result < 0 && errno == EINTR { continue }
             if result <= 0 { return false }
             written += result
           }
@@ -4204,6 +4221,7 @@ public final class AgentDaemonServer: @unchecked Sendable {
         finishRequest()
         if !sent { return }
       }
+      if buffer.count > 4 * 1024 * 1024 { return }  // incomplete frame bomb guard
       scannedByteCount = buffer.count
     }
   }
