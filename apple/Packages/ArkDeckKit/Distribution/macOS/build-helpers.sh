@@ -100,6 +100,12 @@ validate_profile() {
 validate_profile "cli" "$cli_profile" "$team_identifier.com.arkdeck.cli"
 validate_profile "daemon" "$daemon_profile" "$team_identifier.com.arkdeck.agentd"
 
+# Skip Git LFS smudging inside third-party SwiftPM dependency checkouts (e.g.
+# ArkTrace's non-source docs/migration-runs fixtures) so a missing remote LFS
+# doc blob cannot fail `swift build`; the main repo's LFS binaries are already
+# materialized before this script runs.
+export GIT_LFS_SKIP_SMUDGE=1
+
 # Developer ID with hardened runtime and a secure timestamp, strict
 # verification, then notarization, stapling and Gatekeeper assessment of the
 # pair. ARKDECK_CODESIGN_KEYCHAIN, when set, reaches package-swift-helpers.sh

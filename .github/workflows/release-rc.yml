@@ -216,6 +216,7 @@ jobs:
           ARKDECK_NOTARY_API_KEY_ID: ${{ secrets.ARKDECK_NOTARY_API_KEY_ID }}
           ARKDECK_NOTARY_API_ISSUER_ID: ${{ secrets.ARKDECK_NOTARY_API_ISSUER_ID }}
           ARKDECK_XCODE_SOURCE_PACKAGES: ${{ runner.temp }}/arkdeck-swiftpm/SourcePackages
+          GIT_LFS_SKIP_SMUDGE: "1"
         run: >-
           python3 hack/release/build_macos_release.py release
           --output "$RUNNER_TEMP/rc"
