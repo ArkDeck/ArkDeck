@@ -693,10 +693,12 @@ struct FoundationRockchipRuntimeActionExecutor: RockchipRuntimeActionExecuting {
       let hdc = try resolveHDC()
       let propertiesReceipt = try await run(
         executable: hdc,
-        arguments: [
-          "-t", identity.connectKey, "shell",
-          RockchipHDCIntegrationProfile.postFlashBuildPropertiesCommand,
-        ],
+        arguments: HDCDeviceArguments.targeting(
+          connectKey: identity.connectKey,
+          command: [
+            "shell",
+            RockchipHDCIntegrationProfile.postFlashBuildPropertiesCommand,
+          ]),
         timeoutSeconds: 15,
         budget: 64 * 1024)
       let propertyKeys = [
@@ -747,7 +749,9 @@ struct FoundationRockchipRuntimeActionExecutor: RockchipRuntimeActionExecuting {
       let hdc = try resolveHDC()
       let receipt = try await run(
         executable: hdc,
-        arguments: ["-t", connectKey, "shell", "hilog", "-x"] + request.filters,
+        arguments: HDCDeviceArguments.targeting(
+          connectKey: connectKey,
+          command: ["shell", "hilog", "-x"] + request.filters),
         timeoutSeconds: request.durationSeconds + 15,
         budget: request.byteBudget)
       guard !receipt.stdout.isEmpty else {

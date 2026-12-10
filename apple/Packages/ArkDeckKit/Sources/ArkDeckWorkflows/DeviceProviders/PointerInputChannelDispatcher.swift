@@ -149,7 +149,7 @@ package actor PointerInputChannelDispatcher: RuntimeProcessDispatching {
       ProcessIdentityBoundRequest(
         process: ProcessRequest(
           executable: URL(filePath: executable.path),
-          arguments: ["-t", connectKey, "shell"],
+          arguments: HDCDeviceArguments.targeting(connectKey: connectKey, command: ["shell"]),
           environment: childEnvironment),
         expectedSHA256: executable.sha256))
     channels[connectKey] = OpenChannel(channel: channel, lastUsed: now())

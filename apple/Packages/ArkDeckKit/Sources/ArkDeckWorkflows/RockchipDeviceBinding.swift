@@ -68,7 +68,7 @@ enum RockchipHDCIntegrationProfile {
     // same RK3568 board. Every token after `shell` is fixed here — neither a
     // request nor a Profile can inject command text — and `-t` preserves the
     // exact connect-key selection when another HDC target is present.
-    ["-t", connectKey, "shell", "reboot", "loader"]
+    HDCDeviceArguments.targeting(connectKey: connectKey, command: ["shell", "reboot", "loader"])
   }
 }
 
