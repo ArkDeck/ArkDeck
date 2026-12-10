@@ -13,13 +13,10 @@ import UniformTypeIdentifiers
 struct DeviceWorkspaceView: View {
   var model: DeviceWorkspaceViewModel
   @Bindable var recording: DeviceRecordingViewModel
-  @FocusState private var screenFocused: Bool
-  @State private var pointerFocusRequest = 0
+  @State private var pointerFocusRequest: UInt64 = 0
   @State private var isSaveErrorPresented = false
   @State private var saveErrorMessage = ""
   @State private var isSavingRecording = false
-  @State private var workspaceSize = CGSize.zero
-  @State private var screenAvailableSize = CGSize.zero
   @State private var keyboardText = ""
   @State private var clipboardAllowed = false
   @State private var selectedDeviceKey: DeviceKeyboardKey = .enter
@@ -28,36 +25,21 @@ struct DeviceWorkspaceView: View {
     VStack(spacing: 0) {
       toolbar
       Divider()
-      if workspaceSize.width >= 880 {
-        HStack(spacing: 0) {
-          screenPane
-          Divider()
-          ScrollView { inspector }
-            .frame(width: 320)
-            .accessibilityIdentifier("device.inspector.scroll")
-        }
-      } else {
-        ScrollViewReader { scroll in
-          ScrollView {
-            VStack(spacing: 0) {
-              screenPane
-                .frame(height: min(420, max(160, workspaceSize.height - 140)))
-                .id("device.screen")
-              inspector
-            }
-          }
-          .onChange(of: screenFocused) { _, focused in
-            if focused { scroll.scrollTo("device.screen", anchor: .top) }
-          }
-          .onChange(of: pointerFocusRequest) { _, _ in
-            scroll.scrollTo("device.screen", anchor: .top)
-          }
-        }
+      DeviceHorizontalSplitView(
+        model: model,
+        recordingBusy: recording.isBusy,
+        focusRequestToken: pointerFocusRequest
+      ) {
+        ScrollView { inspector }
+          .background(Color(nsColor: .windowBackgroundColor))
+          .accessibilityIdentifier("device.inspector.scroll")
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       Divider()
       footer
     }
-    .onGeometryChange(for: CGSize.self, of: { $0.size }) { workspaceSize = $0 }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color(nsColor: .windowBackgroundColor))
     .task { await model.refresh() }
     .onDisappear { clearKeyboardDraft(); model.deactivate() }
     .onChange(of: model.target) { _, _ in clearKeyboardDraft() }
@@ -72,22 +54,21 @@ struct DeviceWorkspaceView: View {
   // MARK: - Toolbar
 
   private var toolbar: some View {
-    HStack(spacing: 12) {
-      VStack(alignment: .leading, spacing: 2) {
+    HStack(spacing: 10) {
+      VStack(alignment: .leading, spacing: 1) {
         Text(model.targetName)
-          .font(WorkspaceFont.sectionTitle)
+          .font(.system(size: 12.5, weight: .semibold))
           .lineLimit(1)
           .truncationMode(.middle)
           .help(model.targetName)
         Text(model.targetDetail)
-          .font(WorkspaceFont.caption)
+          .font(.system(size: 10.5, design: .monospaced))
           .foregroundStyle(.secondary)
-          .monospaced()
-          .lineLimit(2)
+          .lineLimit(1)
           .truncationMode(.middle)
           .help(model.targetDetail)
       }
-      Spacer(minLength: WorkspaceMetrics.tightGap)
+      Spacer(minLength: 8)
       Button {
         Task { await model.captureScreen() }
       } label: {
@@ -96,159 +77,14 @@ struct DeviceWorkspaceView: View {
             ? deviceText("device.screen.capturing") : deviceText("device.screen.capture"),
           systemImage: "camera")
       }
+      .controlSize(.small)
       .fixedSize()
       .disabled(!model.canCapture || recording.isBusy)
       .accessibilityIdentifier("device.capture")
     }
-    .padding(.horizontal, 20)
-    .padding(.vertical, 12)
-  }
-
-  // MARK: - Screen
-
-  private var screenPane: some View {
-    ZStack {
-      Color(nsColor: .windowBackgroundColor)
-      if model.isOpeningHistoryScreen {
-        ProgressView {
-          Text("history.loading", tableName: "HistoryLocalizable")
-        }
-        .accessibilityIdentifier("device.history.loading")
-      } else if let frame = model.frame, let image = NSImage(data: frame.imageData) {
-        let rendered = Self.fittedSize(
-          container: screenAvailableSize,
-          aspect: CGFloat(frame.width) / CGFloat(frame.height))
-        ZStack {
-          Image(nsImage: image)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .accessibilityLabel(deviceText("device.screen.picture"))
-            .accessibilityIdentifier("device.screen.image")
-          gestureSurface(frame: frame, rendered: rendered)
-          if model.frameIsStale { staleOverlay }
-          if screenFocused, model.canSendInput {
-            Image(systemName: "plus.circle")
-              .font(WorkspaceFont.sectionTitle)
-              .imageScale(.large)
-              .foregroundStyle(.white)
-              .background(Circle().fill(.black.opacity(0.8)))
-              .position(
-                x: rendered.width * model.keyboardPointer.x,
-                y: rendered.height * model.keyboardPointer.y)
-              .allowsHitTesting(false)
-              .accessibilityHidden(true)
-          }
-          if let marker = model.pendingMarker {
-            touchMarker(marker, rendered: rendered, pending: true)
-          } else if let marker = model.lastMarker {
-            touchMarker(marker, rendered: rendered, pending: false)
-          }
-        }
-        .frame(width: rendered.width, height: rendered.height)
-        .clipped()
-      } else {
-        ContentUnavailableView {
-          Label(deviceText("device.screen.empty.title"), systemImage: "iphone")
-        } description: {
-          Text(model.emptyMessage)
-        }
-        .accessibilityIdentifier("device.screen.empty")
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .onGeometryChange(for: CGSize.self, of: { $0.size }) { screenAvailableSize = $0 }
-  }
-
-  /// One transparent layer owns every pointer event. Stacked full-size
-  /// containers otherwise swallow the clicks that were meant for the picture.
-  private func gestureSurface(frame: DeviceScreenFrame, rendered: CGSize) -> some View {
-    Color.clear
-      .contentShape(.rect)
-      .accessibilityIdentifier("device.screen.surface")
-      .accessibilityLabel(deviceText("device.keyboard.title"))
-      .accessibilityValue(keyboardPosition)
-      .accessibilityHint(deviceText("device.keyboard.help"))
-      .focusable()
-      .focused($screenFocused)
-      .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
-        guard model.canSendInput, !recording.isBusy else { return .ignored }
-        let step = press.modifiers.contains(.shift) ? 0.1 : 0.02
-        switch press.key {
-        case .upArrow: model.moveKeyboardPointer(dx: 0, dy: -step)
-        case .downArrow: model.moveKeyboardPointer(dx: 0, dy: step)
-        case .leftArrow: model.moveKeyboardPointer(dx: -step, dy: 0)
-        case .rightArrow: model.moveKeyboardPointer(dx: step, dy: 0)
-        default: return .ignored
-        }
-        return .handled
-      }
-      .onKeyPress(keys: [.return, .space, .escape], phases: .down) { press in
-        guard model.canSendInput, !recording.isBusy else { return .ignored }
-        if press.key == .escape { model.cancelKeyboardSwipe(); return .handled }
-        if press.modifiers.contains(.shift) {
-          if model.keyboardPointer.anchor == nil { model.beginKeyboardSwipe() }
-          else { Task { await model.sendKeyboardGesture(.swipe) } }
-        } else {
-          let gesture: DeviceGesture = press.modifiers.contains(.option) ? .longPress : .tap
-          Task { await model.sendKeyboardGesture(gesture) }
-        }
-        return .handled
-      }
-      .gesture(
-        DragGesture(minimumDistance: 0)
-          .onChanged { value in model.pointerMoved(to: value.location, rendered: rendered) }
-          .onEnded { value in
-            Task {
-              await model.pointerEnded(
-                start: value.startLocation, end: value.location,
-                rendered: rendered, frame: frame)
-            }
-          }
-      )
-      // Keep keyboard focus on the picture while a request settles. The model
-      // refuses busy/stale input; disabling the focusable surface would scroll
-      // a compact workspace back to the inspector when its focus disappears.
-  }
-
-  /// The picture stays on screen - it is still the last thing the device is
-  /// known to have shown - but it is marked, so nobody aims at it by mistake.
-  private var staleOverlay: some View {
-    VStack {
-      HStack {
-        Label(deviceText("device.stale.badge"), systemImage: "clock.badge.exclamationmark")
-          .font(WorkspaceFont.label)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 4)
-          .background(.orange.opacity(0.85))
-          .foregroundStyle(.white)
-          .clipShape(.capsule)
-          .padding(8)
-        Spacer()
-      }
-      Spacer()
-    }
-    .allowsHitTesting(false)
-    .accessibilityIdentifier("device.stale.badge")
-  }
-
-  private func touchMarker(
-    _ marker: DeviceWorkspaceViewModel.Marker, rendered: CGSize, pending: Bool
-  ) -> some View {
-    // Pending is hollow, settled is filled: the difference is what tells a
-    // person whether the device has answered yet, at a glance and without
-    // reading the log.
-    Circle()
-      .strokeBorder(pending ? Color.orange : Color.orange.opacity(0.9), lineWidth: 2)
-      .background(
-        Circle().fill(pending ? Color.clear : Color.orange.opacity(0.25))
-      )
-      .frame(width: 26, height: 26)
-      .position(
-        x: rendered.width * marker.unitX,
-        y: rendered.height * marker.unitY)
-      .allowsHitTesting(false)
-      .accessibilityIdentifier(pending ? "device.touch.pending" : "device.touch.settled")
+    .padding(.horizontal, 12)
+    .frame(height: 38)
+    .background(Color(nsColor: .windowBackgroundColor))
   }
 
   // MARK: - Inspector
@@ -286,13 +122,13 @@ struct DeviceWorkspaceView: View {
         .accessibilityIdentifier("device.keyboard.swipe")
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(16)
+      .padding(12)
       Divider()
       deviceKeyboardPane
       Divider()
       recordingPane
       Divider()
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 6) {
         Text(deviceText("device.log.title"))
           .font(WorkspaceFont.sectionTitle)
         if model.log.isEmpty {
@@ -306,11 +142,12 @@ struct DeviceWorkspaceView: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(16)
+      .padding(12)
       Spacer()
       Divider()
       performanceNotice
     }
+    .controlSize(.small)
   }
 
   private var keyboardPosition: String {
@@ -360,7 +197,7 @@ struct DeviceWorkspaceView: View {
       .accessibilityIdentifier("device.input.sendText")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(16)
+    .padding(12)
   }
 
   private func clearKeyboardDraft() {
@@ -369,9 +206,6 @@ struct DeviceWorkspaceView: View {
   }
 
   private func focusPointer() {
-    screenFocused = true
-    // A mouse scroll need not resign keyboard focus. Repeating the command
-    // must reveal the picture even when it was already the keyboard target.
     pointerFocusRequest &+= 1
   }
 
@@ -394,7 +228,7 @@ struct DeviceWorkspaceView: View {
         .accessibilityIdentifier("device.preview.status")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(16)
+    .padding(12)
   }
 
   /// What watching costs.
@@ -421,7 +255,7 @@ struct DeviceWorkspaceView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(16)
+    .padding(12)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("device.performance")
   }
@@ -468,8 +302,9 @@ struct DeviceWorkspaceView: View {
         .foregroundStyle(.secondary)
         .accessibilityIdentifier("device.boundary")
     }
-    .padding(.horizontal, 20)
-    .padding(.vertical, 10)
+    .padding(.horizontal, 12)
+    .frame(height: 26)
+    .background(Color(nsColor: .windowBackgroundColor))
   }
 
 
@@ -549,7 +384,7 @@ struct DeviceWorkspaceView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(16)
+    .padding(12)
   }
 
   /// Both numbers on one line. Split out of the view body because the

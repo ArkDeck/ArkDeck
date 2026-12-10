@@ -38,15 +38,6 @@ struct RuntimeHistoryView: View {
 
   @State private var selectedJobID: RuntimeJobSummaryPresentation.ID?
   @State private var scrollToJobID: String?
-  /// The row ids the pending reveal was computed against, or nil when no
-  /// reveal is pending. The regenerated List installs and measures its rows
-  /// across several layout passes, and each pass can move the revealed row —
-  /// so the scroll geometry callback below re-anchors the requested row on
-  /// every content-size change for exactly as long as the row set still
-  /// matches this snapshot. A user gesture, a moved selection, or any change
-  /// to the row set retires the reveal instead of being fought.
-  @State private var revealRowIDs: [String]?
-  @State private var historyListGeneration = UUID()
   @State private var searchText = ""
   @FocusState private var isSearchFocused: Bool
   @State private var statusFilter = HistoryStatusFilter.all
@@ -144,16 +135,6 @@ struct RuntimeHistoryView: View {
         available
       }
     }
-    .toolbar {
-      ToolbarItemGroup(placement: .primaryAction) {
-        savedFilterMenu
-        if let onRefresh {
-          Button(historyLocalized("history.action.refresh"), action: onRefresh)
-            .accessibilityIdentifier("history.refresh")
-            .disabled(isRefreshInFlight)
-        }
-      }
-    }
     .registerWorkspaceCommands(
       search: WorkspaceKeyboardAction(
         title: historyLocalized("history.action.search"),
@@ -173,13 +154,6 @@ struct RuntimeHistoryView: View {
       await refreshTimeFilterAtExpiration()
     }
     .onChange(of: filteredJobs.map(\.id), initial: true) { _, visibleIDs in
-      // A reveal is only meaningful for the row set it was computed against.
-      // Filtering, refreshing, or paging replaces that set, and re-anchoring
-      // into the new one would hijack whatever the person is doing.
-      if let expected = revealRowIDs, visibleIDs != expected {
-        revealRowIDs = nil
-        scrollToJobID = nil
-      }
       if let selectedJobID, visibleIDs.contains(selectedJobID) { return }
       selectedJobID = visibleIDs.first
     }
@@ -191,20 +165,12 @@ struct RuntimeHistoryView: View {
       isCompactFilterPresented = false
       selectedJobID = jobID
       scrollToJobID = jobID
-      revealRowIDs = filteredJobs.map(\.id)
-      // An explicit route intentionally changes the viewport. Replace both
-      // the List and its scroll proxy with the restored data; ordinary
-      // filtering, paging and row selection keep their existing identity.
-      historyListGeneration = UUID()
       // Consume the navigation request so reviewing the same Job again after
       // changing filters or selection is a new action, even on this page.
       requestedJobID = nil
     }
     .onChange(of: selectedJobID, initial: true) { _, jobID in
       if let pending = scrollToJobID, pending != jobID {
-        // The person selected another row; the reveal no longer owns the
-        // viewport.
-        revealRowIDs = nil
         scrollToJobID = nil
       }
       guard let jobID,
@@ -276,28 +242,21 @@ struct RuntimeHistoryView: View {
     } else {
       GeometryReader { workspace in
         if workspace.size.width >= 890 {
-          HSplitView {
+          HStack(spacing: 0) {
             filterSidebar
-              .frame(minWidth: 200, idealWidth: 230, maxWidth: 280, maxHeight: .infinity)
-            jobTable
-              .frame(minWidth: 360, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
-            detail
-              .frame(minWidth: 320, idealWidth: 390, maxWidth: .infinity, maxHeight: .infinity)
+              .frame(width: 215)
+              .frame(maxHeight: .infinity)
+            Divider()
+            masterDetailSplit
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
           .frame(width: workspace.size.width, height: workspace.size.height)
         } else {
           VStack(spacing: 0) {
             compactFilters
             Divider()
-            GeometryReader { panes in
-              HSplitView {
-                jobTable
-                  .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
-                detail
-                  .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
-              }
-              .frame(width: panes.size.width, height: panes.size.height)
-            }
+            masterDetailSplit
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
           .frame(width: workspace.size.width, height: workspace.size.height)
         }
@@ -487,152 +446,137 @@ struct RuntimeHistoryView: View {
     .accessibilityIdentifier("history.filter.saved")
   }
 
-  private var jobTable: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: WorkspaceMetrics.contentGap) {
-        HStack(alignment: .firstTextBaseline) {
-          VStack(alignment: .leading, spacing: WorkspaceMetrics.rowGap) {
-            Text(historyLocalized("history.activity.recent"))
-              .font(WorkspaceFont.sectionTitle)
-            Text(historyLocalized("history.activity.recentDescription"))
-              .font(WorkspaceFont.secondary)
-              .foregroundStyle(.secondary)
-          }
-          Spacer(minLength: 8)
-          savedFilterMenu
-          filterResultSummary
-        }
-        TextField(historyLocalized("history.filter.search"), text: $searchText)
-          .textFieldStyle(.roundedBorder)
-          .accessibilityIdentifier("history.filter.search")
-          .focused($isSearchFocused)
+  private var masterDetailSplit: some View {
+    HistoryMasterDetailSplitView(
+      rows: historyTableRows,
+      columnTitles: HistoryTableColumnTitles(
+        state: historyLocalized("history.detail.state"),
+        operation: historyLocalized("history.detail.operation"),
+        target: historyLocalized("history.detail.target"),
+        mode: historyLocalized("history.detail.mode"),
+        time: historyLocalized("history.detail.created")),
+      selectedJobID: $selectedJobID,
+      scrollToJobID: $scrollToJobID
+    ) {
+      jobTableHeader
+    } emptyOverlay: {
+      ContentUnavailableView {
+        Label(
+          historyLocalized("history.filter.empty.title"),
+          systemImage: "line.3.horizontal.decrease.circle")
+      } description: {
+        Text(historyLocalized("history.filter.empty.description"))
+      } actions: {
+        Button(historyLocalized("history.filter.reset"), action: resetFilters)
       }
-      .padding(WorkspaceMetrics.pageInsetHorizontal)
-      ScrollViewReader { scroll in
-        List(filteredJobs, selection: $selectedJobID) { job in
-          HStack(alignment: .top, spacing: WorkspaceMetrics.contentGap) {
-            Image(systemName: activityCategory(for: job).systemImage)
-              .foregroundStyle(.secondary)
-              .frame(width: 24, height: 24)
-              .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
-            VStack(alignment: .leading, spacing: WorkspaceMetrics.rowGap) {
-              HStack(alignment: .firstTextBaseline) {
-                Text(displayedOperationReference(job.operationReference))
-                  .font(WorkspaceFont.label)
-                  .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(formattedDate(historyDate(job)))
-                  .font(WorkspaceFont.tabularValue)
-                  .foregroundStyle(.secondary)
-              }
-              Text("\(job.targetID) · \(job.id)")
-                .font(WorkspaceFont.monospacedDense)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-              HStack(spacing: WorkspaceMetrics.tightGap) {
-                historyStateLabel(job)
-                  .accessibilityIdentifier("history.row.state.\(job.id)")
-                if let badge = historyExecutionModeBadge(job.executionMode) { badge }
-              }
-            }
-          }
-          .padding(.vertical, WorkspaceMetrics.rowGap)
-          .tag(job.id)
-          .id(job.id)
-        }
-        .accessibilityIdentifier("history.table")
-        // Empty matches use an overlay; ordinary filtering keeps the List
-        // mounted. Explicit routes instead receive the new generation above,
-        // after all rows have been restored.
-        .accessibilityHidden(filteredJobs.isEmpty)
-        .overlay {
-          if filteredJobs.isEmpty {
-            ContentUnavailableView {
-              Label(
-                historyLocalized("history.filter.empty.title"),
-                systemImage: "line.3.horizontal.decrease.circle")
-            } description: {
-              Text(historyLocalized("history.filter.empty.description"))
-            } actions: {
-              Button(historyLocalized("history.filter.reset"), action: resetFilters)
-            }
-            .accessibilityIdentifier("history.filter.empty")
-          }
-        }
-        .task(id: historyListGeneration) {
-          let generation = historyListGeneration
-          guard let jobID = scrollToJobID else { return }
-          await Task.yield()
-          // The task belongs to this reader generation. A replaced reader
-          // must not consume a new route while its rows are being installed.
-          guard !Task.isCancelled, historyListGeneration == generation,
-            scrollToJobID == jobID, selectedJobID == jobID,
-            filteredJobs.contains(where: { $0.id == jobID })
-          else { return }
-          // Anchor the complete row explicitly, rather than a descendant
-          // label or the native List's minimal-scroll estimate.
-          scroll.scrollTo(jobID, anchor: .center)
-        }
-        .onScrollGeometryChange(for: CGSize.self, of: { $0.contentSize }) { _, _ in
-          // The one yielded anchor above races the regenerated List: rows
-          // install and measure across several passes, each pass can move
-          // the revealed row, and AppKit's own minimal selection scroll
-          // competes with the centered anchor. Content size only changes
-          // while layout is still settling — a person scrolling moves the
-          // offset, never the content size — so re-anchoring here converges
-          // on the finished layout without ever fighting a gesture.
-          guard let jobID = scrollToJobID, let expected = revealRowIDs,
-            selectedJobID == jobID, filteredJobs.map(\.id) == expected
-          else { return }
-          scroll.scrollTo(jobID, anchor: .center)
-        }
-        .onScrollPhaseChange { _, newPhase in
-          // The person owns the viewport the moment they scroll it.
-          if newPhase == .tracking || newPhase == .interacting
-            || newPhase == .decelerating
-          {
-            revealRowIDs = nil
-            scrollToJobID = nil
-          }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(Color(nsColor: .controlBackgroundColor))
+      .accessibilityIdentifier("history.filter.empty")
+    } footer: {
+      jobTableFooter
+    } detail: {
+      detail
+    }
+  }
+
+  private var historyTableRows: [HistoryTableRowItem] {
+    filteredJobs.map { job in
+      let category = activityCategory(for: job)
+      let stateText = job.outcomeUnknown
+        ? localizedState(job.state) + historyLocalized("history.state.outcomeUnknownSuffix")
+        : localizedState(job.state)
+      let modeText: String? = job.executionMode.map { raw in
+        switch raw {
+        case "planOnly", "planned": historyLocalized("history.filter.mode.planned")
+        case "simulated": historyLocalized("history.filter.mode.simulated")
+        case "live", "execute": historyLocalized("history.filter.mode.execute")
+        default: raw
         }
       }
-      .id(historyListGeneration)
-      Divider()
+      return HistoryTableRowItem(
+        id: job.id,
+        operationTitle: displayedOperationReference(job.operationReference),
+        operationSymbol: category.systemImage,
+        targetID: job.targetID,
+        stateTitle: stateText,
+        stateSymbol: stateSymbol(job),
+        stateTone: stateTone(job),
+        modeTitle: modeText,
+        timestampText: formattedDate(historyDate(job)),
+        tooltip: "\(job.id) · \(job.operationReference) · \(job.targetID)")
+    }
+  }
+
+  private func stateTone(_ job: RuntimeJobSummaryPresentation) -> HistoryTableRowItem.StateTone {
+    if job.outcomeUnknown { return .attention }
+    guard let state = JobState(rawValue: job.state) else { return .neutral }
+    switch state {
+    case .succeeded: return .succeeded
+    case .failed: return .failed
+    case .waitingForRecovery, .awaitingRebindConfirmation, .userAbandonRequested, .interrupted:
+      return .attention
+    case .running, .preflight, .planning, .waitingForDevice, .reconciling, .finalizing:
+      return .active
+    default: return .neutral
+    }
+  }
+
+  private var jobTableHeader: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .center, spacing: 8) {
+        Text(historyLocalized("history.activity.recent"))
+          .font(.system(size: 12, weight: .semibold))
+        Spacer(minLength: 8)
+        filterResultSummary
+        savedFilterMenu
+      }
+      TextField(historyLocalized("history.filter.search"), text: $searchText)
+        .textFieldStyle(.roundedBorder)
+        .controlSize(.small)
+        .accessibilityIdentifier("history.filter.search")
+        .focused($isSearchFocused)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .background(Color(nsColor: .windowBackgroundColor))
+  }
+
+  private var jobTableFooter: some View {
+    VStack(alignment: .leading, spacing: 6) {
       if presentation.hasOlderJobs || presentation.olderJobsLoadFailure != nil {
-        VStack(alignment: .leading, spacing: WorkspaceMetrics.tightGap) {
+        HStack(spacing: 8) {
           if let failure = presentation.olderJobsLoadFailure {
             Label(failure, systemImage: "exclamationmark.triangle")
-              .font(WorkspaceFont.secondary)
+              .font(.system(size: 11))
               .foregroundStyle(.orange)
               .accessibilityIdentifier("history.loadOlder.failure")
           }
           if presentation.hasOlderJobs, let onLoadOlder {
             Button(action: onLoadOlder) {
               if isLoadOlderInFlight {
-                ProgressView()
-                  .controlSize(.small)
+                ProgressView().controlSize(.small)
               } else {
                 Label(
                   historyLocalized("history.action.loadOlder"),
                   systemImage: "clock.arrow.circlepath")
               }
             }
+            .controlSize(.small)
             .disabled(isLoadOlderInFlight)
             .accessibilityIdentifier("history.loadOlder")
           }
+          Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, WorkspaceMetrics.pageInsetHorizontal)
-        .padding(.top, WorkspaceMetrics.contentGap)
       }
       Text(historyLocalized("history.readOnlyNote"))
-        .font(WorkspaceFont.secondary)
+        .font(.system(size: 10.5))
         .foregroundStyle(.secondary)
         .accessibilityIdentifier("history.readOnlyNote")
-        .padding(.horizontal, WorkspaceMetrics.pageInsetHorizontal)
-        .padding(.vertical, WorkspaceMetrics.contentGap)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 6)
+    .background(Color(nsColor: .windowBackgroundColor))
   }
 
   @ViewBuilder

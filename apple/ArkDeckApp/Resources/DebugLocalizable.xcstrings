@@ -1,274 +1,4356 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "debug.artifacts.batch.phase.failed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Queue stopped; remaining libraries were not submitted"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"队列已停止，剩余动态库未提交"}}}},
-    "debug.artifacts.batch.phase.succeeded":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Every library reported verified success"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"所有动态库均已验证成功"}}}},
-    "debug.artifacts.batch.phase.stopped":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Queue stopped; inspect individual Job results"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"队列已停止，请查看各 Job 结果"}}}},
-    "debug.artifacts.batch.phase.running":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Deploying queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在部署队列"}}}},
-    "debug.artifacts.batch.phase.review":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Awaiting plan review"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"等待检查计划"}}}},
-    "debug.artifacts.batch.phase.preparing":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Validating queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在校验队列"}}}},
-    "debug.artifacts.batch.phase.idle":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Ready"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"待开始"}}}},
-    "debug.artifacts.batch.row.failed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Stopped on failure or uncertainty"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"因失败或不确定结果停止"}}}},
-    "debug.artifacts.batch.row.succeeded":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Verified"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"验证成功"}}}},
-    "debug.artifacts.batch.row.running":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Running"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在执行"}}}},
-    "debug.artifacts.batch.row.submitting":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Submitting"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在提交"}}}},
-    "debug.artifacts.batch.row.prepared":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Plan ready"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"计划已就绪"}}}},
-    "debug.artifacts.batch.row.preparing":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Validating"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在校验"}}}},
-    "debug.artifacts.batch.row.pending":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Pending"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"待处理"}}}},
-    "debug.artifacts.batch.run":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Deploy reviewed queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"部署已检查的队列"}}}},
-    "debug.artifacts.batch.warning":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Each library is a separate deployment with its own backup, app restart, readback and rollback. This is not an atomic batch: earlier successful deployments are kept if a later item fails."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每个动态库单独部署，分别执行备份、应用重启、读取验证和失败回滚。整批不具备原子性：后续文件失败时，先前成功的部署会保留。"}}}},
-    "debug.artifacts.batch.review":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Review library deployment queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"检查动态库部署队列"}}}},
-    "debug.artifacts.batch.stop":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Stop after current Job"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"当前 Job 完成后停止"}}}},
-    "debug.artifacts.batch.prepare":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Validate and review queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"校验并检查队列"}}}},
-    "debug.artifacts.batch.limit":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"A deployment queue supports at most 16 libraries."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"部署队列最多支持 16 个动态库。"}}}},
-    "debug.artifacts.batch.remove":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Remove from queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"从队列移除"}}}},
-    "debug.artifacts.batch.add":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Add to deployment queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"加入部署队列"}}}},
-    "debug.artifacts.batch.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"All libraries use the bundle above and keep their filenames. Review every plan before starting. A failed or unknown result stops the queue; completed libraries remain deployed."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"所有动态库使用上方 Bundle，保留原文件名。开始前逐项检查计划；失败或结果未知时停止队列，已完成的动态库保留部署结果。"}}}},
-    "debug.artifacts.batch.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Deployment queue"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"部署队列"}}}},
-    "debug.artifacts.directory.empty":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No lib<name>.so files were found in the selected folders."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"所选文件夹中未找到 lib<name>.so 文件。"}}}},
-    "debug.artifacts.directory.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Select up to 16 libraries. Search includes subfolders, skips symbolic links, and is limited to 500 entries and 100 libraries."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"勾选最多 16 个动态库。扫描包含子目录，跳过符号链接，最多读取 500 个条目、展示 100 个动态库。"}}}},
-    "debug.artifacts.directory.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Libraries in selected folders"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"所选文件夹中的动态库"}}}},
-    "debug.artifacts.wslSource":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"For WSL builds, connect to its SSH server in Settings → Servers."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"WSL 构建产物可通过“设置 → 服务器”中的 SSH 连接访问。"}}}},
-    "debug.artifacts.chooseDirectory":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose folder / mounted SMB…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择文件夹 / 已挂载 SMB…"}}}},
-    "debug.apps.runningCleanupHint":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Uninstall after run removes the app, so it cannot stay running. Choose Retain installed app to keep observing it."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"运行后卸载会移除应用，无法保持运行。要继续观察应用，请选择“保留已安装应用”。"}}}},
-    "debug.apps.selection.duplicatePackage":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Each package can be selected only once. Remove the duplicate selection."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同一个安装包只能选择一次，请移除重复选择。"}}}},
-    "debug.apps.selection.tooManyPackages":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose at most 16 additional packages."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"附加安装包最多可选 16 个。"}}}},
-    "debug.apps.selection.invalidAdditional":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose .hap or .hsp files with basenames containing letters, numbers, dots, underscores or hyphens."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请选择 .hap 或 .hsp 文件，文件名仅含字母、数字、点、下划线或连字符。"}}}},
-    "debug.apps.selection.invalidEntry":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose one entry .hap. Use a basename with letters, numbers, dots, underscores or hyphens."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请选择一个 .hap 入口包，文件名仅含字母、数字、点、下划线或连字符。"}}}},
-    "debug.apps.clearSelection":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Clear package selection"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"清空安装包选择"}}}},
-    "debug.apps.additional.removeNamed":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Remove %@"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"移除 %@"}}}},
-    "debug.apps.additional.remove":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Remove"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"移除"}}}},
-    "debug.apps.additional.add":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Add HAP / HSP…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"添加 HAP / HSP…"}}}},
-    "debug.apps.additional.note":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose the entry HAP first. Add up to 16 feature HAPs or HSPs from the same bundle; all packages are installed together. Each file must be 1 byte–64 MiB."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"先选择入口 HAP，再添加同一 Bundle 的 feature HAP 或 HSP，最多 16 个，所有包一起安装。每个文件为 1 字节至 64 MiB。"}}}},
-    "debug.apps.additional.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Additional packages (optional)"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"附加安装包（可选）"}}}},
-    "debug.action.cancel":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Stop after the current step"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"当前步骤后停止"}}}},
-    "debug.action.refresh":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Refresh Debug facts"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"刷新调试信息"}}}},
-    "debug.artifacts.abi":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Artifact ABI"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"产物 ABI"}}}},
-    "debug.artifacts.abi.observed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Read from the signed ELF during validation"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"校验时从已签名 ELF 自动读取"}}}},
-    "debug.artifacts.advanced":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Required verification and rollback"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"必需的验证与回滚"}}}},
-    "debug.artifacts.bundle":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Target bundle"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"目标 Bundle"}}}},
-    "debug.artifacts.bundleInvalid":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Use a dotted bundle name such as com.example.app."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请输入 com.example.app 形式的 Bundle 名称。"}}}},
-    "debug.artifacts.chooseLibrary":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose local .so…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择本地 .so…"}}}},
-    "debug.artifacts.destination.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Name the owning app and library. Runtime derives the app-owned device destination from the published profile; this page never accepts a remote path."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"填写所属应用与动态库名称。Runtime 根据已发布 profile 推导 app-owned 设备目标位置；此页面不接受远端路径。"}}}},
-    "debug.artifacts.destination.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Deployment target"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"部署目标"}}}},
-    "debug.artifacts.logicalName":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Library name"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"动态库名称"}}}},
-    "debug.artifacts.logicalNameInvalid":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Use a lib<name>.so filename with no directory components."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请输入不含目录的 lib<name>.so 文件名。"}}}},
-    "debug.artifacts.noLibrary":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No local library selected"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"尚未选择本地动态库"}}}},
-    "debug.artifacts.notVerified":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Deployment did not reach verified completion"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"部署未达到验证完成状态"}}}},
-    "debug.artifacts.openLogs":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Capture logs to verify"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"获取日志并验证"}}}},
-    "debug.artifacts.planReady":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime plan is ready for review"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 计划已可检查"}}}},
-    "debug.artifacts.policy.required":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The Native Debug path always verifies the published hash, restarted process, and loaded-library maps. Any failed verification automatically restores and re-verifies the previous library."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Native Debug 路径始终验证发布 hash、重启后的进程与动态库加载 maps；任一验证失败都会自动恢复并复验旧动态库。"}}}},
-    "debug.artifacts.preparing":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Validating the signed ELF and materializing the Runtime plan…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在校验已签名 ELF 并生成 Runtime 计划…"}}}},
-    "debug.artifacts.preview":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Validate and review plan"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"校验并检查替换计划"}}}},
-    "debug.artifacts.productionBoundary":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Each Job deploys one signed app-owned .so through the published operation. Queues run these Jobs serially, stopping on failure or uncertainty. ELF, ABI, Build ID, hash, backup and readback checks still apply. .abc replacement and standalone device restart remain unavailable."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每个 Job 通过已发布 operation 部署一个已签名 app-owned .so；队列串行运行，失败或结果不确定时停止。仍执行 ELF、ABI、Build ID、hash、备份与读取验证。.abc 替换和独立设备重启仍不可用。"}}}},
-    "debug.artifacts.reopenPlan":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Review prepared plan"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"检查已准备计划"}}}},
-    "debug.artifacts.results.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Publish and verification Artifacts"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"发布与验证 Artifact"}}}},
-    "debug.artifacts.review.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Validation must complete before the plan can be submitted. The reviewed plan digest pins the exact target, binding, Artifact lease, inputs, and step sequence."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"校验完成后才能提交计划。已检查的 plan digest 会固定精确 target、binding、Artifact lease、输入和步骤序列。"}}}},
-    "debug.artifacts.review.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Review and run"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"检查并运行"}}}},
-    "debug.artifacts.rollback":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Rollback policy"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"回滚策略"}}}},
-    "debug.artifacts.rollback.auto":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Restore and verify the previous library on failure"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"失败时恢复并复验旧动态库"}}}},
-    "debug.artifacts.running":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime is deploying and verifying the library"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 正在部署并验证动态库"}}}},
-    "debug.artifacts.running.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Waiting for the next durable Runtime stage."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在等待下一个持久化 Runtime 阶段。"}}}},
-    "debug.artifacts.selectedLibrary":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Selected library"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已选动态库"}}}},
-    "debug.artifacts.sheet.back":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Back to selection"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"返回选择"}}}},
-    "debug.artifacts.sheet.bundle":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Owning bundle"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"所属 Bundle"}}}},
-    "debug.artifacts.sheet.digest":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Plan digest"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Plan digest"}}}},
-    "debug.artifacts.sheet.library":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Library"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"动态库"}}}},
-    "debug.artifacts.sheet.rollback":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Failure handling"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"失败处理"}}}},
-    "debug.artifacts.sheet.run":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Back up, replace, restart, and verify"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"备份、替换、重启并验证"}}}},
-    "debug.artifacts.sheet.steps":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Materialized steps"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已生成步骤"}}}},
-    "debug.artifacts.sheet.target":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Exact target"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"精确目标设备"}}}},
-    "debug.artifacts.sheet.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Review replacement plan"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"检查替换计划"}}}},
-    "debug.artifacts.sheet.verification":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Required verification"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"必需验证"}}}},
-    "debug.artifacts.sheet.warning":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"ABI and signature validation block incompatible input before device writes. Runtime backs up the current library, publishes atomically, restarts the owning Ability, and requires loaded-library maps. Any failed verification automatically restores and re-verifies the previous library."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"ABI 与签名校验会在设备写入前阻止不兼容输入。Runtime 随后备份当前动态库、原子发布、重启所属 Ability，并要求动态库加载 maps；任一验证失败都会自动恢复并复验旧动态库。"}}}},
-    "debug.artifacts.source.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose signed app-owned libraries from local files, folders, mounted SMB shares or a verified SSH build source. Only selected bytes enter Artifact import."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"从本地文件、文件夹、已挂载 SMB 共享或已验证 SSH 构建源选择已签名的 app-owned 动态库；只有所选字节进入 Artifact 导入。"}}}},
-    "debug.artifacts.source.kind":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Build source"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"构建来源"}}}},
-    "debug.artifacts.source.local":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Local file"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"本地文件"}}}},
-    "debug.artifacts.source.remote":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Remote server"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"远端服务器"}}}},
-    "debug.artifacts.source.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Build Artifact"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"编译产物"}}}},
-    "debug.artifacts.sourceBoundary":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Folder access uses the file-picker grant. SMB shares must already be mounted in Finder. SSH, including WSL, stays read-only within the saved root and pins the host key."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"文件夹访问使用文件选择器授权；SMB 共享需先在 Finder 挂载。SSH（包括 WSL）在已保存根目录内只读访问，并固定主机密钥。"}}}},
-    "debug.artifacts.browseRemote":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Browse remote .so…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"浏览远端 .so…"}}}},
-    "debug.artifacts.remoteBrowser.cancel":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Cancel"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"取消"}}}},
-    "debug.artifacts.remoteBrowser.choose":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Use selected library"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"使用所选动态库"}}}},
-    "debug.artifacts.remoteBrowser.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Browse folders below the verified build root. Only lib*.so files are shown."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"浏览已验证编译根目录以内的文件夹；这里只显示 lib*.so 文件。"}}}},
-    "debug.artifacts.remoteBrowser.directory":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Directory"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"目录"}}}},
-    "debug.artifacts.remoteBrowser.empty.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Add and verify an SSH server in Settings > Servers first."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请先在“设置 > 服务器”中添加并验证 SSH 服务器。"}}}},
-    "debug.artifacts.remoteBrowser.empty.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No remote servers"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"尚未配置远端服务器"}}}},
-    "debug.artifacts.remoteBrowser.library":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Native library"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"动态库"}}}},
-    "debug.artifacts.remoteBrowser.noArtifacts":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No folders or native libraries here"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"此处没有文件夹或动态库"}}}},
-    "debug.artifacts.remoteBrowser.openSettings":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Open Server Settings"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"打开服务器设置"}}}},
-    "debug.artifacts.remoteBrowser.refresh":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Refresh directory"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"刷新目录"}}}},
-    "debug.artifacts.remoteBrowser.root":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Build root"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"编译根目录"}}}},
-    "debug.artifacts.remoteBrowser.server":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Server"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"服务器"}}}},
-    "debug.artifacts.remoteBrowser.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Remote build artifacts"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"远端编译产物"}}}},
-    "debug.artifacts.remoteBrowser.up":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Up"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"上一级"}}}},
-    "debug.artifacts.target":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Target device"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"目标设备"}}}},
-    "debug.artifacts.targetConfirmed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Binding confirmed"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Binding 已确认"}}}},
-    "debug.artifacts.verification":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Post-publish verification"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"发布后验证"}}}},
-    "debug.artifacts.verified":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Library published, Ability restarted, and loaded state verified"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"动态库已发布，Ability 已重启，加载状态已验证"}}}},
-    "debug.artifacts.verify.maps":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Verify hash, process, and loaded maps"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"验证 hash、进程与已加载 maps"}}}},
-    "debug.apps.ability":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Ability name"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Ability 名称"}}}},
-    "debug.apps.action.start":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Start Ability"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"启动 Ability"}}}},
-    "debug.apps.action.stop":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Stop process"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"停止进程"}}}},
-    "debug.apps.action.uninstall":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Uninstall…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"卸载…"}}}},
-    "debug.apps.bundle":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Bundle name"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Bundle 名称"}}}},
-    "debug.apps.captureDiagnostics":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Capture bounded HiLog while the app runs"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"应用运行时采集有界 HiLog"}}}},
-    "debug.apps.chooseHAP":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose entry HAP…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择入口 HAP…"}}}},
-    "debug.apps.cleanup.retain":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Retain installed app"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"保留已安装应用"}}}},
-    "debug.apps.cleanup.uninstall":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Uninstall after run"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"运行后卸载"}}}},
-    "debug.apps.cleanupPolicy":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Cleanup policy"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"清理策略"}}}},
-    "debug.apps.diagnosticsDuration":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Diagnostics duration: %d seconds"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"诊断时长：%d 秒"}}}},
-    "debug.apps.identity.note":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Names are validated against the Catalog schema; they are never interpreted as arguments."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"名称按 Catalog schema 校验，绝不会被解释为命令参数。"}}}},
-    "debug.apps.identity.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Application identity"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"应用身份"}}}},
-    "debug.apps.install.replace":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Install or replace"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"安装或替换"}}}},
-    "debug.apps.installPolicy":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Install policy"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"安装策略"}}}},
-    "debug.apps.inventory.debuggable":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Debuggable"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"可调试"}}}},
-    "debug.apps.inventory.empty":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No package inventory"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有应用清单"}}}},
-    "debug.apps.inventory.empty.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The current target probe returned no package names."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"当前目标探测未返回应用包名。"}}}},
-    "debug.apps.inventory.package":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Package / process"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"应用 / 进程"}}}},
-    "debug.apps.inventory.pid":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"PID"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"PID"}}}},
-    "debug.apps.inventory.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Packages and debuggable processes"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"应用与可调试进程"}}}},
-    "debug.apps.lifecycle.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Lifecycle request"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"生命周期请求"}}}},
-    "debug.apps.localOnly":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The App checks and imports every package in bounded chunks before submitting one Job. Local paths never cross into Runtime."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"App 会先逐个校验并分块导入所有安装包，再提交一个 Job。本地路径不会进入 Runtime。"}}}},
-    "debug.apps.importing":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Checking and importing packages…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在校验并导入安装包…"}}}},
-    "debug.apps.running":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime is executing the typed HAP lifecycle…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 正在执行 typed HAP 生命周期…"}}}},
-    "debug.apps.artifacts.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"HAP run Artifacts"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"HAP 运行 Artifact"}}}},
-    "debug.apps.mutationDetail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Install, start, stop, uninstall, and remote staging are device mutations. Every dispatch must bind the durable target revision and consume matching authority."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"安装、启动、停止、卸载与远端暂存均为设备变更。每次 dispatch 必须绑定持久设备 revision 并消费匹配授权。"}}}},
-    "debug.apps.mutationScope":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Device mutation scope is explicit"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备变更影响范围明确可见"}}}},
-    "debug.apps.noHAP":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No local HAP selected"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"尚未选择本地 HAP"}}}},
-    "debug.apps.package.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"HAP package"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"HAP 安装包"}}}},
-    "debug.apps.plan.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Published operation plan"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已发布 operation 计划"}}}},
-    "debug.apps.postRun":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"After the run"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"运行结束后"}}}},
-    "debug.apps.postRun.running":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Leave running"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"保持运行"}}}},
-    "debug.apps.postRun.stopped":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Stop Ability"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"停止 Ability"}}}},
-    "debug.apps.run":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Import and run"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"导入并运行"}}}},
-    "debug.apps.selection.failed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The selected file could not be read."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法读取所选文件。"}}}},
-    "debug.apps.selection.invalid":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose one .hap entry package."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请选择一个 .hap 入口包。"}}}},
-    "debug.apps.target":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Exact target"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"精确目标设备"}}}},
-    "debug.availability.available":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Provider reports available"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Provider 报告可用"}}}},
-    "debug.availability.checking":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Checking Runtime availability…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在检查 Runtime 可用性…"}}}},
-    "debug.availability.effect":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Minimum effect: %@"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最低 effect：%@"}}}},
-    "debug.availability.missing":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The operation descriptor is missing from this build. Nothing can be prepared."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"此构建缺少 operation descriptor，无法准备任何请求。"}}}},
-    "debug.availability.operation":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Operation"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Operation"}}}},
-    "debug.availability.unavailable":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Unavailable"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"不可用"}}}},
-    "debug.blocked.bufferOperation":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No published Runtime operation exposes device buffer mutation. Normal capture never clears, resizes, or flushes it."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"当前没有已发布 Runtime operation 提供设备 buffer 变更；普通采集绝不会清空、扩容或 flush。"}}}},
-    "debug.blocked.packageLifecycle":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No published Runtime operation starts, stops, or uninstalls an individual package. Use the typed HAP lifecycle above."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"当前没有已发布 Runtime operation 可以启动、停止或卸载单个应用；请使用上方的 typed HAP 生命周期。"}}}},
-    "debug.commands.artifacts.empty":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No published template Artifacts"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有已发布的模板 Artifact"}}}},
-    "debug.commands.artifacts.empty.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Run an approved template to publish its bounded output and report."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"运行 approved 模板后，Runtime 会发布有界输出与报告。"}}}},
-    "debug.commands.artifacts.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime Job Artifacts"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime Job Artifact"}}}},
-    "debug.commands.argv.note":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Only the provider may lower this typed input into executable + argv after Runtime admission. The Job's derived report discloses that lowering; the UI never guesses or concatenates a shell command."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"只有 provider 可在 Runtime 准入后将此 typed input 降级为 executable + argv。Job 的派生报告会披露 lowering；UI 不猜测也不拼接 shell 命令。"}}}},
-    "debug.commands.argv.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Typed Runtime request"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Typed Runtime 请求"}}}},
-    "debug.commands.calloutTyped": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"The App submits approved typed templates only through debug.template@1. Runtime records the request as a durable Job and publishes bounded Artifacts."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"App 只通过 debug.template@1 提交 approved typed template。Runtime 会把请求记录为持久 Job，并发布有界 Artifact。"}}}},
-    "debug.commands.effect":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Effect"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Effect"}}}},
-    "debug.commands.footerNoFreeText": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"There is no free-text command, argv or path field; PTY and raw shell do not belong to this surface."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"不存在自由文本 command / argv / path 字段；PTY 与 raw shell 不属于此界面。"}}}},
-    "debug.commands.noPTY":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No PTY, password prompt, sudo, or interactive session"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"不提供 PTY、密码提示、sudo 或交互会话"}}}},
-    "debug.commands.noParameters":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"This template declares no user parameters."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"此模板没有用户参数。"}}}},
-    "debug.commands.result.none":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No result"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有结果"}}}},
-    "debug.commands.job.id":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Job"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Job"}}}},
-    "debug.commands.job.known":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Known"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已知"}}}},
-    "debug.commands.job.latest":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Latest event"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最新事件"}}}},
-    "debug.commands.job.outcome":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Outcome"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"结果确定性"}}}},
-    "debug.commands.job.running":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Debug template Job running"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Debug 模板 Job 正在运行"}}}},
-    "debug.commands.job.state":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"State"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"状态"}}}},
-    "debug.commands.job.unknown":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Unknown — inspect Runtime recovery"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"未知——检查 Runtime recovery"}}}},
-    "debug.commands.result.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime Job result"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime Job 结果"}}}},
-    "debug.commands.run":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Run once"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"运行一次"}}}},
-    "debug.commands.select":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Select an approved template"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择 approved 模板"}}}},
-    "debug.commands.target":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Exact target"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"精确目标设备"}}}},
-    "debug.jobs.active":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"%d active Debug jobs"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"%d 个活动 Debug Job"}}}},
-    "debug.jobs.empty":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime reports no related jobs."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 未报告相关 Job。"}}}},
-    "debug.jobs.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Recent Runtime jobs"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最近的 Runtime Job"}}}},
-    "debug.logs.capture.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Bounded HiLog capture"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"有界 HiLog 采集"}}}},
-    "debug.logs.destructive.clear":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Clear device buffer…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"清空设备 buffer…"}}}},
-    "debug.logs.destructive.menu":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Device buffer actions"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备 buffer 操作"}}}},
-    "debug.logs.destructive.scope":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"These actions modify global device logging state and require separate capability checks, confirmation, and audit."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这些操作会修改设备全局日志状态，必须单独进行能力检查、确认与审计。"}}}},
-    "debug.logs.destructive.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Separate destructive actions"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"独立危险操作"}}}},
-    "debug.logs.domain":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Domain filter"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Domain 筛选"}}}},
-    "debug.logs.duration":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Duration: %d seconds"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"时长：%d 秒"}}}},
-    "debug.logs.export":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Export…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"导出…"}}}},
-    "debug.logs.exportBoundary":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Artifact bytes are read in bounded verified chunks; the save location is handled only by the App and is never sent to Runtime."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Artifact 字节通过有界分块读取并校验；保存位置只由 App 处理，不会发送给 Runtime。"}}}},
-    "debug.logs.exportCancel":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Cancel"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"取消"}}}},
-    "debug.logs.exportConfirm":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose save location…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择保存位置…"}}}},
-    "debug.logs.exporting":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Exporting Artifact"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在导出 Artifact"}}}},
-    "debug.logs.exportPreview.message":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Name: %1$@\nSize: %2$@\nPrivacy: %3$@\nSHA-256: %4$@"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"名称：%1$@\n大小：%2$@\n隐私级别：%3$@\nSHA-256：%4$@"}}}},
-    "debug.logs.exportPreview.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Review Artifact export"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"检查 Artifact 导出信息"}}}},
-    "debug.logs.exportSensitive":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Export sensitive Artifact…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"导出敏感 Artifact…"}}}},
-    "debug.logs.filters.invalid":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Invalid typed value in: %@. Use letters, numbers, dot, underscore, colon, or hyphen only."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"以下 typed 值无效：%@。仅可使用字母、数字、点、下划线、冒号或连字符。"}}}},
-    "debug.logs.filters.note":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Every filter is a bounded typed token. Free shell fragments are never accepted."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每项筛选都是有界 typed token，不接受任何自由 shell 片段。"}}}},
-    "debug.logs.keyword":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Keyword"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"关键字"}}}},
-    "debug.logs.level":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Minimum level"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最低等级"}}}},
-    "debug.logs.live.empty":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No live stream is attached"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"尚未连接实时日志流"}}}},
-    "debug.logs.live.empty.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"A Runtime capture can publish bounded shards and a manifest. Pausing this viewport would never stop host capture."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 采集可发布有界分片与 manifest；暂停此视图绝不会停止 host 采集。"}}}},
-    "debug.logs.live.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Live viewport"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"实时视图"}}}},
-    "debug.logs.marker":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Marker"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"标记"}}}},
-    "debug.logs.pause":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Pause viewport"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"暂停界面"}}}},
-    "debug.logs.pause.requiresCapture": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"The viewport can pause only while a capture is running; pausing never stops host capture."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"仅在采集进行中才能暂停界面；暂停绝不停止 host 采集。"}}}},
-    "debug.logs.pid":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"PID filter"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"PID 筛选"}}}},
-    "debug.logs.rawSave":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Save raw HiLog artifact (required)"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"保存 raw HiLog Artifact（必需）"}}}},
-    "debug.logs.request.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Typed request preview"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Typed 请求预览"}}}},
-    "debug.logs.resume": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Resume viewport"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复界面"}}}},
-    "debug.logs.shards.empty":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No host shards"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有 host 分片"}}}},
-    "debug.logs.shards.empty.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Completed shards appear here in manifest order with exact size and hash."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已完成分片将按 manifest 顺序显示精确大小与 hash。"}}}},
-    "debug.logs.shards.hash":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"SHA-256"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"SHA-256"}}}},
-    "debug.logs.shards.sequence":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Sequence / shard"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"顺序 / 分片"}}}},
-    "debug.logs.shards.size":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Size"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"大小"}}}},
-    "debug.logs.shards.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Host shards and retention"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Host 分片与保留策略"}}}},
-    "debug.logs.showInFinder":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Show in Finder"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"在 Finder 中显示"}}}},
-    "debug.logs.start":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Start capture"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"开始采集"}}}},
-    "debug.logs.storage.totalBudget":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Published operation total output budget: %@"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已发布 operation 总输出预算：%@"}}}},
-    "debug.logs.tag":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Tag filter"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Tag 筛选"}}}},
-    "debug.logs.target":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Exact target"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"精确目标设备"}}}},
-    "debug.logs.viewport.bounded":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Bounded memory window"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"有界内存窗口"}}}},
-    "debug.network.add":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Add rule"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"添加规则"}}}},
-    "debug.network.delete":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Delete selected…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除所选规则…"}}}},
-    "debug.network.delete.scope":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Deletion must name the exact rule and durable target binding"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除必须明确指定规则与持久目标设备 binding"}}}},
-    "debug.network.direction":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Direction"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"方向"}}}},
-    "debug.network.editor.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Typed port rule"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Typed 端口规则"}}}},
-    "debug.network.forward":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Forward"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Forward"}}}},
-    "debug.network.localPort":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Host port (1024–65535)"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Host 端口（1024–65535）"}}}},
-    "debug.network.remotePort":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Device port (1024–65535)"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备端口（1024–65535）"}}}},
-    "debug.network.reverse":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Reverse"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Reverse"}}}},
-    "debug.network.rules.direction":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Direction"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"方向"}}}},
-    "debug.network.rules.empty":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No forwarding inventory"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有端口转发清单"}}}},
-    "debug.network.rules.empty.detail":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The current Runtime publishes no operation for reading forward/reverse rules."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"当前 Runtime 未发布读取 forward/reverse 规则的 operation。"}}}},
-    "debug.network.rules.local":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Host endpoint"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Host 端点"}}}},
-    "debug.network.rules.action":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Action"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"操作"}}}},
-    "debug.network.rules.remote":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Device endpoint"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备端点"}}}},
-    "debug.network.rules.state":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"State"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"状态"}}}},
-    "debug.network.rules.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Forward / reverse rules"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Forward / reverse 规则"}}}},
-    "debug.network.safety.binding":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Every create/delete operation binds one durable target revision"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每个新建/删除操作绑定一个持久目标设备 revision"}}}},
-    "debug.network.safety.noShell":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No shell fragments, schemes, hosts, or flags are accepted"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"不接受 shell 片段、scheme、host 或 flag"}}}},
-    "debug.network.safety.title":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Validation and scope"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"校验与影响范围"}}}},
-    "debug.network.safety.typed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Only decimal TCP ports from 1024 through 65535 are accepted"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"仅接受 1024 到 65535 的十进制 TCP 端口"}}}},
-    "debug.network.target":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Exact target"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"精确目标设备"}}}},
-    "debug.network.typedRule":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Typed rule"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Typed 规则"}}}},
-    "debug.network.validation.localPortNotNumeric":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Enter a decimal host port."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请输入十进制 Host 端口。"}}}},
-    "debug.network.validation.localPortOutOfRange":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Host port must be from 1024 through 65535."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Host 端口必须在 1024 到 65535 之间。"}}}},
-    "debug.network.validation.remotePortNotNumeric":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Enter a decimal device port."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请输入十进制设备端口。"}}}},
-    "debug.network.validation.remotePortOutOfRange":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Device port must be from 1024 through 65535."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备端口必须在 1024 到 65535 之间。"}}}},
-    "debug.network.validation.valid":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Both ports are valid typed values."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"两个端口均为有效 typed 值。"}}}},
-    "debug.optional":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Optional"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"可选"}}}},
-    "debug.scope":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Typed Artifact deployment, logs, app lifecycle, network rules, and approved read-only tools — never a raw terminal."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Typed 产物部署、日志、应用生命周期、网络规则和 approved 只读工具——绝非 raw terminal。"}}}},
-    "debug.tab.artifacts":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Artifacts"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"产物替换"}}}},
-    "debug.tab.apps":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Apps"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"应用"}}}},
-    "debug.tab.commands":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Commands"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"只读工具"}}}},
-    "debug.tab.logs":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Logs"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"获取日志"}}}},
-    "debug.tab.network":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Network"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"网络"}}}},
-    "debug.tabs.label":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Debug workspace"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Debug 工作区"}}}},
-    "debug.target.binding":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Binding r%d · HDC %@"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Binding r%d · HDC %@"}}}},
-    "debug.target.label":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Target device"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"目标设备"}}}},
-    "debug.target.none":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"No adopted target"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有已接管目标设备"}}}},
-    "debug.typed.invalidIdentifier": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"%@ accepts only letters, digits and . _ : - — the value never reaches a shell."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"%@ 只接受字母、数字和 . _ : -；该值绝不会进入 shell。"}}}},
-    "debug.failure.executionFailed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Execution failed. Review this Job’s artifacts and diagnostics."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"执行失败。请检查此 Job 的 Artifact 和诊断信息。"}}}},
-    "debug.failure.executionConfirmedNotPerformed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The operation did not run. Runtime proof is required before another request."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"操作未执行。提交另一个请求前必须取得 Runtime 证明。"}}}},
-    "debug.failure.artifactPublicationFailed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime could not publish an execution artifact. Review the Job details."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 无法发布执行 Artifact。请检查 Job 详情。"}}}},
-    "debug.failure.artifactFinalizationFailed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime could not finalize all artifacts. Review the Job details."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 无法完成全部 Artifact。请检查 Job 详情。"}}}},
-    "debug.failure.reconciliationConfirmedNotPerformed":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime confirmed that the operation did not complete. Submit another typed request only after Runtime permits it."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 已确认操作未完成。仅在 Runtime 允许后提交新的 typed 请求。"}}}},
-    "debug.failure.outcomeUnknown":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The device effect is unknown. Keep the device unchanged while Runtime reconciles it."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备影响未知。Runtime 核对期间请保持设备状态不变。"}}}},
-    "debug.failure.cancelled":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The operation stopped at a safe boundary."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"操作已在安全边界停止。"}}}},
-    "debug.failure.interrupted":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"Runtime was interrupted. Review the Job before continuing."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Runtime 已中断。继续前请检查此 Job。"}}}},
-    "debug.failure.legacyFailure":{"localizations":{"en":{"stringUnit":{"state":"translated","value":"The operation failed. Review the Job timeline and artifacts."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"操作失败。请检查 Job timeline 和 Artifact。"}}}},
-    "debug.artifacts.remoteBindingFailed":{"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The artifact was selected, but its server could not be bound to this target."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"远端产物已选择，但无法把该服务器绑定到当前目标。"}}}}
+  "sourceLanguage": "en",
+  "strings": {
+    "debug.action.cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop after the current step"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前步骤后停止"
+          }
+        }
+      }
+    },
+    "debug.action.refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Debug facts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新调试信息"
+          }
+        }
+      }
+    },
+    "debug.apps.ability": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ability name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ability 名称"
+          }
+        }
+      }
+    },
+    "debug.apps.action.start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Ability"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动 Ability"
+          }
+        }
+      }
+    },
+    "debug.apps.action.stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop process"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止进程"
+          }
+        }
+      }
+    },
+    "debug.apps.action.uninstall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卸载…"
+          }
+        }
+      }
+    },
+    "debug.apps.additional.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add HAP / HSP…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加 HAP / HSP…"
+          }
+        }
+      }
+    },
+    "debug.apps.additional.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the entry HAP first. Add up to 16 feature HAPs or HSPs from the same bundle; all packages are installed together. Each file must be 1 byte–64 MiB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先选择入口 HAP，再添加同一 Bundle 的 feature HAP 或 HSP，最多 16 个，所有包一起安装。每个文件为 1 字节至 64 MiB。"
+          }
+        }
+      }
+    },
+    "debug.apps.additional.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除"
+          }
+        }
+      }
+    },
+    "debug.apps.additional.removeNamed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %@"
+          }
+        }
+      }
+    },
+    "debug.apps.additional.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Additional packages (optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加安装包（可选）"
+          }
+        }
+      }
+    },
+    "debug.apps.artifacts.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HAP run Artifacts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HAP 运行 Artifact"
+          }
+        }
+      }
+    },
+    "debug.apps.bundle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundle name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundle 名称"
+          }
+        }
+      }
+    },
+    "debug.apps.captureDiagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture bounded HiLog while the app runs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用运行时采集有界 HiLog"
+          }
+        }
+      }
+    },
+    "debug.apps.chooseHAP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose entry HAP…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择入口 HAP…"
+          }
+        }
+      }
+    },
+    "debug.apps.cleanup.retain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retain installed app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留已安装应用"
+          }
+        }
+      }
+    },
+    "debug.apps.cleanup.uninstall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall after run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行后卸载"
+          }
+        }
+      }
+    },
+    "debug.apps.cleanupPolicy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup policy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理策略"
+          }
+        }
+      }
+    },
+    "debug.apps.clearSelection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear package selection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空安装包选择"
+          }
+        }
+      }
+    },
+    "debug.apps.diagnosticsDuration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics duration: %d seconds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断时长：%d 秒"
+          }
+        }
+      }
+    },
+    "debug.apps.identity.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names are validated against the Catalog schema; they are never interpreted as arguments."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称按 Catalog schema 校验，绝不会被解释为命令参数。"
+          }
+        }
+      }
+    },
+    "debug.apps.identity.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application identity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用身份"
+          }
+        }
+      }
+    },
+    "debug.apps.importing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking and importing packages…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校验并导入安装包…"
+          }
+        }
+      }
+    },
+    "debug.apps.install.replace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install or replace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装或替换"
+          }
+        }
+      }
+    },
+    "debug.apps.installPolicy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install policy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装策略"
+          }
+        }
+      }
+    },
+    "debug.apps.inventory.debuggable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debuggable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可调试"
+          }
+        }
+      }
+    },
+    "debug.apps.inventory.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No package inventory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有应用清单"
+          }
+        }
+      }
+    },
+    "debug.apps.inventory.empty.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current target probe returned no package names."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前目标探测未返回应用包名。"
+          }
+        }
+      }
+    },
+    "debug.apps.inventory.package": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package / process"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用 / 进程"
+          }
+        }
+      }
+    },
+    "debug.apps.inventory.pid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID"
+          }
+        }
+      }
+    },
+    "debug.apps.inventory.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Packages and debuggable processes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用与可调试进程"
+          }
+        }
+      }
+    },
+    "debug.apps.lifecycle.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifecycle request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生命周期请求"
+          }
+        }
+      }
+    },
+    "debug.apps.localOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App checks and imports every package in bounded chunks before submitting one Job. Local paths never cross into Runtime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 会先逐个校验并分块导入所有安装包，再提交一个 Job。本地路径不会进入 Runtime。"
+          }
+        }
+      }
+    },
+    "debug.apps.mutationDetail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install, start, stop, uninstall, and remote staging are device mutations. Every dispatch must bind the durable target revision and consume matching authority."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装、启动、停止、卸载与远端暂存均为设备变更。每次 dispatch 必须绑定持久设备 revision 并消费匹配授权。"
+          }
+        }
+      }
+    },
+    "debug.apps.mutationScope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device mutation scope is explicit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备变更影响范围明确可见"
+          }
+        }
+      }
+    },
+    "debug.apps.noHAP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No local HAP selected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未选择本地 HAP"
+          }
+        }
+      }
+    },
+    "debug.apps.package.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HAP package"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HAP 安装包"
+          }
+        }
+      }
+    },
+    "debug.apps.plan.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Published operation plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发布 operation 计划"
+          }
+        }
+      }
+    },
+    "debug.apps.postRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After the run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行结束后"
+          }
+        }
+      }
+    },
+    "debug.apps.postRun.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持运行"
+          }
+        }
+      }
+    },
+    "debug.apps.postRun.stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Ability"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止 Ability"
+          }
+        }
+      }
+    },
+    "debug.apps.run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import and run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入并运行"
+          }
+        }
+      }
+    },
+    "debug.apps.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime is executing the typed HAP lifecycle…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 正在执行 typed HAP 生命周期…"
+          }
+        }
+      }
+    },
+    "debug.apps.runningCleanupHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall after run removes the app, so it cannot stay running. Choose Retain installed app to keep observing it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行后卸载会移除应用，无法保持运行。要继续观察应用，请选择“保留已安装应用”。"
+          }
+        }
+      }
+    },
+    "debug.apps.selection.duplicatePackage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each package can be selected only once. Remove the duplicate selection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一个安装包只能选择一次，请移除重复选择。"
+          }
+        }
+      }
+    },
+    "debug.apps.selection.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected file could not be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取所选文件。"
+          }
+        }
+      }
+    },
+    "debug.apps.selection.invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose one .hap entry package."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择一个 .hap 入口包。"
+          }
+        }
+      }
+    },
+    "debug.apps.selection.invalidAdditional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose .hap or .hsp files with basenames containing letters, numbers, dots, underscores or hyphens."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择 .hap 或 .hsp 文件，文件名仅含字母、数字、点、下划线或连字符。"
+          }
+        }
+      }
+    },
+    "debug.apps.selection.invalidEntry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose one entry .hap. Use a basename with letters, numbers, dots, underscores or hyphens."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择一个 .hap 入口包，文件名仅含字母、数字、点、下划线或连字符。"
+          }
+        }
+      }
+    },
+    "debug.apps.selection.tooManyPackages": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose at most 16 additional packages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加安装包最多可选 16 个。"
+          }
+        }
+      }
+    },
+    "debug.apps.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确目标设备"
+          }
+        }
+      }
+    },
+    "debug.artifacts.abi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artifact ABI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "产物 ABI"
+          }
+        }
+      }
+    },
+    "debug.artifacts.abi.observed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from the signed ELF during validation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验时从已签名 ELF 自动读取"
+          }
+        }
+      }
+    },
+    "debug.artifacts.advanced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required verification and rollback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必需的验证与回滚"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to deployment queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入部署队列"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All libraries use the bundle above and keep their filenames. Review every plan before starting. A failed or unknown result stops the queue; completed libraries remain deployed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有动态库使用上方 Bundle，保留原文件名。开始前逐项检查计划；失败或结果未知时停止队列，已完成的动态库保留部署结果。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A deployment queue supports at most 16 libraries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部署队列最多支持 16 个动态库。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.phase.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue stopped; remaining libraries were not submitted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列已停止，剩余动态库未提交"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.phase.idle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待开始"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.phase.preparing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validating queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校验队列"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.phase.review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awaiting plan review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待检查计划"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.phase.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deploying queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在部署队列"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.phase.stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue stopped; inspect individual Job results"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列已停止，请查看各 Job 结果"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.phase.succeeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every library reported verified success"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有动态库均已验证成功"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.prepare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validate and review queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验并检查队列"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从队列移除"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review library deployment queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查动态库部署队列"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.row.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped on failure or uncertainty"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "因失败或不确定结果停止"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.row.pending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待处理"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.row.prepared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划已就绪"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.row.preparing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validating"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校验"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.row.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在执行"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.row.submitting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Submitting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在提交"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.row.succeeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验证成功"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deploy reviewed queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部署已检查的队列"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop after current Job"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Job 完成后停止"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deployment queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部署队列"
+          }
+        }
+      }
+    },
+    "debug.artifacts.batch.warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each library is a separate deployment with its own backup, app restart, readback and rollback. This is not an atomic batch: earlier successful deployments are kept if a later item fails."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个动态库单独部署，分别执行备份、应用重启、读取验证和失败回滚。整批不具备原子性：后续文件失败时，先前成功的部署会保留。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.browseRemote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse remote .so…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览远端 .so…"
+          }
+        }
+      }
+    },
+    "debug.artifacts.bundle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target bundle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标 Bundle"
+          }
+        }
+      }
+    },
+    "debug.artifacts.bundleInvalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a dotted bundle name such as com.example.app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 com.example.app 形式的 Bundle 名称。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.chooseDirectory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose folder / mounted SMB…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择文件夹 / 已挂载 SMB…"
+          }
+        }
+      }
+    },
+    "debug.artifacts.chooseLibrary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose local .so…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择本地 .so…"
+          }
+        }
+      }
+    },
+    "debug.artifacts.destination.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name the owning app and library. Runtime derives the app-owned device destination from the published profile; this page never accepts a remote path."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写所属应用与动态库名称。Runtime 根据已发布 profile 推导 app-owned 设备目标位置；此页面不接受远端路径。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.destination.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deployment target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部署目标"
+          }
+        }
+      }
+    },
+    "debug.artifacts.directory.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select up to 16 libraries. Search includes subfolders, skips symbolic links, and is limited to 500 entries and 100 libraries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勾选最多 16 个动态库。扫描包含子目录，跳过符号链接，最多读取 500 个条目、展示 100 个动态库。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.directory.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No lib<name>.so files were found in the selected folders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选文件夹中未找到 lib<name>.so 文件。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.directory.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libraries in selected folders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选文件夹中的动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.logicalName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动态库名称"
+          }
+        }
+      }
+    },
+    "debug.artifacts.logicalNameInvalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a lib<name>.so filename with no directory components."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入不含目录的 lib<name>.so 文件名。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.noLibrary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No local library selected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未选择本地动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.notVerified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deployment did not reach verified completion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部署未达到验证完成状态"
+          }
+        }
+      }
+    },
+    "debug.artifacts.openLogs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture logs to verify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取日志并验证"
+          }
+        }
+      }
+    },
+    "debug.artifacts.planReady": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime plan is ready for review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 计划已可检查"
+          }
+        }
+      }
+    },
+    "debug.artifacts.policy.required": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Native Debug path always verifies the published hash, restarted process, and loaded-library maps. Any failed verification automatically restores and re-verifies the previous library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Native Debug 路径始终验证发布 hash、重启后的进程与动态库加载 maps；任一验证失败都会自动恢复并复验旧动态库。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.preparing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validating the signed ELF and materializing the Runtime plan…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校验已签名 ELF 并生成 Runtime 计划…"
+          }
+        }
+      }
+    },
+    "debug.artifacts.preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validate and review plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验并检查替换计划"
+          }
+        }
+      }
+    },
+    "debug.artifacts.productionBoundary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each Job deploys one signed app-owned .so through the published operation. Queues run these Jobs serially, stopping on failure or uncertainty. ELF, ABI, Build ID, hash, backup and readback checks still apply. .abc replacement and standalone device restart remain unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个 Job 通过已发布 operation 部署一个已签名 app-owned .so；队列串行运行，失败或结果不确定时停止。仍执行 ELF、ABI、Build ID、hash、备份与读取验证。.abc 替换和独立设备重启仍不可用。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBindingFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The artifact was selected, but its server could not be bound to this target."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远端产物已选择，但无法把该服务器绑定到当前目标。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.choose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use selected library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用所选动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse folders below the verified build root. Only lib*.so files are shown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览已验证编译根目录以内的文件夹；这里只显示 lib*.so 文件。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.directory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.empty.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add and verify an SSH server in Settings > Servers first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在“设置 > 服务器”中添加并验证 SSH 服务器。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.empty.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No remote servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置远端服务器"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.library": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Native library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.noArtifacts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folders or native libraries here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此处没有文件夹或动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.openSettings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Server Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开服务器设置"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新目录"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.root": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build root"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编译根目录"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote build artifacts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远端编译产物"
+          }
+        }
+      }
+    },
+    "debug.artifacts.remoteBrowser.up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一级"
+          }
+        }
+      }
+    },
+    "debug.artifacts.reopenPlan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review prepared plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查已准备计划"
+          }
+        }
+      }
+    },
+    "debug.artifacts.results.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publish and verification Artifacts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布与验证 Artifact"
+          }
+        }
+      }
+    },
+    "debug.artifacts.review.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validation must complete before the plan can be submitted. The reviewed plan digest pins the exact target, binding, Artifact lease, inputs, and step sequence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验完成后才能提交计划。已检查的 plan digest 会固定精确 target、binding、Artifact lease、输入和步骤序列。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.review.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review and run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查并运行"
+          }
+        }
+      }
+    },
+    "debug.artifacts.rollback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rollback policy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回滚策略"
+          }
+        }
+      }
+    },
+    "debug.artifacts.rollback.auto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore and verify the previous library on failure"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败时恢复并复验旧动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime is deploying and verifying the library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 正在部署并验证动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.running.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the next durable Runtime stage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待下一个持久化 Runtime 阶段。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.selectedLibrary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to selection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回选择"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.bundle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owning bundle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所属 Bundle"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.digest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan digest"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan digest"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.library": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动态库"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.rollback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failure handling"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败处理"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up, replace, restart, and verify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份、替换、重启并验证"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.steps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materialized steps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已生成步骤"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确目标设备"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review replacement plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查替换计划"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.verification": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required verification"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必需验证"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sheet.warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ABI and signature validation block incompatible input before device writes. Runtime backs up the current library, publishes atomically, restarts the owning Ability, and requires loaded-library maps. Any failed verification automatically restores and re-verifies the previous library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ABI 与签名校验会在设备写入前阻止不兼容输入。Runtime 随后备份当前动态库、原子发布、重启所属 Ability，并要求动态库加载 maps；任一验证失败都会自动恢复并复验旧动态库。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.source.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose signed app-owned libraries from local files, folders, mounted SMB shares or a verified SSH build source. Only selected bytes enter Artifact import."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从本地文件、文件夹、已挂载 SMB 共享或已验证 SSH 构建源选择已签名的 app-owned 动态库；只有所选字节进入 Artifact 导入。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.source.kind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "构建来源"
+          }
+        }
+      }
+    },
+    "debug.artifacts.source.local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local file"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地文件"
+          }
+        }
+      }
+    },
+    "debug.artifacts.source.remote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远端服务器"
+          }
+        }
+      }
+    },
+    "debug.artifacts.source.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build Artifact"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编译产物"
+          }
+        }
+      }
+    },
+    "debug.artifacts.sourceBoundary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder access uses the file-picker grant. SMB shares must already be mounted in Finder. SSH, including WSL, stays read-only within the saved root and pins the host key."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹访问使用文件选择器授权；SMB 共享需先在 Finder 挂载。SSH（包括 WSL）在已保存根目录内只读访问，并固定主机密钥。"
+          }
+        }
+      }
+    },
+    "debug.artifacts.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标设备"
+          }
+        }
+      }
+    },
+    "debug.artifacts.targetConfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binding confirmed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binding 已确认"
+          }
+        }
+      }
+    },
+    "debug.artifacts.verification": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post-publish verification"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布后验证"
+          }
+        }
+      }
+    },
+    "debug.artifacts.verified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library published, Ability restarted, and loaded state verified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动态库已发布，Ability 已重启，加载状态已验证"
+          }
+        }
+      }
+    },
+    "debug.artifacts.verify.maps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify hash, process, and loaded maps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验证 hash、进程与已加载 maps"
+          }
+        }
+      }
+    },
+    "debug.artifacts.wslSource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For WSL builds, connect to its SSH server in Settings → Servers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL 构建产物可通过“设置 → 服务器”中的 SSH 连接访问。"
+          }
+        }
+      }
+    },
+    "debug.availability.available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provider reports available"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provider 报告可用"
+          }
+        }
+      }
+    },
+    "debug.availability.checking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking Runtime availability…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 Runtime 可用性…"
+          }
+        }
+      }
+    },
+    "debug.availability.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum effect: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低 effect：%@"
+          }
+        }
+      }
+    },
+    "debug.availability.missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operation descriptor is missing from this build. Nothing can be prepared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此构建缺少 operation descriptor，无法准备任何请求。"
+          }
+        }
+      }
+    },
+    "debug.availability.operation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operation"
+          }
+        }
+      }
+    },
+    "debug.availability.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可用"
+          }
+        }
+      }
+    },
+    "debug.blocked.bufferOperation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No published Runtime operation exposes device buffer mutation. Normal capture never clears, resizes, or flushes it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有已发布 Runtime operation 提供设备 buffer 变更；普通采集绝不会清空、扩容或 flush。"
+          }
+        }
+      }
+    },
+    "debug.blocked.packageLifecycle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No published Runtime operation starts, stops, or uninstalls an individual package. Use the typed HAP lifecycle above."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有已发布 Runtime operation 可以启动、停止或卸载单个应用；请使用上方的 typed HAP 生命周期。"
+          }
+        }
+      }
+    },
+    "debug.commands.argv.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the provider may lower this typed input into executable + argv after Runtime admission. The Job's derived report discloses that lowering; the UI never guesses or concatenates a shell command."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有 provider 可在 Runtime 准入后将此 typed input 降级为 executable + argv。Job 的派生报告会披露 lowering；UI 不猜测也不拼接 shell 命令。"
+          }
+        }
+      }
+    },
+    "debug.commands.argv.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed Runtime request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed Runtime 请求"
+          }
+        }
+      }
+    },
+    "debug.commands.artifacts.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No published template Artifacts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已发布的模板 Artifact"
+          }
+        }
+      }
+    },
+    "debug.commands.artifacts.empty.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run an approved template to publish its bounded output and report."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行 approved 模板后，Runtime 会发布有界输出与报告。"
+          }
+        }
+      }
+    },
+    "debug.commands.artifacts.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Job Artifacts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Job Artifact"
+          }
+        }
+      }
+    },
+    "debug.commands.calloutTyped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App submits approved typed templates only through debug.template@1. Runtime records the request as a durable Job and publishes bounded Artifacts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 只通过 debug.template@1 提交 approved typed template。Runtime 会把请求记录为持久 Job，并发布有界 Artifact。"
+          }
+        }
+      }
+    },
+    "debug.commands.effect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effect"
+          }
+        }
+      }
+    },
+    "debug.commands.footerNoFreeText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no free-text command, argv or path field; PTY and raw shell do not belong to this surface."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不存在自由文本 command / argv / path 字段；PTY 与 raw shell 不属于此界面。"
+          }
+        }
+      }
+    },
+    "debug.commands.job.id": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Job"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Job"
+          }
+        }
+      }
+    },
+    "debug.commands.job.known": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Known"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已知"
+          }
+        }
+      }
+    },
+    "debug.commands.job.latest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest event"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新事件"
+          }
+        }
+      }
+    },
+    "debug.commands.job.outcome": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outcome"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果确定性"
+          }
+        }
+      }
+    },
+    "debug.commands.job.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug template Job running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug 模板 Job 正在运行"
+          }
+        }
+      }
+    },
+    "debug.commands.job.state": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "State"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        }
+      }
+    },
+    "debug.commands.job.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown — inspect Runtime recovery"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知——检查 Runtime recovery"
+          }
+        }
+      }
+    },
+    "debug.commands.noPTY": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No PTY, password prompt, sudo, or interactive session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不提供 PTY、密码提示、sudo 或交互会话"
+          }
+        }
+      }
+    },
+    "debug.commands.noParameters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This template declares no user parameters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此模板没有用户参数。"
+          }
+        }
+      }
+    },
+    "debug.commands.result.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No result"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有结果"
+          }
+        }
+      }
+    },
+    "debug.commands.result.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Job result"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Job 结果"
+          }
+        }
+      }
+    },
+    "debug.commands.run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run once"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行一次"
+          }
+        }
+      }
+    },
+    "debug.commands.select": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an approved template"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 approved 模板"
+          }
+        }
+      }
+    },
+    "debug.commands.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确目标设备"
+          }
+        }
+      }
+    },
+    "debug.failure.artifactFinalizationFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime could not finalize all artifacts. Review the Job details."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 无法完成全部 Artifact。请检查 Job 详情。"
+          }
+        }
+      }
+    },
+    "debug.failure.artifactPublicationFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime could not publish an execution artifact. Review the Job details."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 无法发布执行 Artifact。请检查 Job 详情。"
+          }
+        }
+      }
+    },
+    "debug.failure.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operation stopped at a safe boundary."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作已在安全边界停止。"
+          }
+        }
+      }
+    },
+    "debug.failure.executionConfirmedNotPerformed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operation did not run. Runtime proof is required before another request."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作未执行。提交另一个请求前必须取得 Runtime 证明。"
+          }
+        }
+      }
+    },
+    "debug.failure.executionFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Execution failed. Review this Job’s artifacts and diagnostics."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行失败。请检查此 Job 的 Artifact 和诊断信息。"
+          }
+        }
+      }
+    },
+    "debug.failure.interrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime was interrupted. Review the Job before continuing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 已中断。继续前请检查此 Job。"
+          }
+        }
+      }
+    },
+    "debug.failure.legacyFailure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operation failed. Review the Job timeline and artifacts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作失败。请检查 Job timeline 和 Artifact。"
+          }
+        }
+      }
+    },
+    "debug.failure.outcomeUnknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device effect is unknown. Keep the device unchanged while Runtime reconciles it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备影响未知。Runtime 核对期间请保持设备状态不变。"
+          }
+        }
+      }
+    },
+    "debug.failure.reconciliationConfirmedNotPerformed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime confirmed that the operation did not complete. Submit another typed request only after Runtime permits it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 已确认操作未完成。仅在 Runtime 允许后提交新的 typed 请求。"
+          }
+        }
+      }
+    },
+    "debug.jobs.active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d active Debug jobs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 个活动 Debug Job"
+          }
+        }
+      }
+    },
+    "debug.jobs.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime reports no related jobs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 未报告相关 Job。"
+          }
+        }
+      }
+    },
+    "debug.jobs.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Runtime jobs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近的 Runtime Job"
+          }
+        }
+      }
+    },
+    "debug.logs.capture.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bounded HiLog capture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有界 HiLog 采集"
+          }
+        }
+      }
+    },
+    "debug.logs.destructive.clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear device buffer…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空设备 buffer…"
+          }
+        }
+      }
+    },
+    "debug.logs.destructive.menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device buffer actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备 buffer 操作"
+          }
+        }
+      }
+    },
+    "debug.logs.destructive.scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These actions modify global device logging state and require separate capability checks, confirmation, and audit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些操作会修改设备全局日志状态，必须单独进行能力检查、确认与审计。"
+          }
+        }
+      }
+    },
+    "debug.logs.destructive.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate destructive actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立危险操作"
+          }
+        }
+      }
+    },
+    "debug.logs.domain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domain filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domain 筛选"
+          }
+        }
+      }
+    },
+    "debug.logs.duration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duration: %d seconds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时长：%d 秒"
+          }
+        }
+      }
+    },
+    "debug.logs.export": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出…"
+          }
+        }
+      }
+    },
+    "debug.logs.exportBoundary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artifact bytes are read in bounded verified chunks; the save location is handled only by the App and is never sent to Runtime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artifact 字节通过有界分块读取并校验；保存位置只由 App 处理，不会发送给 Runtime。"
+          }
+        }
+      }
+    },
+    "debug.logs.exportCancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "debug.logs.exportConfirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose save location…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择保存位置…"
+          }
+        }
+      }
+    },
+    "debug.logs.exportPreview.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name: %1$@\nSize: %2$@\nPrivacy: %3$@\nSHA-256: %4$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称：%1$@\n大小：%2$@\n隐私级别：%3$@\nSHA-256：%4$@"
+          }
+        }
+      }
+    },
+    "debug.logs.exportPreview.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Artifact export"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查 Artifact 导出信息"
+          }
+        }
+      }
+    },
+    "debug.logs.exportSensitive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export sensitive Artifact…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出敏感 Artifact…"
+          }
+        }
+      }
+    },
+    "debug.logs.exporting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporting Artifact"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在导出 Artifact"
+          }
+        }
+      }
+    },
+    "debug.logs.filters.invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid typed value in: %@. Use letters, numbers, dot, underscore, colon, or hyphen only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下 typed 值无效：%@。仅可使用字母、数字、点、下划线、冒号或连字符。"
+          }
+        }
+      }
+    },
+    "debug.logs.filters.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every filter is a bounded typed token. Free shell fragments are never accepted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每项筛选都是有界 typed token，不接受任何自由 shell 片段。"
+          }
+        }
+      }
+    },
+    "debug.logs.followTail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow tail"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定底部"
+          }
+        }
+      }
+    },
+    "debug.logs.jumpToBottom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump to bottom"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳到底部"
+          }
+        }
+      }
+    },
+    "debug.logs.keyword": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyword"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关键字"
+          }
+        }
+      }
+    },
+    "debug.logs.level": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低等级"
+          }
+        }
+      }
+    },
+    "debug.logs.live.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No live stream is attached"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未连接实时日志流"
+          }
+        }
+      }
+    },
+    "debug.logs.live.empty.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Runtime capture can publish bounded shards and a manifest. Pausing this viewport would never stop host capture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime 采集可发布有界分片与 manifest；暂停此视图绝不会停止 host 采集。"
+          }
+        }
+      }
+    },
+    "debug.logs.live.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live viewport"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时视图"
+          }
+        }
+      }
+    },
+    "debug.logs.marker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marker"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记"
+          }
+        }
+      }
+    },
+    "debug.logs.pause": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause viewport"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停界面"
+          }
+        }
+      }
+    },
+    "debug.logs.pause.requiresCapture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The viewport can pause only while a capture is running; pausing never stops host capture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在采集进行中才能暂停界面；暂停绝不停止 host 采集。"
+          }
+        }
+      }
+    },
+    "debug.logs.pid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID 筛选"
+          }
+        }
+      }
+    },
+    "debug.logs.rawSave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save raw HiLog artifact (required)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存 raw HiLog Artifact（必需）"
+          }
+        }
+      }
+    },
+    "debug.logs.request.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed request preview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed 请求预览"
+          }
+        }
+      }
+    },
+    "debug.logs.resume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume viewport"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复界面"
+          }
+        }
+      }
+    },
+    "debug.logs.shards.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No host shards"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 host 分片"
+          }
+        }
+      }
+    },
+    "debug.logs.shards.empty.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed shards appear here in manifest order with exact size and hash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成分片将按 manifest 顺序显示精确大小与 hash。"
+          }
+        }
+      }
+    },
+    "debug.logs.shards.hash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256"
+          }
+        }
+      }
+    },
+    "debug.logs.shards.sequence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sequence / shard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顺序 / 分片"
+          }
+        }
+      }
+    },
+    "debug.logs.shards.size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大小"
+          }
+        }
+      }
+    },
+    "debug.logs.shards.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host shards and retention"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host 分片与保留策略"
+          }
+        }
+      }
+    },
+    "debug.logs.showInFinder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中显示"
+          }
+        }
+      }
+    },
+    "debug.logs.start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start capture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始采集"
+          }
+        }
+      }
+    },
+    "debug.logs.storage.totalBudget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Published operation total output budget: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发布 operation 总输出预算：%@"
+          }
+        }
+      }
+    },
+    "debug.logs.tag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag 筛选"
+          }
+        }
+      }
+    },
+    "debug.logs.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确目标设备"
+          }
+        }
+      }
+    },
+    "debug.logs.toggleShards": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shards & Jobs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分片与任务"
+          }
+        }
+      }
+    },
+    "debug.logs.viewport.bounded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bounded memory window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有界内存窗口"
+          }
+        }
+      }
+    },
+    "debug.network.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add rule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加规则"
+          }
+        }
+      }
+    },
+    "debug.network.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete selected…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除所选规则…"
+          }
+        }
+      }
+    },
+    "debug.network.delete.scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletion must name the exact rule and durable target binding"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除必须明确指定规则与持久目标设备 binding"
+          }
+        }
+      }
+    },
+    "debug.network.direction": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direction"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方向"
+          }
+        }
+      }
+    },
+    "debug.network.editor.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed port rule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed 端口规则"
+          }
+        }
+      }
+    },
+    "debug.network.forward": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        }
+      }
+    },
+    "debug.network.localPort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host port (1024–65535)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host 端口（1024–65535）"
+          }
+        }
+      }
+    },
+    "debug.network.remotePort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device port (1024–65535)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备端口（1024–65535）"
+          }
+        }
+      }
+    },
+    "debug.network.reverse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reverse"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reverse"
+          }
+        }
+      }
+    },
+    "debug.network.rules.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作"
+          }
+        }
+      }
+    },
+    "debug.network.rules.direction": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direction"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方向"
+          }
+        }
+      }
+    },
+    "debug.network.rules.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No forwarding inventory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有端口转发清单"
+          }
+        }
+      }
+    },
+    "debug.network.rules.empty.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current Runtime publishes no operation for reading forward/reverse rules."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Runtime 未发布读取 forward/reverse 规则的 operation。"
+          }
+        }
+      }
+    },
+    "debug.network.rules.local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host endpoint"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host 端点"
+          }
+        }
+      }
+    },
+    "debug.network.rules.remote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device endpoint"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备端点"
+          }
+        }
+      }
+    },
+    "debug.network.rules.state": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "State"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        }
+      }
+    },
+    "debug.network.rules.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward / reverse rules"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward / reverse 规则"
+          }
+        }
+      }
+    },
+    "debug.network.safety.binding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every create/delete operation binds one durable target revision"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个新建/删除操作绑定一个持久目标设备 revision"
+          }
+        }
+      }
+    },
+    "debug.network.safety.noShell": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shell fragments, schemes, hosts, or flags are accepted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不接受 shell 片段、scheme、host 或 flag"
+          }
+        }
+      }
+    },
+    "debug.network.safety.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validation and scope"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验与影响范围"
+          }
+        }
+      }
+    },
+    "debug.network.safety.typed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only decimal TCP ports from 1024 through 65535 are accepted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅接受 1024 到 65535 的十进制 TCP 端口"
+          }
+        }
+      }
+    },
+    "debug.network.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确目标设备"
+          }
+        }
+      }
+    },
+    "debug.network.typedRule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed rule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed 规则"
+          }
+        }
+      }
+    },
+    "debug.network.validation.localPortNotNumeric": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a decimal host port."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入十进制 Host 端口。"
+          }
+        }
+      }
+    },
+    "debug.network.validation.localPortOutOfRange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host port must be from 1024 through 65535."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host 端口必须在 1024 到 65535 之间。"
+          }
+        }
+      }
+    },
+    "debug.network.validation.remotePortNotNumeric": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a decimal device port."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入十进制设备端口。"
+          }
+        }
+      }
+    },
+    "debug.network.validation.remotePortOutOfRange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device port must be from 1024 through 65535."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备端口必须在 1024 到 65535 之间。"
+          }
+        }
+      }
+    },
+    "debug.network.validation.valid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both ports are valid typed values."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两个端口均为有效 typed 值。"
+          }
+        }
+      }
+    },
+    "debug.optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选"
+          }
+        }
+      }
+    },
+    "debug.scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed Artifact deployment, logs, app lifecycle, network rules, and approved read-only tools — never a raw terminal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed 产物部署、日志、应用生命周期、网络规则和 approved 只读工具——绝非 raw terminal。"
+          }
+        }
+      }
+    },
+    "debug.tab.apps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
+          }
+        }
+      }
+    },
+    "debug.tab.artifacts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artifacts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "产物替换"
+          }
+        }
+      }
+    },
+    "debug.tab.commands": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commands"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读工具"
+          }
+        }
+      }
+    },
+    "debug.tab.logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取日志"
+          }
+        }
+      }
+    },
+    "debug.tab.network": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络"
+          }
+        }
+      }
+    },
+    "debug.tabs.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug 工作区"
+          }
+        }
+      }
+    },
+    "debug.target.binding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binding r%d · HDC %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binding r%d · HDC %@"
+          }
+        }
+      }
+    },
+    "debug.target.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标设备"
+          }
+        }
+      }
+    },
+    "debug.target.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No adopted target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已接管目标设备"
+          }
+        }
+      }
+    },
+    "debug.typed.invalidIdentifier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ accepts only letters, digits and . _ : - — the value never reaches a shell."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 只接受字母、数字和 . _ : -；该值绝不会进入 shell。"
+          }
+        }
+      }
+    }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

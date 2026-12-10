@@ -46,23 +46,37 @@ struct DiagnosticsWorkspaceView: View {
         }
         .accessibilityIdentifier("diagnostics.session.empty")
       } else {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 16) {
-            if model.isPartial { partialNotice }
-            if let session = model.session { sessionSection(session) }
-            marksSection
-            if let reading = model.reading, !reading.notDerived.isEmpty {
-              notDerivedSection(reading.notDerived)
+        HSplitView {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+              if model.isPartial { partialNotice }
+              if let session = model.session { sessionSection(session) }
+              marksSection
+              if let reading = model.reading, !reading.notDerived.isEmpty {
+                notDerivedSection(reading.notDerived)
+              }
+              if let reading = model.reading, !reading.missingProducts.isEmpty {
+                missingSection(reading.missingProducts)
+              }
             }
-            if let reading = model.reading, !reading.missingProducts.isEmpty {
-              missingSection(reading.missingProducts)
-            }
-            if let session = model.session { artifactsSection(session.artifacts) }
-            previewSection
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(20)
+          .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(nsColor: .controlBackgroundColor))
+
+          ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+              if let session = model.session { artifactsSection(session.artifacts) }
+              previewSection
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+          }
+          .frame(minWidth: 280, idealWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(nsColor: .windowBackgroundColor))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       if !model.isHilogSummaryContext {
         Divider()
@@ -77,14 +91,16 @@ struct DiagnosticsWorkspaceView: View {
   // MARK: - Capture
 
   private var capturePane: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 12) {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
         Button {
           guard let target = model.target else { return }
           Task { await model.capture.start(target: target, durationSeconds: captureDuration) }
         } label: {
           Label(diagnosticsText("diagnostics.capture.arm"), systemImage: "record.circle")
         }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.small)
         .disabled(model.target == nil || !model.capture.canStart)
         .accessibilityIdentifier("diagnostics.capture.arm")
         Picker(diagnosticsText("diagnostics.capture.duration"), selection: $captureDuration) {
@@ -92,61 +108,75 @@ struct DiagnosticsWorkspaceView: View {
             Text("\(seconds) s").tag(seconds)
           }
         }
-        .frame(width: 180)
+        .controlSize(.small)
+        .frame(width: 150)
         .disabled(!model.capture.canStart)
         .accessibilityIdentifier("diagnostics.capture.duration")
-        Spacer()
-      }
-      HStack(spacing: 12) {
+
+        Divider().frame(height: 16)
+
         Button { Task { await model.capture.mark() } } label: {
           Label(diagnosticsText("diagnostics.capture.mark"), systemImage: "bookmark")
         }
+        .controlSize(.small)
         .keyboardShortcut("m", modifiers: [.command, .shift])
         .disabled(!model.capture.canMark)
         .accessibilityIdentifier("diagnostics.capture.mark")
         Button { Task { await model.capture.stop() } } label: {
           Label(diagnosticsText("diagnostics.capture.stop"), systemImage: "stop.circle")
         }
+        .controlSize(.small)
         .disabled(!model.capture.canStop)
         .accessibilityIdentifier("diagnostics.capture.stop")
         if model.capture.canCancelPreparation {
           Button(diagnosticsText("diagnostics.capture.cancelPreparation")) {
             Task { await model.capture.cancelPreparation() }
           }
+          .controlSize(.small)
           .accessibilityIdentifier("diagnostics.capture.cancelPreparation")
         }
         if model.capture.jobID != nil {
           Button(diagnosticsText("diagnostics.capture.refresh")) { Task { await model.capture.refresh() } }
+            .controlSize(.small)
             .disabled(model.capture.isControlling)
             .accessibilityIdentifier("diagnostics.capture.refresh")
         }
-        Spacer()
-      }
-      if let snapshot = model.capture.snapshot {
-        HStack(spacing: 12) {
-          Text(diagnosticsText("diagnostics.capture.state.\(snapshot.state)"))
+        Spacer(minLength: 4)
+        if let snapshot = model.capture.snapshot {
+          HStack(spacing: 8) {
+            Text(diagnosticsText("diagnostics.capture.state.\(snapshot.state)"))
+              .accessibilityIdentifier("diagnostics.capture.state")
+            Text("\(snapshot.elapsedMs / 1000) / \(snapshot.maximumSeconds) s")
+              .monospacedDigit()
+            Text("\(diagnosticsText("diagnostics.capture.marks")): \(snapshot.markers.count) / \(snapshot.maximumMarkers)")
+              .accessibilityIdentifier("diagnostics.capture.markCount")
+          }
+          .font(.system(size: 11, design: .monospaced))
+        } else if model.capture.phase != .idle {
+          Text(diagnosticsText("diagnostics.capture.phase.\(model.capture.phase.rawValue)"))
+            .font(.system(size: 11))
             .accessibilityIdentifier("diagnostics.capture.state")
-          Text("\(snapshot.elapsedMs / 1000) / \(snapshot.maximumSeconds) s")
-            .monospacedDigit()
-          Text("\(diagnosticsText("diagnostics.capture.marks")): \(snapshot.markers.count) / \(snapshot.maximumMarkers)")
-            .accessibilityIdentifier("diagnostics.capture.markCount")
         }
-        .font(WorkspaceFont.secondary)
-      } else if model.capture.phase != .idle {
-        Text(diagnosticsText("diagnostics.capture.phase.\(model.capture.phase.rawValue)"))
-          .font(WorkspaceFont.secondary)
-          .accessibilityIdentifier("diagnostics.capture.state")
       }
-      if let target = model.capture.canStart ? model.target : model.capture.target {
-        Text(target.displayName).font(WorkspaceFont.caption)
-          .accessibilityIdentifier("diagnostics.capture.target")
-      } else {
-        Text(diagnosticsText("diagnostics.capture.chooseTarget"))
-          .font(WorkspaceFont.caption).foregroundStyle(.secondary)
-      }
-      if let jobID = model.capture.jobID {
-        Text(jobID).font(WorkspaceFont.monospacedValue).modifier(WorkspaceTextSelection())
-          .accessibilityIdentifier("diagnostics.capture.job")
+      HStack(spacing: 10) {
+        if let target = model.capture.canStart ? model.target : model.capture.target {
+          Text(target.displayName).font(.system(size: 11, weight: .medium))
+            .accessibilityIdentifier("diagnostics.capture.target")
+        } else {
+          Text(diagnosticsText("diagnostics.capture.chooseTarget"))
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        if let jobID = model.capture.jobID {
+          Text(jobID).font(.system(size: 10.5, design: .monospaced)).modifier(WorkspaceTextSelection())
+            .accessibilityIdentifier("diagnostics.capture.job")
+        }
+        Spacer(minLength: 4)
+        Text(diagnosticsText("diagnostics.capture.boundary"))
+          .font(.system(size: 10.5)).foregroundStyle(.secondary)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .help(diagnosticsText("diagnostics.capture.boundary"))
+          .accessibilityIdentifier("diagnostics.capture.boundary")
       }
       if model.capture.phase == .uncertain {
         Text(diagnosticsText("diagnostics.capture.uncertain"))
@@ -159,45 +189,38 @@ struct DiagnosticsWorkspaceView: View {
           .modifier(WorkspaceTextSelection())
           .accessibilityIdentifier("diagnostics.capture.failure")
       }
-      Text(diagnosticsText("diagnostics.capture.boundary"))
-        .font(WorkspaceFont.caption).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("diagnostics.capture.boundary")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, 20)
-    .padding(.vertical, 12)
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .background(Color(nsColor: .controlBackgroundColor))
   }
 
   // MARK: - Toolbar
 
   private var toolbar: some View {
-    HStack(spacing: 12) {
-      // Only the HiLog context names itself here. The plain context's title
-      // was the same words the window toolbar already shows, and spec §8 does
-      // not allow a content area to repeat the toolbar's page title — so that
-      // branch draws nothing and the reload control leads the strip instead.
+    HStack(spacing: 10) {
       if model.isHilogSummaryContext {
         Text(diagnosticsText("diagnostics.hilog.title"))
-          .font(WorkspaceFont.sectionTitle)
+          .font(.system(size: 12.5, weight: .semibold))
           .accessibilityIdentifier("diagnostics.workspace.title")
       }
       Spacer()
       if model.session != nil || model.hilogSummary != nil {
         Button(diagnosticsText("diagnostics.session.reload"), action: model.reload)
+          .controlSize(.small)
           .accessibilityIdentifier("diagnostics.session.reload")
       }
-      // The alignment state is not decoration: it decides whether anything
-      // below it can be lined up with what the device recorded.
       if !model.isHilogSummaryContext { Label(
         model.alignmentTitle,
         systemImage: model.alignmentIsRefusal ? "exclamationmark.triangle.fill" : "clock")
-        .font(WorkspaceFont.caption)
+        .font(.system(size: 11))
         .foregroundStyle(model.alignmentIsRefusal ? .orange : .secondary)
         .accessibilityIdentifier("diagnostics.alignment") }
     }
-    .padding(.horizontal, 20)
-    .padding(.vertical, 12)
+    .padding(.horizontal, 12)
+    .frame(height: 32)
+    .background(Color(nsColor: .windowBackgroundColor))
   }
 
   private func hilogSummarySection(_ summary: DiagnosticHilogSummaryPresentation) -> some View {
@@ -249,8 +272,9 @@ struct DiagnosticsWorkspaceView: View {
         .accessibilityIdentifier("diagnostics.hilog.digests")
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(20)
+      .padding(12)
     }
+    .background(Color(nsColor: .controlBackgroundColor))
     .accessibilityIdentifier("diagnostics.hilog.summary")
   }
 
@@ -479,7 +503,8 @@ struct DiagnosticsWorkspaceView: View {
           .truncationMode(.middle)
       }
     }
-    .padding(.horizontal, 20)
-    .padding(.vertical, 10)
+    .padding(.horizontal, 12)
+    .frame(height: 26)
+    .background(Color(nsColor: .windowBackgroundColor))
   }
 }

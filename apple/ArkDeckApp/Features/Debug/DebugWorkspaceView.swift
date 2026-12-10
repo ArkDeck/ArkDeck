@@ -74,13 +74,28 @@ struct DebugWorkspaceView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: WorkspaceMetrics.contentGap) {
-        workspaceHeader
-        tabPicker
+      VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 12) {
+          tabPicker
+          Spacer(minLength: 8)
+          targetPicker
+        }
+        Text(DebugL10n.text("debug.scope"))
+          .font(.system(size: 11))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .help(DebugL10n.text("debug.scope"))
+          .accessibilityIdentifier("debug.scope")
+        if let failure = model.workspace.targetLoadFailure {
+          WorkspaceNotice(tone: .danger, identifier: "debug.target.failure") {
+            Text(failure).textSelection(.enabled)
+          }
+        }
       }
-      .padding(.horizontal, WorkspaceMetrics.pageInsetHorizontal)
-      .padding(.top, WorkspaceMetrics.contentGap)
-      .padding(.bottom, WorkspaceMetrics.tightGap)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 7)
+      .background(Color(nsColor: .windowBackgroundColor))
       Divider()
       selectedWorkspace
     }
@@ -121,36 +136,10 @@ struct DebugWorkspaceView: View {
     }
   }
 
-  /// The scope line and the target this page submits against — the page's own
-  /// chrome, and nothing else.
-  ///
-  /// Three per-operation availability badges used to stack here, restating
-  /// what the `Runtime availability` card inside every panel already said.
-  /// Availability is now one line beside the section title it gates, so the
-  /// header is a sentence and a target rather than a third column of state.
-  private var workspaceHeader: some View {
-    VStack(alignment: .leading, spacing: WorkspaceMetrics.contentGap) {
-      // The page title lives in the window toolbar; repeating it here would
-      // give the detail two perceivable main headings. Only the scope line
-      // stays.
-      WorkspaceHeaderBar(
-        summary: Text(DebugL10n.text("debug.scope")),
-        summaryIdentifier: "debug.scope"
-      ) {
-        targetPicker
-      }
-      if let failure = model.workspace.targetLoadFailure {
-        WorkspaceNotice(tone: .danger, identifier: "debug.target.failure") {
-          Text(failure).textSelection(.enabled)
-        }
-      }
-    }
-  }
-
   private var targetPicker: some View {
-    HStack(alignment: .firstTextBaseline, spacing: WorkspaceMetrics.tightGap) {
+    HStack(alignment: .center, spacing: 6) {
       Text(DebugL10n.text("debug.target.label"))
-        .font(WorkspaceFont.secondary)
+        .font(.system(size: 11))
         .foregroundStyle(.secondary)
       Picker(DebugL10n.text("debug.target.label"), selection: Binding(
         get: { selectedTargetID },
@@ -162,7 +151,8 @@ struct DebugWorkspaceView: View {
         }
       }
       .labelsHidden()
-      .frame(width: 230)
+      .controlSize(.small)
+      .frame(width: 196)
       .accessibilityIdentifier("debug.target")
       if let selectedTarget {
         WorkspaceChip(
