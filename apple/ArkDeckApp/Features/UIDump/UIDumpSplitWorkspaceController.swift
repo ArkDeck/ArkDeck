@@ -442,8 +442,6 @@ final class UIDumpThreeColumnSplitController: NSSplitViewController {
   private var inspectorItem: NSSplitViewItem!
   private var didApplyInitialProportions = false
 
-  private let customSplitView = UIDumpThreeColumnSplitView()
-
   init(
     model: UIDumpWorkspaceViewModel,
     advancedSearchFocus: UIDumpAdvancedSearchFocusToken
@@ -460,20 +458,12 @@ final class UIDumpThreeColumnSplitController: NSSplitViewController {
 
   required init?(coder: NSCoder) { nil }
 
-  override func loadView() {
-    self.splitView = customSplitView
-    super.loadView()
-  }
-
   override func viewDidLoad() {
     super.viewDidLoad()
 
     splitView.isVertical = true
     splitView.dividerStyle = .thin
     splitView.setAccessibilityIdentifier("viewer.split")
-    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
-      splitView.autosaveName = "ArkDeckUIDumpThreeColumnSplit"
-    }
 
     screenshotItem = NSSplitViewItem(viewController: screenshotController)
     screenshotItem.minimumThickness = 250
@@ -493,6 +483,10 @@ final class UIDumpThreeColumnSplitController: NSSplitViewController {
     addSplitViewItem(screenshotItem)
     addSplitViewItem(treeItem)
     addSplitViewItem(inspectorItem)
+
+    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
+      splitView.autosaveName = "ArkDeckUIDumpThreeColumnSplit"
+    }
   }
 
   override func viewDidLayout() {
@@ -519,8 +513,4 @@ final class UIDumpThreeColumnSplitController: NSSplitViewController {
   func focusTreeSearch() {
     treeController.focusSearchField()
   }
-}
-
-private final class UIDumpThreeColumnSplitView: NSSplitView {
-  override var dividerColor: NSColor { .separatorColor }
 }

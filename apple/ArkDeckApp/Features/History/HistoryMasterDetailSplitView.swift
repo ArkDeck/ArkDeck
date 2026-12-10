@@ -159,9 +159,6 @@ final class HistoryMasterDetailSplitController<
     super.viewDidLoad()
     splitView.isVertical = true
     splitView.dividerStyle = .thin
-    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
-      splitView.autosaveName = "ArkDeckHistoryMasterDetailSplit"
-    }
 
     detailHostController.sizingOptions = []
 
@@ -177,6 +174,10 @@ final class HistoryMasterDetailSplitController<
 
     addSplitViewItem(masterItem)
     addSplitViewItem(detailItem)
+
+    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
+      splitView.autosaveName = "ArkDeckHistoryMasterDetailSplit"
+    }
   }
 
   override func viewDidAppear() {

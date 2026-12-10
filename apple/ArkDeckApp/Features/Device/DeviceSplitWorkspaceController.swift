@@ -55,9 +55,6 @@ final class DeviceSplitViewController<Inspector: View>: NSSplitViewController {
     super.viewDidLoad()
     splitView.isVertical = true
     splitView.dividerStyle = .thin
-    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
-      splitView.autosaveName = "ArkDeckDeviceControlSplit"
-    }
 
     inspectorHost.sizingOptions = []
 
@@ -73,6 +70,10 @@ final class DeviceSplitViewController<Inspector: View>: NSSplitViewController {
 
     addSplitViewItem(stageItem)
     addSplitViewItem(inspectorItem)
+
+    if !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--ui-test-window-frame=") }) {
+      splitView.autosaveName = "ArkDeckDeviceControlSplit"
+    }
   }
 
   override func viewDidAppear() {
