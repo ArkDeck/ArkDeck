@@ -447,22 +447,26 @@ def validate_automatic_check_contract(
         "          - shard: a-b\n"
         "            mode: --skip\n"
         "            pattern: ArkDeckContractTests\\.[C-Z]\n"
-        '            primary: "false"\n'
+        "            swift-testing-flag: --enable-swift-testing\n"
+        '            primary: "true"\n'
         '            run-release-tests: "false"\n'
         "          - shard: c-d\n"
         "            mode: --filter\n"
         "            pattern: ArkDeckContractTests\\.[C-D]\n"
+        "            swift-testing-flag: --disable-swift-testing\n"
         '            primary: "false"\n'
         '            run-release-tests: "false"\n'
-        "          - shard: e-n\n"
+        "          - shard: e-o\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[E-N]\n"
+        "            pattern: ArkDeckContractTests\\.[E-O]\n"
+        "            swift-testing-flag: --disable-swift-testing\n"
         '            primary: "false"\n'
         '            run-release-tests: "false"\n'
-        "          - shard: o-z\n"
+        "          - shard: p-z\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[O-Z]\n"
-        '            primary: "true"\n'
+        "            pattern: ArkDeckContractTests\\.[P-Z]\n"
+        "            swift-testing-flag: --disable-swift-testing\n"
+        '            primary: "false"\n'
         '            run-release-tests: "true"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is
         # invalidated by SDK inputs that differ between image builds, so a
@@ -491,6 +495,8 @@ def validate_automatic_check_contract(
         "image-${{ steps.runner-image.outputs.version }}-\n"
         "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-\n",
         "sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh",
+        "--only-use-versions-from-resolved-file",
+        '"$swift_testing_flag"',
         "--num-workers 4",
         '"$mode" "$pattern"',
         "        if: >-\n"
