@@ -103,7 +103,7 @@ package enum RockchipNormalHardwareIdentityObserver {
   private static let vendorMagic: UInt32 = 0x524b_5644
 
   package static func cpuinfoArguments(connectKey: String) -> [String] {
-    ["-t", connectKey, "shell", "cat", "/proc/cpuinfo"]
+    HDCDeviceArguments.targeting(connectKey: connectKey, command: ["shell", "cat", "/proc/cpuinfo"])
   }
 
   /// Read one exact USB-routed Normal target and prove that the attachment did
@@ -296,10 +296,12 @@ package enum RockchipNormalHardwareIdentityObserver {
       let receipt: (exitStatus: Int32, stdout: Data, stderr: Data, truncated: Bool)
       do {
         receipt = try hdc.dispatch(
-          arguments: [
-            "-t", connectKey, "shell", "od", "-An", "-v", "-tx1",
-            "-j", String(offset), "-N", String(count), path,
-          ],
+          arguments: HDCDeviceArguments.targeting(
+            connectKey: connectKey,
+            command: [
+              "shell", "od", "-An", "-v", "-tx1",
+              "-j", String(offset), "-N", String(count), path,
+            ]),
           timeoutSeconds: min(remaining, 15),
           captureBytes: 4096)
       } catch {

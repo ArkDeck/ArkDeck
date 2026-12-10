@@ -1,4 +1,4 @@
-// Architecture boundary contract (docs/ArchitectureRules.md).
+// Architecture boundary contract (executable single source of truth).
 //
 // These tests are structural fitness functions: they read Package.swift, the
 // Xcode project and the source tree and fail when a dependency edge, an
@@ -140,7 +140,7 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
     let unknown = Set(targets.keys).subtracting(known)
     XCTAssertEqual(
       unknown, [],
-      "Package.swift declares unknown target(s) outside docs/ArchitectureRules.md: \(unknown.sorted())")
+      "Package.swift declares unknown target(s) outside ArchitectureBoundaryContractTests.allowedImports: \(unknown.sorted())")
     XCTAssertEqual(
       Set(targets.keys), known,
       "Package.swift targets drifted from the pure-Swift macOS architecture matrix (CHG-2026-089)")
@@ -197,7 +197,7 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
         XCTAssertTrue(
           violations.isEmpty,
           "\(relative(file)) imports \(violations.sorted()) but target \(target) may only "
-            + "import \(allowed.sorted()) (docs/ArchitectureRules.md)")
+            + "import \(allowed.sorted()) (ArchitectureBoundaryContractTests.allowedImports)")
       }
     }
     XCTAssertGreaterThan(checkedFiles, 100, "layout drifted: too few files scanned")
@@ -317,6 +317,253 @@ final class ArchitectureBoundaryContractTests: XCTestCase {
       }
     }
     XCTAssertGreaterThan(checkedFiles, 30, "App layout drifted: too few files scanned")
+  }
+
+  // MARK: - 4. Non-UI layering, process/shell isolation, HDC target binding, and pure-Swift invariants
+
+  /// Core, runtime, storage, provider, workflow, daemon, and ClientKit targets
+  /// must not import UI toolkits (POL-PLATFORM-001, provider-contracts).
+  /// `ArkDeckCLI` is allowed `AppKit` solely in `CLIRuntimeUpdate.swift` for
+  /// Finder artifact reveal (`NSWorkspace`).
+  func testNonUITargetsDoNotImportUIToolkits() throws {
+    let uiImport = try NSRegularExpression(
+      pattern: "^\\s*(?:@testable\\s+|@_exported\\s+)?import\\s+(SwiftUI|AppKit|Cocoa)\\b",
+      options: [.anchorsMatchLines])
+    let allowedAppKitCLI = Set(["CLIRuntimeUpdate.swift"])
+    var scanned = 0
+    for (target, path, carveOuts) in Self.targetRoots {
+      for file in try swiftFiles(under: path, excluding: carveOuts) {
+        scanned += 1
+        let code = try codeWithoutComments(of: file)
+        let matches = uiImport.matches(in: code, range: NSRange(code.startIndex..., in: code))
+        for match in matches {
+          guard let range = Range(match.range(at: 1), in: code) else { continue }
+          let framework = String(code[range])
+          if target == "ArkDeckCLI", framework == "AppKit",
+            allowedAppKitCLI.contains(file.lastPathComponent)
+          {
+            continue
+          }
+          XCTFail(
+            "\(relative(file)) (target \(target)) imports UI toolkit \(framework); "
+              + "only apple/ArkDeckApp may depend on UI toolkits")
+        }
+      }
+    }
+    XCTAssertGreaterThan(scanned, 100, "UI toolkit scan covered too few files")
+  }
+
+  /// Host commands must use executable + argument array, never a host shell
+  /// (POL-WORKFLOW-001, PORT-PROCESS-001).
+  func testProductCodeNeverInvokesHostShell() throws {
+    let forbiddenShellLiterals = [
+      "\"/bin/sh\"", "\"/bin/bash\"", "\"/bin/zsh\"",
+      "\"/usr/bin/sh\"", "\"/usr/bin/env\"",
+    ]
+    let forbiddenCFunctions = try NSRegularExpression(
+      pattern: "\\bpopen\\s*\\(|(?<!\\.)\\bsystem\\s*\\(")
+    var files = try swiftFiles(under: "Sources")
+    files += try repositorySwiftFiles(under: "apple/ArkDeckApp")
+    XCTAssertGreaterThan(files.count, 130, "shell scan covered too few product files")
+    for file in files {
+      let code = try codeWithoutComments(of: file)
+      for literal in forbiddenShellLiterals {
+        XCTAssertFalse(
+          code.contains(literal),
+          "\(file.lastPathComponent) references host shell \(literal); use executable + argv")
+      }
+      let range = NSRange(code.startIndex..., in: code)
+      XCTAssertNil(
+        forbiddenCFunctions.firstMatch(in: code, range: range),
+        "\(file.lastPathComponent) calls popen()/system(); use ProcessExecutor with argv")
+    }
+  }
+
+  /// Process spawning is confined to `ArkDeckProcess` (`PORT-PROCESS-001`) plus
+  /// the fixed-executable `/bin/launchctl` wrapper in `LaunchAgentService.swift`.
+  /// UI, Workflows, Providers, Storage, Daemon, CLI, and Core must never spawn
+  /// processes directly.
+  func testProcessSpawningIsConfinedToArkDeckProcess() throws {
+    let spawnPattern = try NSRegularExpression(
+      pattern: "\\b(?:Foundation\\.)?Process\\s*\\(|\\bposix_spawn\\b")
+    var scanned = 0
+    for (target, path, carveOuts) in Self.targetRoots where target != "ArkDeckProcess" {
+      for file in try swiftFiles(under: path, excluding: carveOuts) {
+        scanned += 1
+        let code = try codeWithoutComments(of: file)
+        if target == "ArkDeckLaunchAgent", file.lastPathComponent == "LaunchAgentService.swift" {
+          XCTAssertTrue(
+            code.contains(#"URL(filePath: "/bin/launchctl")"#),
+            "LaunchAgentService.swift may only spawn the fixed /bin/launchctl binary")
+          continue
+        }
+        XCTAssertNil(
+          spawnPattern.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)),
+          "\(relative(file)) spawns a process directly outside ArkDeckProcess (PORT-PROCESS-001)")
+      }
+    }
+    for file in try repositorySwiftFiles(under: "apple/ArkDeckApp") {
+      scanned += 1
+      let code = try codeWithoutComments(of: file)
+      XCTAssertNil(
+        spawnPattern.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)),
+        "\(file.lastPathComponent) spawns a process directly from ArkDeck.app")
+    }
+    XCTAssertGreaterThan(scanned, 130, "process-spawn scan covered too few files")
+  }
+
+  /// All device-scoped HDC `-t <connectKey>` argument arrays must go through
+  /// `HDCDeviceArguments` rather than hand-splicing `["-t", ...]` across features.
+  func testDeviceScopedHDCArgumentsUseUnifiedHelper() throws {
+    let manualTargetSplice = try NSRegularExpression(pattern: "\\[\\s*\"-t\"\\s*,")
+    let files = try swiftFiles(under: "Sources")
+    var scanned = 0
+    for file in files {
+      if file.lastPathComponent == "HDCDeviceArguments.swift" { continue }
+      scanned += 1
+      let code = try codeWithoutComments(of: file)
+      XCTAssertNil(
+        manualTargetSplice.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)),
+        "\(relative(file)) manually splices [\"-t\", ...]; use HDCDeviceArguments.targeting(connectKey:command:)")
+    }
+    XCTAssertGreaterThan(scanned, 100, "HDC target-binding scan covered too few files")
+  }
+
+  /// CHG-2026-089 converged ArkDeck to pure macOS + pure Swift: Rust/Cargo and
+  /// Windows trees must not return.
+  func testRepositoryRemainsPureSwiftMacOS() throws {
+    let root = repositoryRoot()
+    for forbiddenDir in ["rust", "windows"] {
+      XCTAssertFalse(
+        FileManager.default.fileExists(atPath: root.appending(path: forbiddenDir).path),
+        "\(forbiddenDir)/ returned; CHG-2026-089 converged ArkDeck to pure macOS + pure Swift")
+    }
+    for forbiddenFile in ["Cargo.toml", "Cargo.lock"] {
+      XCTAssertFalse(
+        FileManager.default.fileExists(atPath: root.appending(path: forbiddenFile).path),
+        "\(forbiddenFile) returned; Cargo/Rust is retired (CHG-2026-089)")
+    }
+    guard let enumerator = FileManager.default.enumerator(
+      at: root,
+      includingPropertiesForKeys: [.isDirectoryKey],
+      options: [.skipsHiddenFiles])
+    else {
+      XCTFail("cannot enumerate repository root")
+      return
+    }
+    let skippedTopDirs: Set<String> = [".build", ".swiftpm", ".git", "DerivedData"]
+    while let url = enumerator.nextObject() as? URL {
+      if skippedTopDirs.contains(url.lastPathComponent) {
+        enumerator.skipDescendants()
+        continue
+      }
+      if url.lastPathComponent == "Cargo.toml" || url.lastPathComponent == "Cargo.lock"
+        || url.pathExtension == "rs"
+      {
+        XCTFail("retired Rust artifact found at \(url.path) (CHG-2026-089)")
+      }
+    }
+  }
+
+  /// Agent-facing control plane must not expose capability install/revoke/admin
+  /// methods or retired/raw-command request fields (POL-AGENT-002).
+  func testControlSurfaceExposesNoCapabilityAdminOrRetiredAuthority() throws {
+    let protocolURL = packageRoot().appending(path: "Contracts/control-protocol.json")
+    let protocolData = try Data(contentsOf: protocolURL)
+    let protocolJSON = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: protocolData) as? [String: Any])
+    let methods = try XCTUnwrap(protocolJSON["methods"] as? [String])
+    XCTAssertFalse(methods.isEmpty, "control-protocol.json declares no methods")
+
+    let allowedCapabilityMethods: Set<String> = ["capability.inspect", "capability.list"]
+    for method in methods where method.hasPrefix("capability.") {
+      XCTAssertTrue(
+        allowedCapabilityMethods.contains(method),
+        "control method \(method) exposes capability mutation/admin on the agent surface (POL-AGENT-002)")
+    }
+
+    let forbiddenContractKeys: Set<String> = [
+      "standingAuthorization",
+      "evolutionCampaignConfirmation",
+      "chatConfirmation",
+      "rawCommand",
+      "shellCommand",
+      "shellScript",
+      "commandLine",
+      "rawArgv",
+    ]
+    let methodsDir = repositoryRoot().appending(path: "api/control/methods", directoryHint: .isDirectory)
+    let schemaFiles = try FileManager.default.contentsOfDirectory(
+      at: methodsDir, includingPropertiesForKeys: nil
+    ).filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
+    XCTAssertGreaterThan(schemaFiles.count, 30, "too few control method schemas found")
+
+    func scanRequiredAndResult(_ node: Any, file: String, checkProperties: Bool) {
+      if let dict = node as? [String: Any] {
+        if checkProperties, let props = dict["properties"] as? [String: Any] {
+          for propName in props.keys {
+            XCTAssertFalse(
+              forbiddenContractKeys.contains(propName),
+              "\(file) exposes forbidden result property \(propName) (POL-AGENT-002 / POL-WORKFLOW-001)")
+          }
+        }
+        if let required = dict["required"] as? [String] {
+          for reqName in required {
+            XCTAssertFalse(
+              forbiddenContractKeys.contains(reqName),
+              "\(file) requires forbidden property \(reqName) (POL-AGENT-002 / POL-WORKFLOW-001)")
+          }
+        }
+        for value in dict.values {
+          scanRequiredAndResult(value, file: file, checkProperties: checkProperties)
+        }
+      } else if let array = node as? [Any] {
+        for element in array {
+          scanRequiredAndResult(element, file: file, checkProperties: checkProperties)
+        }
+      }
+    }
+
+    for schemaURL in schemaFiles {
+      let data = try Data(contentsOf: schemaURL)
+      let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+      if let defs = json["$defs"] as? [String: Any] {
+        if let request = defs["request"] {
+          scanRequiredAndResult(request, file: schemaURL.lastPathComponent, checkProperties: false)
+        }
+        if let result = defs["result"] {
+          scanRequiredAndResult(result, file: schemaURL.lastPathComponent, checkProperties: true)
+        }
+      }
+    }
+
+    // Verify in the committed control-frame corpus that any request carrying a
+    // forbidden raw-command or retired-authority key is refused (never succeeds).
+    let framesDir = packageRoot().appending(
+      path: "Tests/ArkDeckContractTests/Fixtures/ControlFrames", directoryHint: .isDirectory)
+    let frameFiles = try FileManager.default.contentsOfDirectory(
+      at: framesDir, includingPropertiesForKeys: nil
+    ).filter { $0.pathExtension == "jsonl" }.sorted { $0.path < $1.path }
+    XCTAssertGreaterThan(frameFiles.count, 30, "too few ControlFrames fixtures found")
+    for frameURL in frameFiles {
+      let text = try String(contentsOf: frameURL, encoding: .utf8)
+      for (index, line) in text.split(whereSeparator: \.isNewline).enumerated() {
+        guard let lineData = line.data(using: .utf8),
+          let frame = try JSONSerialization.jsonObject(with: lineData) as? [String: Any],
+          let params = frame["params"] as? [String: Any],
+          params.keys.contains(where: { forbiddenContractKeys.contains($0) })
+        else { continue }
+        XCTAssertEqual(
+          frame["ok"] as? Bool, false,
+          "\(frameURL.lastPathComponent):\(index + 1) succeeded on forbidden request params")
+        XCTAssertNil(
+          frame["result"],
+          "\(frameURL.lastPathComponent):\(index + 1) returned result on forbidden request params")
+        XCTAssertNotNil(
+          frame["error"],
+          "\(frameURL.lastPathComponent):\(index + 1) missing error on forbidden request params")
+      }
+    }
   }
 
   // MARK: - Helpers

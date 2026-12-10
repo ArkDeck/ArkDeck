@@ -178,10 +178,7 @@ package struct FoundationDebugRuntimeProbe: DebugRuntimeProbing {
       throw DeviceProviderError.factsUnavailable(
         "Debug read-only template output is not UTF-8")
     }
-    var disclosure = exactArguments
-    if disclosure.count >= 2, disclosure[0] == "-t" {
-      disclosure[1] = "<redacted-connect-key>"
-    }
+    let disclosure = HDCDeviceArguments.redactedForDisclosure(exactArguments)
     let loweringBytes = Data(
       ([hdc.sha256] + exactArguments).joined(separator: "\u{0}").utf8)
     let loweringSHA256 = SHA256Hex.string(of: loweringBytes)
@@ -209,7 +206,7 @@ package struct FoundationDebugRuntimeProbe: DebugRuntimeProbing {
   }
 
   private func deviceArguments(route: RuntimeTargetHDCRoute, command: [String]) -> [String] {
-    ["-t", route.connectKey] + command
+    HDCDeviceArguments.targeting(connectKey: route.connectKey, command: command)
   }
 
   private func run(

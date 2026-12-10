@@ -215,7 +215,7 @@ package struct FoundationTraceRuntimeProbe: TraceRuntimeProbing {
   }
 
   private func deviceArguments(connectKey: String, command: [String]) -> [String] {
-    ["-t", connectKey] + command
+    HDCDeviceArguments.targeting(connectKey: connectKey, command: command)
   }
 
   private func read(

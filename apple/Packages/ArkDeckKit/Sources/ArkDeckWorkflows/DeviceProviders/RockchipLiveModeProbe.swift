@@ -166,15 +166,17 @@ package struct FoundationRockchipLiveModeProbe: RockchipLiveModeProbing {
     let hdc = try resolve(hdcResolver, providerID: "hdc")
     let receipt = try await read(
       executable: hdc,
-      arguments: [
-        "-t", connectKey, "shell", "param", "get",
-        // The same param the post-flash verifier pins against a published
-        // profile's `runtimeBuildVersion`, which is also the profile's
-        // `firmwareVersion` for the singleton DAYU200 profile. Reading any
-        // other property would produce a fingerprint that cannot match a
-        // published profile on a real device.
-        HDCAllowlistedProperty.fullBuildVersion.rawValue,
-      ])
+      arguments: HDCDeviceArguments.targeting(
+        connectKey: connectKey,
+        command: [
+          "shell", "param", "get",
+          // The same param the post-flash verifier pins against a published
+          // profile's `runtimeBuildVersion`, which is also the profile's
+          // `firmwareVersion` for the singleton DAYU200 profile. Reading any
+          // other property would produce a fingerprint that cannot match a
+          // published profile on a real device.
+          HDCAllowlistedProperty.fullBuildVersion.rawValue,
+        ]))
     guard let text = String(data: receipt.stdout, encoding: .utf8) else {
       throw RockchipLiveModeProbeFailure.notObservable(
         "build property readback is not UTF-8")

@@ -1886,7 +1886,7 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       throw DeviceProviderError.factsUnavailable(
         "\(context.stepID) has no descriptor-bound target connect key")
     }
-    return ["-t", connectKey] + arguments
+    return HDCDeviceArguments.targeting(connectKey: connectKey, command: arguments)
   }
 
   /// `param get <key>` answers either with the bare value or with

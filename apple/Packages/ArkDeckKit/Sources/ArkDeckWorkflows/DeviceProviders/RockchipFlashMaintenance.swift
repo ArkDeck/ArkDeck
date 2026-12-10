@@ -68,7 +68,7 @@ package enum RockchipFlashPartitionVerifier {
       let receipt: (exitStatus: Int32, stdout: Data, stderr: Data, truncated: Bool)
       do {
         receipt = try hdc.dispatch(
-          arguments: ["-t", connectKey, "shell", query],
+          arguments: HDCDeviceArguments.targeting(connectKey: connectKey, command: ["shell", query]),
           timeoutSeconds: remainingSeconds,
           captureBytes: captureBytes)
       } catch {
