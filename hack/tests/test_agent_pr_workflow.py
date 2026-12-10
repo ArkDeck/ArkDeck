@@ -444,16 +444,21 @@ def validate_automatic_check_contract(
         "          - shard: a-c\n"
         "            mode: --skip\n"
         "            pattern: ArkDeckContractTests\\.[D-Z]\n"
-        '            primary: "true"\n'
-        '            run-release-tests: "true"\n'
-        "          - shard: d-l\n"
-        "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[D-L]\n"
         '            primary: "false"\n'
         '            run-release-tests: "false"\n'
-        "          - shard: m-z\n"
+        "          - shard: d-h\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[M-Z]\n"
+        "            pattern: ArkDeckContractTests\\.[D-H]\n"
+        '            primary: "false"\n'
+        '            run-release-tests: "false"\n'
+        "          - shard: i-o\n"
+        "            mode: --filter\n"
+        "            pattern: ArkDeckContractTests\\.[I-O]\n"
+        '            primary: "true"\n'
+        '            run-release-tests: "true"\n'
+        "          - shard: p-z\n"
+        "            mode: --filter\n"
+        "            pattern: ArkDeckContractTests\\.[P-Z]\n"
         '            primary: "false"\n'
         '            run-release-tests: "false"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is

@@ -169,16 +169,21 @@ jobs:
           - shard: a-c
             mode: --skip
             pattern: ArkDeckContractTests\.[D-Z]
-            primary: "true"
-            run-release-tests: "true"
-          - shard: d-l
-            mode: --filter
-            pattern: ArkDeckContractTests\.[D-L]
             primary: "false"
             run-release-tests: "false"
-          - shard: m-z
+          - shard: d-h
             mode: --filter
-            pattern: ArkDeckContractTests\.[M-Z]
+            pattern: ArkDeckContractTests\.[D-H]
+            primary: "false"
+            run-release-tests: "false"
+          - shard: i-o
+            mode: --filter
+            pattern: ArkDeckContractTests\.[I-O]
+            primary: "true"
+            run-release-tests: "true"
+          - shard: p-z
+            mode: --filter
+            pattern: ArkDeckContractTests\.[P-Z]
             primary: "false"
             run-release-tests: "false"
     env:
