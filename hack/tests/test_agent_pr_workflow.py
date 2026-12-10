@@ -441,26 +441,26 @@ def validate_automatic_check_contract(
         "python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py",
         "        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true'\n"
         "        run: python3 hack/release/test_build_macos_release.py\n",
-        "          - shard: a-c\n"
+        "          - shard: a-b\n"
         "            mode: --skip\n"
-        "            pattern: ArkDeckContractTests\\.[D-Z]\n"
+        "            pattern: ArkDeckContractTests\\.[C-Z]\n"
         '            primary: "false"\n'
         '            run-release-tests: "false"\n'
-        "          - shard: d-h\n"
+        "          - shard: c-d\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[D-H]\n"
+        "            pattern: ArkDeckContractTests\\.[C-D]\n"
         '            primary: "false"\n'
         '            run-release-tests: "false"\n'
-        "          - shard: i-o\n"
+        "          - shard: e-n\n"
         "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[I-O]\n"
+        "            pattern: ArkDeckContractTests\\.[E-N]\n"
+        '            primary: "false"\n'
+        '            run-release-tests: "false"\n'
+        "          - shard: o-z\n"
+        "            mode: --filter\n"
+        "            pattern: ArkDeckContractTests\\.[O-Z]\n"
         '            primary: "true"\n'
-        '            run-release-tests: "true"\n'
-        "          - shard: p-z\n"
-        "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[P-Z]\n"
-        '            primary: "false"\n'
-        '            run-release-tests: "false"\n',
+        '            run-release-tests: "true"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is
         # invalidated by SDK inputs that differ between image builds, so a
         # cross-image restore recompiles every C unit. Restore order is exact

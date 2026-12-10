@@ -166,26 +166,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: a-c
+          - shard: a-b
             mode: --skip
-            pattern: ArkDeckContractTests\.[D-Z]
+            pattern: ArkDeckContractTests\.[C-Z]
             primary: "false"
             run-release-tests: "false"
-          - shard: d-h
+          - shard: c-d
             mode: --filter
-            pattern: ArkDeckContractTests\.[D-H]
+            pattern: ArkDeckContractTests\.[C-D]
             primary: "false"
             run-release-tests: "false"
-          - shard: i-o
+          - shard: e-n
             mode: --filter
-            pattern: ArkDeckContractTests\.[I-O]
+            pattern: ArkDeckContractTests\.[E-N]
+            primary: "false"
+            run-release-tests: "false"
+          - shard: o-z
+            mode: --filter
+            pattern: ArkDeckContractTests\.[O-Z]
             primary: "true"
             run-release-tests: "true"
-          - shard: p-z
-            mode: --filter
-            pattern: ArkDeckContractTests\.[P-Z]
-            primary: "false"
-            run-release-tests: "false"
     env:
       CI: "true"
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
