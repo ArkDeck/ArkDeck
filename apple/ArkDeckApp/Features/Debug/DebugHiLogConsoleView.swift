@@ -108,26 +108,57 @@ struct DebugHiLogConsoleView: NSViewRepresentable {
         }
         return
       }
+      let previous = renderedLines
       renderedLines = lines
       let selectedRanges = textView.selectedRanges
 
       let paragraph = NSMutableParagraphStyle()
       paragraph.lineSpacing = 2
 
-      let attributed = NSMutableAttributedString()
-      for (index, line) in lines.enumerated() {
-        let (color, font) = Self.style(for: line)
-        let suffix = index == lines.count - 1 ? "" : "\n"
-        attributed.append(NSAttributedString(
-          string: line + suffix,
+      // Fast incremental append when streaming extends the existing prefix:
+      // O(delta) instead of O(N) full NSLayoutManager relayout per log tick.
+      let isPureAppend = !previous.isEmpty && lines.count > previous.count
+        && previous.indices.allSatisfy({ lines[$0] == previous[$0] })
+      if isPureAppend {
+        let delta = NSMutableAttributedString()
+        let newlineColor = Self.style(for: previous.last ?? "")
+        delta.append(NSAttributedString(
+          string: "\n",
           attributes: [
-            .font: font,
-            .foregroundColor: color,
+            .font: newlineColor.1,
+            .foregroundColor: newlineColor.0,
             .paragraphStyle: paragraph,
           ]))
+        for index in previous.count..<lines.count {
+          let line = lines[index]
+          let (color, font) = Self.style(for: line)
+          let suffix = index == lines.count - 1 ? "" : "\n"
+          delta.append(NSAttributedString(
+            string: line + suffix,
+            attributes: [
+              .font: font,
+              .foregroundColor: color,
+              .paragraphStyle: paragraph,
+            ]))
+        }
+        storage.beginEditing()
+        storage.append(delta)
+        storage.endEditing()
+      } else {
+        let attributed = NSMutableAttributedString()
+        for (index, line) in lines.enumerated() {
+          let (color, font) = Self.style(for: line)
+          let suffix = index == lines.count - 1 ? "" : "\n"
+          attributed.append(NSAttributedString(
+            string: line + suffix,
+            attributes: [
+              .font: font,
+              .foregroundColor: color,
+              .paragraphStyle: paragraph,
+            ]))
+        }
+        storage.setAttributedString(attributed)
       }
-
-      storage.setAttributedString(attributed)
       if !selectedRanges.isEmpty {
         let maxLen = storage.length
         let clamped = selectedRanges.compactMap { value -> NSValue? in

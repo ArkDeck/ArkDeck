@@ -441,20 +441,8 @@ public struct RuntimeCapability: Equatable, Sendable, Codable {
   private static let sha256Length = 64
 
   private static func isFixedFormatUTC(_ value: String) -> Bool {
-    // Exactly "YYYY-MM-DDTHH:MM:SSZ". Fixed width makes lexicographic
-    // comparison chronologically sound, which is all the model needs.
-    guard value.count == 20, value.hasSuffix("Z") else { return false }
-    let characters = Array(value)
-    for (index, character) in characters.enumerated() {
-      switch index {
-      case 4, 7: if character != "-" { return false }
-      case 10: if character != "T" { return false }
-      case 13, 16: if character != ":" { return false }
-      case 19: if character != "Z" { return false }
-      default: if !character.isASCII || !character.isNumber { return false }
-      }
-    }
-    return true
+    // Exactly "YYYY-MM-DDTHH:MM:SSZ" with calendar-valid month/day/time.
+    ISO8601Timestamps.parseCanonicalPlain(value) != nil
   }
 
   private static func isHexDigest(_ value: String) -> Bool {
@@ -490,10 +478,22 @@ public struct RuntimeCapability: Equatable, Sendable, Codable {
         throw RuntimeCapabilityValidationError.malformedOperationReference(scope.reference)
       }
     }
-    if case .stablePhysicalIdentity(let sha256) = targetScope,
-      !Self.isHexDigest(sha256)
-    {
-      throw RuntimeCapabilityValidationError.malformedStableIdentity(sha256)
+    switch targetScope {
+    case .anyTarget:
+      break
+    case .stablePhysicalIdentity(let sha256):
+      if !Self.isHexDigest(sha256) {
+        throw RuntimeCapabilityValidationError.malformedStableIdentity(sha256)
+      }
+    case .workspaceIdentity(let sha256, let expectedWorkspaceRevision, let allowedFileScopesDigest):
+      // Empty `expectedWorkspaceRevision` denotes a standing grant for the tree;
+      // when non-empty it must be a valid lowercase 64-hex SHA-256 digest.
+      if !Self.isHexDigest(sha256)
+        || (!expectedWorkspaceRevision.isEmpty && !Self.isHexDigest(expectedWorkspaceRevision))
+        || !Self.isHexDigest(allowedFileScopesDigest)
+      {
+        throw RuntimeCapabilityValidationError.malformedStableIdentity(sha256)
+      }
     }
     if effectCeiling == .destructive {
       // Historical maintainer-issued envelopes remain decodable. New
@@ -731,10 +731,10 @@ public struct RuntimeDefaultReadOnlyPolicy: Sendable {
     guard effect <= .readOnly else {
       return .deniedEffectRequiresCapability(effect)
     }
-    guard timeoutSeconds <= maximumTimeoutSeconds else {
+    guard timeoutSeconds > 0, timeoutSeconds <= maximumTimeoutSeconds else {
       return .deniedTimeoutAboveLimit(requested: timeoutSeconds, limit: maximumTimeoutSeconds)
     }
-    guard outputByteBudget <= maximumOutputByteBudget else {
+    guard outputByteBudget > 0, outputByteBudget <= maximumOutputByteBudget else {
       return .deniedBudgetAboveLimit(requested: outputByteBudget, limit: maximumOutputByteBudget)
     }
     return .allowed

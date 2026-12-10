@@ -266,7 +266,6 @@ let package = Package(
         "Fixtures/ControlFrames",
         "Fixtures/RetiredDurableFormats",
         "Fixtures/SessionStorage",
-        "Fixtures/Unicode",
       ],
       resources: [
         // Golden resource declaration is owned by TASK-I5-001 (CHG-2026-005). `.copy` preserves

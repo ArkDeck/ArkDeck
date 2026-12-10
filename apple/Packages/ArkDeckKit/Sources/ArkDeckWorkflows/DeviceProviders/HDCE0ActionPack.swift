@@ -77,13 +77,16 @@ public struct HDCHilogCaptureRequest: Sendable, Equatable {
     }
     for filter in filters {
       guard !filter.isEmpty, filter.count <= 200,
+        !filter.hasPrefix("-"),
+        !filter.hasPrefix("/"),
         filter.allSatisfy({ character in
           character.isASCII
             && (character.isLetter || character.isNumber || ":*./_-".contains(character))
         })
       else {
         throw HDCE0RequestError.malformed(
-          field: "filters", detail: "filter tokens are bounded ASCII, no shell fragments")
+          field: "filters",
+          detail: "filter tokens are bounded ASCII, no leading '-'/'/' or shell fragments")
       }
     }
     guard (1024...Self.maximumByteBudget).contains(byteBudget) else {

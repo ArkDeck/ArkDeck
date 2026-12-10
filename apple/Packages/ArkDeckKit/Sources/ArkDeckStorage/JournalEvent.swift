@@ -107,10 +107,26 @@ public struct JournalEvent: Equatable, Sendable {
     return try? JournalCanonicalJSON.decodeWorkflowStep(value)
   }
 
-  package var stepEffect: WorkflowEffect? { workflowStep?.effect }
+  package var stepEffect: WorkflowEffect? {
+    guard kind == .stepIntent else { return nil }
+    if case .object(let stepObj)? = payload["step"],
+      let raw = stepObj.string("effect"),
+      let effect = WorkflowEffect(rawValue: raw)
+    {
+      return effect
+    }
+    return workflowStep?.effect
+  }
 
   package var compensationEffect: WorkflowEffect? {
-    guard kind == .compensationIntent, let value = payload["descriptor"] else { return nil }
+    guard kind == .compensationIntent else { return nil }
+    if case .object(let descObj)? = payload["descriptor"],
+      let raw = descObj.string("effect"),
+      let effect = WorkflowEffect(rawValue: raw)
+    {
+      return effect
+    }
+    guard let value = payload["descriptor"] else { return nil }
     return try? JournalCanonicalJSON.decodeCompensation(value).effect
   }
 
@@ -191,7 +207,7 @@ public struct JournalEvent: Equatable, Sendable {
     schemaVersion: String = Self.schemaVersion
   ) throws -> JournalEvent {
     let argumentsHash = try JournalCanonicalJSON.argumentsHash(step.arguments)
-    var payload: [String: JSONValue] = [
+    let payload: [String: JSONValue] = [
       "step": try JournalCanonicalJSON.value(step),
       "target": target.jsonValue,
     ]
@@ -245,7 +261,7 @@ public struct JournalEvent: Equatable, Sendable {
     bindingRevision: Int?,
     schemaVersion: String = Self.schemaVersion
   ) throws -> JournalEvent {
-    var payload: [String: JSONValue] = [
+    let payload: [String: JSONValue] = [
       "compensationOfStepId": .string(compensationOfStepID),
       "descriptor": try JournalCanonicalJSON.value(descriptor),
       "target": target.jsonValue,
@@ -419,30 +435,57 @@ package struct JournalTarget: Equatable, Sendable {
 }
 
 package enum JournalCanonicalJSON {
+  private static let sharedEncoder = CanonicalJSONEncoders.canonical()
+
+  private static func canUseFastPortableJSON(_ value: JSONValue) -> Bool {
+    switch value {
+    case .null, .bool, .integer, .unsignedInteger, .string:
+      return true
+    case .number:
+      return false
+    case .array(let items):
+      for item in items where !canUseFastPortableJSON(item) { return false }
+      return true
+    case .object(let dict):
+      for (k, v) in dict {
+        if !k.utf8.allSatisfy({ $0 < 0x80 }) || !canUseFastPortableJSON(v) {
+          return false
+        }
+      }
+      return true
+    }
+  }
+
   public static func encode(_ event: JournalEvent) throws -> Data {
-    try encoder.encode(JSONValue.object(event.jsonObject))
+    let root = JSONValue.object(event.jsonObject)
+    if canUseFastPortableJSON(root) {
+      return try PortableCanonicalJSON.canonicalBytes(root)
+    }
+    return try sharedEncoder.encode(root)
   }
 
   public static func argumentsHash(_ arguments: [String: JSONValue]) throws -> String {
-    let digest = SHA256.hash(data: try encoder.encode(arguments))
+    let root = JSONValue.object(arguments)
+    let encoded: Data
+    if canUseFastPortableJSON(root) {
+      encoded = try PortableCanonicalJSON.canonicalBytes(root)
+    } else {
+      encoded = try sharedEncoder.encode(arguments)
+    }
+    let digest = SHA256.hash(data: encoded)
     return SHA256Hex.hexString(digest)
   }
 
   fileprivate static func value<T: Encodable>(_ value: T) throws -> JSONValue {
-    try JSONDecoder().decode(JSONValue.self, from: encoder.encode(value))
+    try ArkDeckCore.StrictJSONDuplicateValidator.parseValue(data: sharedEncoder.encode(value))
   }
 
   package static func decodeWorkflowStep(_ value: JSONValue) throws -> WorkflowStep {
-    try WorkflowStepDecoder.decodeCoreOrProviderStep(encoder.encode(value))
+    try WorkflowStepDecoder.decodeCoreOrProviderStep(from: value)
   }
 
   package static func decodeCompensation(_ value: JSONValue) throws -> CompensationDescriptor {
-    try JSONDecoder().decode(CompensationDescriptor.self, from: encoder.encode(value))
-  }
-
-  private static var encoder: JSONEncoder {
-    let encoder = CanonicalJSONEncoders.canonical()
-    return encoder
+    try WorkflowStepDecoder.decodeCompensation(from: value)
   }
 }
 
@@ -451,18 +494,17 @@ package enum JournalEventCodec {
     try JournalCanonicalJSON.encode(event)
   }
 
-  // JSONDecoder is Sendable and this instance's configuration never changes,
-  // so one shared instance serves the whole hot replay loop.
-  private static let sharedDecoder = JSONDecoder()
-
   public static func decode(_ data: Data) throws -> JournalEvent {
-    var duplicateValidator = StrictJSONDuplicateValidator(data: data)
-    try duplicateValidator.validate()
     let rootValue: JSONValue
     do {
-      rootValue = try sharedDecoder.decode(JSONValue.self, from: data)
-    } catch {
-      throw JournalEventValidationError.malformedEnvelope("invalid JSON: \(error)")
+      rootValue = try ArkDeckCore.StrictJSONDuplicateValidator.parseValue(data: data)
+    } catch let error as ArkDeckCore.StrictJSONError {
+      switch error {
+      case .duplicateMemberName(let path):
+        throw StrictJSONError.duplicateMemberName(path: path)
+      case .malformed(let reason):
+        throw StrictJSONError.malformed(reason)
+      }
     }
     guard case .object(let object) = rootValue else {
       throw JournalEventValidationError.malformedEnvelope("event must be an object")

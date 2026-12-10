@@ -152,7 +152,8 @@ struct RuntimeRecoveryService {
     // and a Runtime capability (DEC-016). Without a campaign an unknown older
     // than four hours stays exactly where it was.
     var campaignAuthorizedBeyondBudget: String?
-    if now.timeIntervalSince(started) >= 4 * 60 * 60 {
+    let elapsedSinceStart = now.timeIntervalSince(started)
+    if elapsedSinceStart < 0 || elapsedSinceStart >= 4 * 60 * 60 {
       guard let campaign = hardwareAcceptanceCampaign else {
         throw RuntimeCompleteOverwriteRecoveryError.blocked(
           "completeOverwriteRecovery.sharedFourHourBudgetExpired")
@@ -190,10 +191,19 @@ struct RuntimeRecoveryService {
     epochs: [SupersedingRecoveryEpoch]
   ) async throws -> [SupersededRecoveryIntent] {
     let jobsRoot = stateDirectory.appending(path: "jobs", directoryHint: .isDirectory)
-    let directories =
-      (try? FileManager.default.contentsOfDirectory(
-        at: jobsRoot, includingPropertiesForKeys: nil,
-        options: [.skipsHiddenFiles])) ?? []
+    let directories: [URL]
+    if FileManager.default.fileExists(atPath: jobsRoot.path) {
+      do {
+        directories = try FileManager.default.contentsOfDirectory(
+          at: jobsRoot, includingPropertiesForKeys: nil,
+          options: [.skipsHiddenFiles])
+      } catch {
+        throw RuntimeCompleteOverwriteRecoveryError.blocked(
+          "completeOverwriteRecovery.jobsDirectoryUnreadable: \(error)")
+      }
+    } else {
+      directories = []
+    }
     var unresolved: [SupersededRecoveryIntent] = []
     var journalDestructiveJobIDs: Set<String> = []
     for directory in directories.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -262,7 +272,7 @@ struct RuntimeRecoveryService {
           record.operationReference),
           stepID == "flash-partitions", !profile.isEmpty,
           let partitions, !partitions.isEmpty,
-          replay.events.contains(where: {
+          let intentEvent = replay.events.first(where: {
             $0.kind == .stepIntent && $0.eventID == intentEventID
               && $0.stepID == stepID && $0.stepEffect == .destructive
           })
@@ -270,12 +280,22 @@ struct RuntimeRecoveryService {
           throw RuntimeCompleteOverwriteRecoveryError.blocked(
             "completeOverwriteRecovery.unboundedHistoricalIntent")
         }
+        let observedAtUTC: String = {
+          if let finished = record.finishedAtUTC,
+            let finishedDate = ISO8601Timestamps.parse(finished),
+            let intentDate = ISO8601Timestamps.parse(intentEvent.timestamp),
+            finishedDate >= intentDate
+          {
+            return finished
+          }
+          return intentEvent.timestamp
+        }()
         unresolved.append(
           SupersededRecoveryIntent(
             jobID: record.jobID, intentEventID: intentEventID,
             operationReference: record.operationReference,
             profileReference: profile,
-            observedAtUTC: record.finishedAtUTC ?? record.createdAtUTC,
+            observedAtUTC: observedAtUTC,
             possibleEffects: partitions.map { "partition:\($0)" }))
       }
     }

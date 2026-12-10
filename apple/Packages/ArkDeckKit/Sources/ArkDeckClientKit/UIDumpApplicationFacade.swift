@@ -6,6 +6,7 @@
 
 import ArkDeckCore
 import CryptoKit
+import Darwin
 import Foundation
 
 public enum UIDumpRuntimeAvailability: Sendable, Equatable {
@@ -396,8 +397,221 @@ public struct ViewerCapture: Sendable, Equatable {
   /// What this capture cost to produce. `nil` for a capture that was not
   /// measured — a fixture, or a decode in a test — so the UI can say "not
   /// measured" instead of reporting a fabricated zero.
+  fileprivate final class HitTestCacheBox: @unchecked Sendable {
+    struct FlatEntry {
+      let x: Double
+      let y: Double
+      let right: Double
+      let bottom: Double
+      let node: ViewerNode
+    }
+
+    struct SpatialIndex {
+      static let gridDim = 16
+      let entries: [FlatEntry]
+      let width: Double
+      let height: Double
+      let invCellW: Double
+      let invCellH: Double
+      let cells: [[Int32]]
+
+      init(entries: [FlatEntry], width: Double, height: Double) {
+        self.entries = entries
+        self.width = width
+        self.height = height
+        self.invCellW = width > 0 ? Double(Self.gridDim) / width : 0
+        self.invCellH = height > 0 ? Double(Self.gridDim) / height : 0
+        var buckets = Array(repeating: [Int32](), count: Self.gridDim * Self.gridDim)
+        if width > 0, height > 0 {
+          let maxCell = Self.gridDim - 1
+          for idx in entries.indices {
+            let e = entries[idx]
+            let minX = max(0, min(maxCell, Int(e.x * invCellW)))
+            let maxX = max(0, min(maxCell, Int(e.right * invCellW)))
+            let minY = max(0, min(maxCell, Int(e.y * invCellH)))
+            let maxY = max(0, min(maxCell, Int(e.bottom * invCellH)))
+            let i32 = Int32(idx)
+            var cy = minY
+            while cy <= maxY {
+              let rowBase = cy * Self.gridDim
+              var cx = minX
+              while cx <= maxX {
+                buckets[rowBase + cx].append(i32)
+                cx += 1
+              }
+              cy += 1
+            }
+          }
+        }
+        self.cells = buckets
+      }
+
+      func hitTest(x: Double, y: Double) -> ViewerNode? {
+        guard x.isFinite, y.isFinite, x >= 0, y >= 0, x <= width, y <= height, !entries.isEmpty else {
+          return nil
+        }
+        let maxCell = Self.gridDim - 1
+        let cx = max(0, min(maxCell, Int(x * invCellW)))
+        let cy = max(0, min(maxCell, Int(y * invCellH)))
+        let bucket = cells[cy * Self.gridDim + cx]
+        var idx = bucket.count - 1
+        while idx >= 0 {
+          let entry = entries[Int(bucket[idx])]
+          if x >= entry.x && y >= entry.y && x <= entry.right && y <= entry.bottom {
+            return entry.node
+          }
+          idx -= 1
+        }
+        return nil
+      }
+    }
+
+    struct SearchIndex {
+      let buffer: [UInt8]
+      let nodeEndOffsets: [Int]
+
+      init(nodes: [ViewerNode]) {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(nodes.count * 32)
+        var ends: [Int] = []
+        ends.reserveCapacity(nodes.count)
+
+        @inline(__always) func appendLowerASCII(_ s: String) {
+          let wrote = s.utf8.withContiguousStorageIfAvailable { buf -> Bool in
+            let count = buf.count
+            var i = 0
+            while i < count {
+              let b = buf[i]
+              bytes.append((b >= 0x41 && b <= 0x5A) ? b + 32 : b)
+              i += 1
+            }
+            return true
+          }
+          if wrote == nil {
+            for b in s.utf8 {
+              bytes.append((b >= 0x41 && b <= 0x5A) ? b + 32 : b)
+            }
+          }
+        }
+
+        for node in nodes {
+          appendLowerASCII(node.type)
+          if let text = node.text {
+            bytes.append(0x20)
+            appendLowerASCII(text)
+          }
+          if let deviceID = node.deviceID {
+            bytes.append(0x20)
+            appendLowerASCII(deviceID)
+          }
+          if let inspectorID = node.inspectorID {
+            bytes.append(0x20)
+            appendLowerASCII(inspectorID)
+          }
+          bytes.append(0x00)
+          ends.append(bytes.count)
+        }
+        self.buffer = bytes
+        self.nodeEndOffsets = ends
+      }
+
+      func matchingNodeIndices(asciiNeedle needle: [UInt8]) -> [Int] {
+        guard !needle.isEmpty, !buffer.isEmpty else { return [] }
+        var matched: [Int] = []
+        let total = buffer.count
+        let needleLen = needle.count
+        let nodeCount = nodeEndOffsets.count
+        buffer.withUnsafeBytes { hayRaw in
+          needle.withUnsafeBytes { needleRaw in
+            guard let hayBase = hayRaw.baseAddress, let needleBase = needleRaw.baseAddress else {
+              return
+            }
+            var pos = 0
+            var nodeIdx = 0
+            while pos + needleLen <= total {
+              guard let found = Darwin.memmem(hayBase + pos, total - pos, needleBase, needleLen) else {
+                break
+              }
+              let hitOffset = UnsafeRawPointer(found) - hayBase
+              // Binary search for the node owning `hitOffset` within `nodeIdx..<nodeCount`.
+              var lo = nodeIdx
+              var hi = nodeCount - 1
+              while lo < hi {
+                let mid = (lo + hi) >> 1
+                if nodeEndOffsets[mid] <= hitOffset {
+                  lo = mid + 1
+                } else {
+                  hi = mid
+                }
+              }
+              nodeIdx = lo
+              matched.append(nodeIdx)
+              // Skip directly past this node's NUL terminator so each node matches at most once.
+              pos = nodeEndOffsets[nodeIdx]
+              nodeIdx += 1
+            }
+          }
+        }
+        return matched
+      }
+    }
+
+    private let lock = NSLock()
+    private var indicesByRoot: [String: SpatialIndex] = [:]
+    private var cachedSearchIndex: SearchIndex?
+
+    func searchIndex(build: () -> SearchIndex) -> SearchIndex {
+      lock.lock()
+      if let cached = cachedSearchIndex {
+        lock.unlock()
+        return cached
+      }
+      lock.unlock()
+      let built = build()
+      lock.lock()
+      if let existing = cachedSearchIndex {
+        lock.unlock()
+        return existing
+      }
+      cachedSearchIndex = built
+      lock.unlock()
+      return built
+    }
+
+    func spatialIndex(for rootKey: String, build: () -> SpatialIndex) -> SpatialIndex {
+      lock.lock()
+      if let cached = indicesByRoot[rootKey] {
+        lock.unlock()
+        return cached
+      }
+      lock.unlock()
+      let built = build()
+      lock.lock()
+      if let existing = indicesByRoot[rootKey] {
+        lock.unlock()
+        return existing
+      }
+      indicesByRoot[rootKey] = built
+      lock.unlock()
+      return built
+    }
+  }
+
   public let metrics: ViewerCaptureMetrics?
   private let nodeIndex: [String: ViewerNode]
+  private let hitTestCache = HitTestCacheBox()
+
+  public static func == (lhs: ViewerCapture, rhs: ViewerCapture) -> Bool {
+    lhs.screenshotData == rhs.screenshotData
+      && lhs.screenshotWidth == rhs.screenshotWidth
+      && lhs.screenshotHeight == rhs.screenshotHeight
+      && lhs.roots == rhs.roots
+      && lhs.nodes == rhs.nodes
+      && lhs.rawDumpDocument == rhs.rawDumpDocument
+      && lhs.identity == rhs.identity
+      && lhs.coordinatesAreVerified == rhs.coordinatesAreVerified
+      && lhs.metrics == rhs.metrics
+  }
 
   public init(
     screenshotData: Data,
@@ -422,10 +636,98 @@ public struct ViewerCapture: Sendable, Equatable {
     // A capture is immutable. Build its lookup table exactly once so Viewer
     // rendering never turns a large device tree into repeated linear scans.
     var index: [String: ViewerNode] = [:]
+    index.reserveCapacity(nodes.count)
     for node in nodes where index[node.identity] == nil {
       index[node.identity] = node
     }
     self.nodeIndex = index
+  }
+
+  /// Cached flat paint-ordered hit-test entries for the given root (or full capture).
+  /// Pre-order DFS sorted stably by `(finiteZ, childOrder)` is order-isomorphic to
+  /// `isPaintedBehind`, propagates ancestor visibility and clipping rectangles in a
+  /// single O(N) pass, and lets pointer hit-testing reverse-scan contiguous memory.
+  fileprivate func spatialHitIndex(rootIdentity: String?) -> HitTestCacheBox.SpatialIndex {
+    let key = rootIdentity ?? ""
+    return hitTestCache.spatialIndex(for: key) {
+      let w = Double(screenshotWidth)
+      let h = Double(screenshotHeight)
+      guard coordinatesAreVerified, screenshotWidth > 0, screenshotHeight > 0,
+        let viewport = ViewerBounds(x: 0, y: 0, width: w, height: h)
+      else { return HitTestCacheBox.SpatialIndex(entries: [], width: 0, height: 0) }
+
+      let startRoots: [String]
+      if let rootIdentity, !rootIdentity.isEmpty {
+        startRoots = nodeIndex[rootIdentity] == nil ? [] : [rootIdentity]
+      } else {
+        startRoots = self.roots
+      }
+
+      var result: [HitTestCacheBox.FlatEntry] = []
+      result.reserveCapacity(min(nodes.count, 4096))
+      var visited: Set<String> = []
+      visited.reserveCapacity(nodes.count)
+
+      func finiteZ(_ v: Double?) -> Double {
+        guard let v, v.isFinite else { return 0 }
+        return v
+      }
+
+      func orderedChildren(_ ids: [String]) -> [String] {
+        guard ids.count > 1 else { return ids }
+        var hasCustomZ = false
+        for id in ids {
+          if let z = nodeIndex[id]?.zIndex, z.isFinite, z != 0 {
+            hasCustomZ = true
+            break
+          }
+        }
+        guard hasCustomZ else { return ids }
+        return ids.enumerated().sorted { lhs, rhs in
+          let lz = finiteZ(nodeIndex[lhs.element]?.zIndex)
+          let rz = finiteZ(nodeIndex[rhs.element]?.zIndex)
+          if lz != rz { return lz < rz }
+          return lhs.offset < rhs.offset
+        }.map(\.element)
+      }
+
+      // Iterative pre-order DFS (immune to deep-tree stack overflow)
+      var stack: [(id: String, clip: ViewerBounds)] = []
+      stack.reserveCapacity(64)
+      for rootID in orderedChildren(startRoots).reversed() {
+        stack.append((rootID, viewport))
+      }
+      while let frame = stack.popLast() {
+        guard visited.insert(frame.id).inserted,
+          let node = nodeIndex[frame.id],
+          node.visible
+        else { continue }
+
+        let clippedBounds: ViewerBounds? = node.bounds.flatMap { $0.intersection(frame.clip) }
+        if node.acceptsPointerHit, let clipped = clippedBounds, clipped.width > 0, clipped.height > 0 {
+          result.append(
+            HitTestCacheBox.FlatEntry(
+              x: clipped.x, y: clipped.y,
+              right: clipped.x + clipped.width,
+              bottom: clipped.y + clipped.height,
+              node: node))
+        }
+
+        let childClip: ViewerBounds?
+        if node.clipsChildren {
+          childClip = clippedBounds
+        } else {
+          childClip = frame.clip
+        }
+        if let nextClip = childClip, !node.children.isEmpty {
+          let kids = orderedChildren(node.children)
+          for kid in kids.reversed() {
+            stack.append((kid, nextClip))
+          }
+        }
+      }
+      return HitTestCacheBox.SpatialIndex(entries: result, width: w, height: h)
+    }
   }
 
   public func node(identity: String) -> ViewerNode? {
@@ -482,36 +784,43 @@ public struct ViewerCapture: Sendable, Equatable {
 
     var included: Set<String> = []
     if !normalizedQuery.isEmpty {
-      let matches = Set(
-        searchMatches(rootIdentity: rootIdentity, query: normalizedQuery).map(\.identity))
+      let matches = searchMatches(rootIdentity: rootIdentity, query: normalizedQuery)
       guard !matches.isEmpty else { return [] }
-      included = matches
+      included.reserveCapacity(matches.count * 2)
       for match in matches {
-        var cursor = nodeIndex[match]?.parentIdentity
-        var visited: Set<String> = []
+        included.insert(match.identity)
+      }
+      for match in matches {
+        var cursor = match.parentIdentity
         while let value = cursor,
-          visited.insert(value).inserted,
+          included.insert(value).inserted,
           let node = nodeIndex[value]
         {
-          included.insert(value)
           cursor = node.parentIdentity
         }
       }
     }
 
     var rows: [ViewerNode] = []
+    rows.reserveCapacity(normalizedQuery.isEmpty ? min(nodes.count, 1024) : included.count)
     var visited: Set<String> = []
-    func visit(_ identity: String) {
+    visited.reserveCapacity(normalizedQuery.isEmpty ? min(nodes.count, 1024) : included.count)
+    // Iterative DFS prevents stack overflow on deep device trees and avoids closure overhead.
+    var stack: [String] = []
+    stack.reserveCapacity(64)
+    for r in roots.reversed() { stack.append(r) }
+    while let identity = stack.popLast() {
       guard visited.insert(identity).inserted,
         let node = nodeIndex[identity],
         normalizedQuery.isEmpty || included.contains(identity)
-      else { return }
+      else { continue }
       rows.append(node)
-      if !normalizedQuery.isEmpty || expandedNodeIdentities.contains(identity) {
-        node.children.forEach(visit)
+      if (!normalizedQuery.isEmpty || expandedNodeIdentities.contains(identity)), !node.children.isEmpty {
+        for child in node.children.reversed() {
+          stack.append(child)
+        }
       }
     }
-    roots.forEach(visit)
     return rows
   }
 
@@ -521,13 +830,61 @@ public struct ViewerCapture: Sendable, Equatable {
   public func searchMatches(rootIdentity: String?, query: String) -> [ViewerNode] {
     let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     guard !normalizedQuery.isEmpty else { return [] }
-    return subtreeNodes(rootIdentity: rootIdentity).filter { node in
-      [node.type, node.text, node.deviceID, node.inspectorID]
-        .compactMap { $0 }
-        .joined(separator: " ")
-        .lowercased()
-        .contains(normalizedQuery)
+
+    // Fast path: flat lowercased UTF-8 search index scanned by libSystem's SIMD
+    // `memmem`. NUL-separated per-node records guarantee zero cross-node bleed
+    // while matching type, text, deviceID, inspectorID, and space-joined pairs.
+    let isSimpleASCII = normalizedQuery.utf8.allSatisfy { $0 > 0 && $0 < 0x80 }
+    if isSimpleASCII {
+      let needle = Array(normalizedQuery.utf8)
+      let index = hitTestCache.searchIndex { HitTestCacheBox.SearchIndex(nodes: nodes) }
+      let hitIndices = index.matchingNodeIndices(asciiNeedle: needle)
+      guard !hitIndices.isEmpty else { return [] }
+      if let rootIdentity, !rootIdentity.isEmpty {
+        guard nodeIndex[rootIdentity] != nil else { return [] }
+        var included: Set<String> = []
+        var pending = [rootIdentity]
+        while let id = pending.popLast(), included.insert(id).inserted {
+          pending.append(contentsOf: nodeIndex[id]?.children ?? [])
+        }
+        var filtered: [ViewerNode] = []
+        filtered.reserveCapacity(hitIndices.count)
+        for idx in hitIndices {
+          let node = nodes[idx]
+          if included.contains(node.identity) {
+            filtered.append(node)
+          }
+        }
+        return filtered
+      }
+      var result: [ViewerNode] = []
+      result.reserveCapacity(hitIndices.count)
+      for idx in hitIndices {
+        result.append(nodes[idx])
+      }
+      return result
     }
+
+    let hasSpace = normalizedQuery.contains(" ")
+    let targetNodes = subtreeNodes(rootIdentity: rootIdentity)
+    var matches: [ViewerNode] = []
+    for node in targetNodes {
+      if node.type.range(of: normalizedQuery, options: .caseInsensitive) != nil
+        || (node.text?.range(of: normalizedQuery, options: .caseInsensitive) != nil)
+        || (node.deviceID?.range(of: normalizedQuery, options: .caseInsensitive) != nil)
+        || (node.inspectorID?.range(of: normalizedQuery, options: .caseInsensitive) != nil)
+      {
+        matches.append(node)
+      } else if hasSpace {
+        let combined = [node.type, node.text, node.deviceID, node.inspectorID]
+          .compactMap { $0 }
+          .joined(separator: " ")
+        if combined.range(of: normalizedQuery, options: .caseInsensitive) != nil {
+          matches.append(node)
+        }
+      }
+    }
+    return matches
   }
 
   /// The screenshot overlay only needs the selected root's subtree. This
@@ -625,9 +982,10 @@ public enum ViewerCaptureFailure: Error, Sendable, Equatable {
 /// original node JSON document for the Raw dump inspector.
 public enum ViewerCaptureParser {
   private struct ProvisionalNode {
-    let path: [Int]
-    let parentPath: [Int]?
-    let childPaths: [[Int]]
+    let pathText: String
+    let depth: Int
+    let parentIndex: Int?
+    var childIndices: [Int]
     let sourceID: String?
     let type: String
     let text: String?
@@ -661,53 +1019,66 @@ public enum ViewerCaptureParser {
     }
     let document = componentRoots(of: root)
     var provisional: [ProvisionalNode] = []
+    provisional.reserveCapacity(256)
     for (index, component) in document.roots.enumerated() {
-      try appendNode(component, path: [index], parentPath: nil, into: &provisional)
+      try appendNode(component, rootPathText: String(index), into: &provisional)
     }
 
-    let identifiers = Dictionary(grouping: provisional.compactMap(\.sourceID), by: { $0 })
-      .mapValues(\.count)
-    var identityByPath: [[Int]: String] = [:]
+    var identifierCounts: [String: Int] = [:]
+    identifierCounts.reserveCapacity(provisional.count)
     for item in provisional {
-      let pathText = item.path.map(String.init).joined(separator: ".")
-      if let sourceID = item.sourceID, identifiers[sourceID] == 1 {
-        identityByPath[item.path] = "device:\(sourceID)"
-      } else {
-        identityByPath[item.path] = "path:\(pathText)"
+      if let sid = item.sourceID {
+        identifierCounts[sid, default: 0] += 1
       }
     }
-    let nodes = provisional.compactMap { item -> ViewerNode? in
-      guard let nodeIdentity = identityByPath[item.path] else { return nil }
-      return ViewerNode(
-        identity: nodeIdentity,
-        deviceID: item.sourceID,
-        parentIdentity: item.parentPath.flatMap { identityByPath[$0] },
-        children: item.childPaths.compactMap { identityByPath[$0] },
-        type: item.type,
-        text: item.text,
-        inspectorID: item.inspectorID,
-        bounds: item.bounds,
-        visible: item.visible,
-        enabled: item.enabled,
-        clickable: item.clickable,
-        focusable: item.focusable,
-        focused: item.focused,
-        clipsChildren: item.clipsChildren,
-        hitTestBehavior: item.hitTestBehavior,
-        zIndex: item.zIndex,
-        depth: max(0, item.path.count - 1),
-        rawFields: item.rawFields)
+    var identityByIndex: [String] = []
+    identityByIndex.reserveCapacity(provisional.count)
+    for item in provisional {
+      if let sourceID = item.sourceID, identifierCounts[sourceID] == 1 {
+        identityByIndex.append("device:\(sourceID)")
+      } else {
+        identityByIndex.append("path:\(item.pathText)")
+      }
+    }
+    var nodes: [ViewerNode] = []
+    nodes.reserveCapacity(provisional.count)
+    for idx in provisional.indices {
+      let item = provisional[idx]
+      nodes.append(
+        ViewerNode(
+          identity: identityByIndex[idx],
+          deviceID: item.sourceID,
+          parentIdentity: item.parentIndex.map { identityByIndex[$0] },
+          children: item.childIndices.map { identityByIndex[$0] },
+          type: item.type,
+          text: item.text,
+          inspectorID: item.inspectorID,
+          bounds: item.bounds,
+          visible: item.visible,
+          enabled: item.enabled,
+          clickable: item.clickable,
+          focusable: item.focusable,
+          focused: item.focused,
+          clipsChildren: item.clipsChildren,
+          hitTestBehavior: item.hitTestBehavior,
+          zIndex: item.zIndex,
+          depth: item.depth,
+          rawFields: item.rawFields))
     }
     guard !nodes.isEmpty else { throw ViewerCaptureFailure.invalidTree }
     let roots = nodes.filter { $0.parentIdentity == nil }.map(\.identity)
     guard !roots.isEmpty else { throw ViewerCaptureFailure.invalidTree }
+    let screenshotW = Double(screenshot.width)
+    let screenshotH = Double(screenshot.height)
     let coordinatesAreVerified = document.bounds.map { bounds in
       bounds.x == 0 && bounds.y == 0
-        && Int(bounds.width) == screenshot.width && Int(bounds.height) == screenshot.height
+        && bounds.width.rounded(.towardZero) == screenshotW
+        && bounds.height.rounded(.towardZero) == screenshotH
     } ?? nodes.contains { node in
       guard node.parentIdentity == nil, let bounds = node.bounds else { return false }
       return bounds.x == 0 && bounds.y == 0
-        && Int(bounds.width) == screenshot.width && Int(bounds.height) == screenshot.height
+        && bounds.width.rounded(.towardZero) == screenshotW
+        && bounds.height.rounded(.towardZero) == screenshotH
     }
     return ViewerCapture(
       screenshotData: screenshotData,
@@ -757,79 +1128,225 @@ public enum ViewerCaptureParser {
     return ([current], documentBounds)
   }
 
+  private static let maximumTreeDepth = 512
+
   private static func appendNode(
-    _ object: [String: Any],
-    path: [Int],
-    parentPath: [Int]?,
+    _ rootObject: [String: Any],
+    rootPathText: String,
     into items: inout [ProvisionalNode]
   ) throws {
-    let attributes = object["attributes"] as? [String: Any] ?? object
-    // Retain every field owned by this component, including provider-specific
-    // fields Viewer does not model, but never duplicate its descendant tree in
-    // Raw dump. Besides being the wrong inspection scope, serializing every
-    // subtree once per node makes a large capture grow quadratically in memory.
-    var componentFields = object
-    componentFields.removeValue(forKey: "children")
-    guard
-      let rawFields = try? JSONSerialization.data(
-        withJSONObject: componentFields, options: [.sortedKeys])
-    else { throw ViewerCaptureFailure.invalidTree }
-    let childObjects: [[String: Any]]
-    if let children = object["children"] {
-      guard let values = children as? [[String: Any]] else { throw ViewerCaptureFailure.invalidTree }
-      childObjects = values
-    } else {
-      childObjects = []
-    }
-    let childPaths = childObjects.indices.map { path + [$0] }
-    // `accessibilityId` first. On a real ArkUI dump `id` is the developer's
-    // own `.id()` attribute and is empty on almost every node, while
-    // `accessibilityId` is the framework's per-node identifier and is the
-    // number a person cross-references against the platform's own inspector
-    // output. Reading `id` first meant every node fell back to a synthesized
-    // path identity and the whole tree showed "#—".
-    let sourceID = string(attributes["accessibilityId"])
-      ?? string(attributes["id"])
-      ?? string(attributes["nodeId"])
-      ?? string(attributes["componentId"])
-    let type = string(attributes["type"])
-      ?? string(attributes["componentType"])
-      ?? string(attributes["class"])
-      ?? "Unknown"
-    items.append(
-      ProvisionalNode(
-        path: path,
-        parentPath: parentPath,
-        childPaths: childPaths,
-        sourceID: sourceID,
-        type: type,
-        text: string(attributes["text"]),
-        inspectorID: string(attributes["inspectorId"]),
-        bounds: bounds(attributes["bounds"] ?? object["bounds"]),
-        visible: bool(attributes["visible"]) ?? true,
-        enabled: bool(attributes["enabled"]),
-        clickable: bool(attributes["clickable"]),
-        focusable: bool(attributes["focusable"]),
-        focused: bool(attributes["focused"]),
-        clipsChildren: bool(attributes["clip"]) ?? false,
-        hitTestBehavior: string(attributes["hitTestBehavior"]),
-        zIndex: number(attributes["zIndex"] ?? attributes["zOrder"]),
-        rawFields: rawFields))
-    for (index, child) in childObjects.enumerated() {
-      try appendNode(child, path: path + [index], parentPath: path, into: &items)
+    // Iterative DFS with explicit depth cap prevents stack overflow on deeply
+    // nested untrusted device dumps. Uses flat integer parent/child indices
+    // instead of allocating and hashing `[Int]` paths for every node.
+    var stack: [(object: [String: Any], pathText: String, depth: Int, parentIndex: Int?)] = [
+      (rootObject, rootPathText, 0, nil)
+    ]
+    stack.reserveCapacity(64)
+    var jsonBuf: [UInt8] = []
+    jsonBuf.reserveCapacity(512)
+    while let frame = stack.popLast() {
+      guard frame.depth < maximumTreeDepth else {
+        throw ViewerCaptureFailure.invalidTree
+      }
+      let object = frame.object
+      let attributes = object["attributes"] as? [String: Any] ?? object
+      jsonBuf.removeAll(keepingCapacity: true)
+      guard serializeComponentFields(object, into: &jsonBuf) else {
+        throw ViewerCaptureFailure.invalidTree
+      }
+      let rawFields = Data(jsonBuf)
+      let childObjects: [[String: Any]]
+      if let children = object["children"] {
+        guard let values = children as? [[String: Any]] else { throw ViewerCaptureFailure.invalidTree }
+        childObjects = values
+      } else {
+        childObjects = []
+      }
+      let sourceID = string(attributes["accessibilityId"])
+        ?? string(attributes["id"])
+        ?? string(attributes["nodeId"])
+        ?? string(attributes["componentId"])
+      let type = string(attributes["type"])
+        ?? string(attributes["componentType"])
+        ?? string(attributes["class"])
+        ?? "Unknown"
+      let myIndex = items.count
+      if let parentIndex = frame.parentIndex {
+        items[parentIndex].childIndices.append(myIndex)
+      }
+      items.append(
+        ProvisionalNode(
+          pathText: frame.pathText,
+          depth: frame.depth,
+          parentIndex: frame.parentIndex,
+          childIndices: [],
+          sourceID: sourceID,
+          type: type,
+          text: string(attributes["text"]),
+          inspectorID: string(attributes["inspectorId"]),
+          bounds: bounds(attributes["bounds"] ?? object["bounds"]),
+          visible: bool(attributes["visible"]) ?? true,
+          enabled: bool(attributes["enabled"]),
+          clickable: bool(attributes["clickable"]),
+          focusable: bool(attributes["focusable"]),
+          focused: bool(attributes["focused"]),
+          clipsChildren: bool(attributes["clip"]) ?? false,
+          hitTestBehavior: string(attributes["hitTestBehavior"]),
+          zIndex: number(attributes["zIndex"] ?? attributes["zOrder"]),
+          rawFields: rawFields))
+      let childDepth = frame.depth + 1
+      for index in childObjects.indices.reversed() {
+        stack.append((childObjects[index], "\(frame.pathText).\(index)", childDepth, myIndex))
+      }
     }
   }
 
+  /// Pure-Swift JSON serializer for per-node `rawFields` excluding `"children"`.
+  /// Eliminates thousands of Objective-C `JSONSerialization.data` round-trips
+  /// while producing valid sorted-key UTF-8 JSON.
+  private static func serializeComponentFields(
+    _ object: [String: Any],
+    into out: inout [UInt8]
+  ) -> Bool {
+    out.append(0x7B)  // '{'
+    var keys: [String] = []
+    keys.reserveCapacity(object.count)
+    for k in object.keys where k != "children" { keys.append(k) }
+    keys.sort()
+    var first = true
+    for key in keys {
+      guard let val = object[key] else { continue }
+      if !first { out.append(0x2C) }
+      first = false
+      appendJSONString(key, into: &out)
+      out.append(0x3A)  // ':'
+      if !appendJSONAny(val, into: &out) { return false }
+    }
+    out.append(0x7D)  // '}'
+    return true
+  }
+
+  private static let cfBooleanClass: AnyClass = type(of: NSNumber(value: true))
+
+  private static func appendJSONAny(_ value: Any, into out: inout [UInt8]) -> Bool {
+    switch value {
+    case let s as String:
+      appendJSONString(s, into: &out)
+      return true
+    case is NSNull:
+      out.append(contentsOf: [0x6E, 0x75, 0x6C, 0x6C])  // null
+      return true
+    case let n as NSNumber:
+      if type(of: n) === cfBooleanClass {
+        if n.boolValue {
+          out.append(contentsOf: [0x74, 0x72, 0x75, 0x65])
+        } else {
+          out.append(contentsOf: [0x66, 0x61, 0x6C, 0x73, 0x65])
+        }
+        return true
+      }
+      let d = n.doubleValue
+      guard d.isFinite else { return false }
+      out.append(contentsOf: n.stringValue.utf8)
+      return true
+    case let dict as [String: Any]:
+      out.append(0x7B)
+      let sortedKeys = dict.keys.sorted()
+      for (i, k) in sortedKeys.enumerated() {
+        if i > 0 { out.append(0x2C) }
+        appendJSONString(k, into: &out)
+        out.append(0x3A)
+        if !appendJSONAny(dict[k]!, into: &out) { return false }
+      }
+      out.append(0x7D)
+      return true
+    case let arr as [Any]:
+      out.append(0x5B)
+      for (i, item) in arr.enumerated() {
+        if i > 0 { out.append(0x2C) }
+        if !appendJSONAny(item, into: &out) { return false }
+      }
+      out.append(0x5D)
+      return true
+    default:
+      return false
+    }
+  }
+
+  private static func appendJSONString(_ s: String, into out: inout [UInt8]) {
+    out.append(0x22)
+    let hex: [UInt8] = [
+      0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37,
+      0x38, 0x39, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66,
+    ]
+    let wroteContiguous = s.utf8.withContiguousStorageIfAvailable { buf -> Bool in
+      var runStart = 0
+      let count = buf.count
+      var i = 0
+      while i < count {
+        let b = buf[i]
+        if b < 0x20 || b == 0x22 || b == 0x5C {
+          if i > runStart {
+            out.append(contentsOf: buf[runStart..<i])
+          }
+          switch b {
+          case 0x22: out.append(contentsOf: [0x5C, 0x22])
+          case 0x5C: out.append(contentsOf: [0x5C, 0x5C])
+          case 0x08: out.append(contentsOf: [0x5C, 0x62])
+          case 0x0C: out.append(contentsOf: [0x5C, 0x66])
+          case 0x0A: out.append(contentsOf: [0x5C, 0x6E])
+          case 0x0D: out.append(contentsOf: [0x5C, 0x72])
+          case 0x09: out.append(contentsOf: [0x5C, 0x74])
+          default:
+            out.append(contentsOf: [0x5C, 0x75, 0x30, 0x30, hex[Int(b >> 4)], hex[Int(b & 0x0F)]])
+          }
+          runStart = i + 1
+        }
+        i += 1
+      }
+      if count > runStart {
+        out.append(contentsOf: buf[runStart..<count])
+      }
+      return true
+    }
+    if wroteContiguous == nil {
+      for b in s.utf8 {
+        if b < 0x20 || b == 0x22 || b == 0x5C {
+          switch b {
+          case 0x22: out.append(contentsOf: [0x5C, 0x22])
+          case 0x5C: out.append(contentsOf: [0x5C, 0x5C])
+          case 0x08: out.append(contentsOf: [0x5C, 0x62])
+          case 0x0C: out.append(contentsOf: [0x5C, 0x66])
+          case 0x0A: out.append(contentsOf: [0x5C, 0x6E])
+          case 0x0D: out.append(contentsOf: [0x5C, 0x72])
+          case 0x09: out.append(contentsOf: [0x5C, 0x74])
+          default:
+            out.append(contentsOf: [0x5C, 0x75, 0x30, 0x30, hex[Int(b >> 4)], hex[Int(b & 0x0F)]])
+          }
+        } else {
+          out.append(b)
+        }
+      }
+    }
+    out.append(0x22)
+  }
+
   private static func pngDimensions(_ data: Data) throws -> (width: Int, height: Int) {
-    let bytes = [UInt8](data)
-    guard bytes.count >= 24,
-      Array(bytes.prefix(8)) == [137, 80, 78, 71, 13, 10, 26, 10],
-      Array(bytes[12...15]) == [73, 72, 68, 82]
-    else { throw ViewerCaptureFailure.invalidPNG }
-    let width = bytes[16...19].reduce(0) { ($0 << 8) | Int($1) }
-    let height = bytes[20...23].reduce(0) { ($0 << 8) | Int($1) }
-    guard width > 0, height > 0 else { throw ViewerCaptureFailure.invalidPNG }
-    return (width, height)
+    guard data.count >= 24 else { throw ViewerCaptureFailure.invalidPNG }
+    let header: (valid: Bool, width: Int, height: Int) = data.withUnsafeBytes { raw in
+      guard let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
+        return (false, 0, 0)
+      }
+      guard ptr[0] == 137, ptr[1] == 80, ptr[2] == 78, ptr[3] == 71,
+        ptr[4] == 13, ptr[5] == 10, ptr[6] == 26, ptr[7] == 10,
+        ptr[12] == 73, ptr[13] == 72, ptr[14] == 68, ptr[15] == 82
+      else { return (false, 0, 0) }
+      let w = (Int(ptr[16]) << 24) | (Int(ptr[17]) << 16) | (Int(ptr[18]) << 8) | Int(ptr[19])
+      let h = (Int(ptr[20]) << 24) | (Int(ptr[21]) << 16) | (Int(ptr[22]) << 8) | Int(ptr[23])
+      return (w > 0 && h > 0, w, h)
+    }
+    guard header.valid else { throw ViewerCaptureFailure.invalidPNG }
+    return (header.width, header.height)
   }
 
   private static func string(_ value: Any?) -> String? {
@@ -868,16 +1385,64 @@ public enum ViewerCaptureParser {
       return ViewerBounds(x: x, y: y, width: width, height: height)
     }
     if let value = value as? String {
-      let pattern = #"[-+]?(?:\d+(?:\.\d*)?|\.\d+)"#
-      let expression = try! NSRegularExpression(pattern: pattern)
-      let range = NSRange(value.startIndex..., in: value)
-      let values = expression.matches(in: value, range: range).compactMap { match in
-        Double((value as NSString).substring(with: match.range))
+      // Pure ASCII number scanner matching `[-+]?(?:\d+(?:\.\d*)?|\.\d+)` without
+      // compiling an NSRegularExpression per UI node.
+      var nums: (Double, Double, Double, Double) = (0, 0, 0, 0)
+      var found = 0
+      let utf8 = Array(value.utf8)
+      let len = utf8.count
+      var i = 0
+      while i < len {
+        let b = utf8[i]
+        let isSign = b == 0x2D || b == 0x2B
+        let isDot = b == 0x2E
+        let isDigit = b >= 0x30 && b <= 0x39
+        if isDigit || (isDot && i + 1 < len && utf8[i + 1] >= 0x30 && utf8[i + 1] <= 0x39)
+          || (isSign && i + 1 < len
+            && ((utf8[i + 1] >= 0x30 && utf8[i + 1] <= 0x39)
+              || (utf8[i + 1] == 0x2E && i + 2 < len && utf8[i + 2] >= 0x30 && utf8[i + 2] <= 0x39)))
+        {
+          let start = i
+          var neg = false
+          if isSign {
+            neg = b == 0x2D
+            i += 1
+          }
+          var intPart: Double = 0
+          var hasFrac = false
+          while i < len && utf8[i] >= 0x30 && utf8[i] <= 0x39 {
+            intPart = intPart * 10 + Double(utf8[i] - 0x30)
+            i += 1
+          }
+          if i < len && utf8[i] == 0x2E {
+            hasFrac = true
+            i += 1
+            while i < len && utf8[i] >= 0x30 && utf8[i] <= 0x39 { i += 1 }
+          }
+          let parsed: Double?
+          if !hasFrac && (i - start) <= 15 {
+            parsed = neg ? -intPart : intPart
+          } else {
+            parsed = Double(String(decoding: utf8[start..<i], as: UTF8.self))
+          }
+          if let parsed, parsed.isFinite {
+            switch found {
+            case 0: nums.0 = parsed
+            case 1: nums.1 = parsed
+            case 2: nums.2 = parsed
+            case 3: nums.3 = parsed
+            default: break
+            }
+            found += 1
+          }
+        } else {
+          i += 1
+        }
       }
-      if values.count == 4 {
+      if found == 4 {
         return ViewerBounds(
-          x: values[0], y: values[1],
-          width: values[2] - values[0], height: values[3] - values[1])
+          x: nums.0, y: nums.1,
+          width: nums.2 - nums.0, height: nums.3 - nums.1)
       }
     }
     return nil
@@ -896,71 +1461,7 @@ public enum ViewerHitTesting {
     y: Double
   ) -> ViewerNode? {
     guard capture.coordinatesAreVerified else { return nil }
-    let candidates = capture.subtreeNodes(rootIdentity: rootIdentity)
-    var stableOrder: [String: Int] = [:]
-    for (offset, candidate) in candidates.enumerated()
-      where stableOrder[candidate.identity] == nil
-    {
-      stableOrder[candidate.identity] = offset
-    }
-    return candidates
-      .filter { node in
-        node.visible && node.acceptsPointerHit
-          && (ViewerScreenshotMapping.visibleBounds(of: node, in: capture)?
-            .contains(x: x, y: y) ?? false)
-      }
-      .max {
-        isPaintedBehind(
-          $0, $1, in: capture, stableOrder: stableOrder)
-      }
-  }
-
-  private static func isPaintedBehind(
-    _ left: ViewerNode,
-    _ right: ViewerNode,
-    in capture: ViewerCapture,
-    stableOrder: [String: Int]
-  ) -> Bool {
-    let leftPath = capture.ancestors(of: left.identity) + [left.identity]
-    let rightPath = capture.ancestors(of: right.identity) + [right.identity]
-    let sharedCount = min(leftPath.count, rightPath.count)
-    var divergence = 0
-    while divergence < sharedCount,
-      leftPath[divergence] == rightPath[divergence]
-    {
-      divergence += 1
-    }
-
-    if divergence < sharedCount,
-      let leftBranch = capture.node(identity: leftPath[divergence]),
-      let rightBranch = capture.node(identity: rightPath[divergence])
-    {
-      let leftZ = finiteZ(leftBranch.zIndex)
-      let rightZ = finiteZ(rightBranch.zIndex)
-      if leftZ != rightZ { return leftZ < rightZ }
-
-      if divergence > 0,
-        let parent = capture.node(identity: leftPath[divergence - 1]),
-        let leftIndex = parent.children.firstIndex(of: leftBranch.identity),
-        let rightIndex = parent.children.firstIndex(of: rightBranch.identity),
-        leftIndex != rightIndex
-      {
-        return leftIndex < rightIndex
-      }
-
-      return (stableOrder[leftBranch.identity] ?? 0)
-        < (stableOrder[rightBranch.identity] ?? 0)
-    }
-
-    // One candidate is an ancestor of the other within the same painted
-    // branch. The descendant is the more specific component at that point.
-    if leftPath.count != rightPath.count { return leftPath.count < rightPath.count }
-    return (stableOrder[left.identity] ?? 0) < (stableOrder[right.identity] ?? 0)
-  }
-
-  private static func finiteZ(_ value: Double?) -> Double {
-    guard let value, value.isFinite else { return 0 }
-    return value
+    return capture.spatialHitIndex(rootIdentity: rootIdentity).hitTest(x: x, y: y)
   }
 }
 

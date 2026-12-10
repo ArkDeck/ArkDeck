@@ -81,22 +81,69 @@ package struct HeadlessHDCControlLifecycleDriver: HDCControlLifecycleDriving {
     reading: HDCControlImpactReading,
     audit: RuntimeHDCControlLifecycleAuditStore
   ) async throws -> HDCControlActionRecord {
-    let expected = try expectedSnapshot(approved: approved, reading: reading)
+    guard let preview = approved.preview,
+      preview.impact == reading.impact,
+      approved.value["observationRelations"] == .array(reading.observationRelations),
+      reading.impact.criticalGateIsClear,
+      reading.blockerReasonCode == nil
+    else {
+      throw HDCControlValue.failure(
+        "factsDrifted", "final HDC impact cannot reproduce the approved lifecycle scope")
+    }
+    let expected = try HeadlessHDCLifecycleDispatcher.impactSnapshot(
+      from: reading.impact.value,
+      endpoint: endpoint.endpoint,
+      expectedEndpointRef: approved.intent.endpointReference,
+      expectedGeneration: approved.intent.expectedGeneration,
+      requireNonEmptyStrings: true,
+      driftMessage: "final HDC impact cannot reproduce the approved lifecycle scope")
     let binding = try auditRouter.bind(audit)
     do {
-      let record = try await restartBound(expected: expected, audit: audit)
+      let result = try await HeadlessHDCLifecycleDispatcher.dispatchRestart(
+        expected: expected,
+        endpoint: endpoint,
+        observeExecutable: executable,
+        dispatchExecutable: executable,
+        supervisor: supervisor,
+        auditRouter: auditRouter,
+        driftMessages: .init(
+          participants: "the final HDC participant inventory contains current Jobs",
+          observed: "the shared HDC Supervisor differs from the approved server identity",
+          preview: "the accepted HDC lifecycle scope differs from the approved preview"))
+      let record = try audit.record()
       try auditRouter.unbind(binding)
-      return record
+      switch result {
+      case .completed:
+        return record
+      case .blocked(let block):
+        if record.state == "failed" { return record }
+        throw HDCControlValue.failure(
+          "admissionDenied", "HDC lifecycle dispatch was blocked: \(String(describing: block))",
+          details: ["controlAction": record.projection])
+      }
     } catch {
       try? auditRouter.unbind(binding)
       throw error
     }
   }
+}
 
-  private func restartBound(
+package enum HeadlessHDCLifecycleDispatcher {
+  package struct DriftMessages: Sendable {
+    let participants: String
+    let observed: String
+    let preview: String
+  }
+
+  package static func dispatchRestart(
     expected: HDCServerImpactSnapshot,
-    audit: RuntimeHDCControlLifecycleAuditStore
-  ) async throws -> HDCControlActionRecord {
+    endpoint: HDCServerEndpointSelection,
+    observeExecutable: ResolvedExecutable,
+    dispatchExecutable: ResolvedExecutable,
+    supervisor: HDCServerSupervisor,
+    auditRouter: RuntimeHDCControlLifecycleAuditRouter,
+    driftMessages: DriftMessages
+  ) async throws -> HDCServerLifecycleDispatchResult {
     let participants = expected.affectedDeviceCoordinators.map {
       (HDCServerRecipient(id: $0, kind: .deviceCoordinator, endpoint: endpoint.endpoint),
         HDCServerCriticalState.none)
@@ -107,25 +154,23 @@ package struct HeadlessHDCControlLifecycleDriver: HDCControlLifecycleDriving {
     guard expected.affectedJobs.isEmpty,
       await supervisor.replaceParticipants(participants, for: endpoint.endpoint)
     else {
-      throw HDCControlValue.failure(
-        "factsDrifted", "the final HDC participant inventory contains current Jobs")
+      throw HDCControlValue.failure("factsDrifted", driftMessages.participants)
     }
     await supervisor.setOtherClientDetection(
       expected.otherClientDetection, for: endpoint.endpoint)
 
-    let toolchain = HDCCandidate(
-      path: URL(filePath: executable.path), source: .userConfigured,
-      sha256: executable.sha256)
+    let observeToolchain = HDCCandidate(
+      path: URL(filePath: observeExecutable.path), source: .userConfigured,
+      sha256: observeExecutable.sha256)
     let observed = await HDCServerProcessSupervisor(supervisor: supervisor)
-      .observeRegisteredExistingServer(endpoint: endpoint, toolchain: toolchain)
+      .observeRegisteredExistingServer(endpoint: endpoint, toolchain: observeToolchain)
     guard case .observed(let generation, _) = observed.classification,
       generation == expected.generation,
       let state = await supervisor.state(for: endpoint.endpoint),
       state.health == .healthy, state.generation == expected.generation,
       state.ownership == expected.ownership
     else {
-      throw HDCControlValue.failure(
-        "factsDrifted", "the shared HDC Supervisor differs from the approved server identity")
+      throw HDCControlValue.failure("factsDrifted", driftMessages.observed)
     }
 
     let lifecyclePreview: HDCServerLifecycleImpactPreview
@@ -134,8 +179,7 @@ package struct HeadlessHDCControlLifecycleDriver: HDCControlLifecycleDriving {
     {
     case .ready(let preview):
       guard preview.snapshot == expected else {
-        throw HDCControlValue.failure(
-          "factsDrifted", "the accepted HDC lifecycle scope differs from the approved preview")
+        throw HDCControlValue.failure("factsDrifted", driftMessages.preview)
       }
       lifecyclePreview = preview
     case .blocked(let block):
@@ -151,57 +195,51 @@ package struct HeadlessHDCControlLifecycleDriver: HDCControlLifecycleDriving {
         "factsDrifted", "HDC lifecycle confirmation was blocked: \(String(describing: block))")
     }
     let coreStep = try HDCServerLifecycleStep.coreWorkflowStep(confirmation: confirmation)
+    let dispatchToolchain = HDCCandidate(
+      path: URL(filePath: dispatchExecutable.path), source: .userConfigured,
+      sha256: dispatchExecutable.sha256)
     let executor = HDCProcessLifecycleExecutor(
-      toolchain: toolchain, endpointSelection: endpoint,
+      toolchain: dispatchToolchain, endpointSelection: endpoint,
       durableAuthorization: auditRouter, supervisor: supervisor,
-      postDispatchProbe: { [toolchain, endpoint] step in
+      postDispatchProbe: { [dispatchToolchain, endpoint] step in
         await Self.postDispatchProbe(
-          toolchain: toolchain, endpoint: endpoint, step: step)
+          toolchain: dispatchToolchain, endpoint: endpoint, step: step)
       })
-    switch await supervisor.dispatch(
+    return await supervisor.dispatch(
       confirmationID: confirmation.id, coreStep: coreStep, using: executor)
-    {
-    case .completed:
-      return try audit.record()
-    case .blocked(let block):
-      let record = try audit.record()
-      if record.state == "failed" { return record }
-      throw HDCControlValue.failure(
-        "admissionDenied", "HDC lifecycle dispatch was blocked: \(String(describing: block))",
-        details: ["controlAction": record.projection])
-    }
   }
 
-  private func expectedSnapshot(
-    approved: HDCControlActionRecord,
-    reading: HDCControlImpactReading
+  package static func impactSnapshot(
+    from value: [String: JSONValue],
+    endpoint: HDCServerEndpoint,
+    expectedEndpointRef: String,
+    expectedGeneration: UInt64?,
+    requireNonEmptyStrings: Bool,
+    driftMessage: String
   ) throws -> HDCServerImpactSnapshot {
-    guard let preview = approved.preview,
-      preview.impact == reading.impact,
-      approved.value["observationRelations"] == .array(reading.observationRelations),
-      reading.impact.criticalGateIsClear,
-      reading.blockerReasonCode == nil,
-      reading.impact.value["serverEndpointRef"] == .string(approved.intent.endpointReference),
-      reading.impact.value["endpoint"] == .string(endpoint.endpoint.rawValue),
-      reading.impact.value["serverHealth"] == .string("healthy"),
-      case .string(let generationText)? = reading.impact.value["serverGeneration"],
-      let generation = Int(generationText), generation == approved.intent.expectedGeneration,
-      case .string(let ownershipText)? = reading.impact.value["serverOwnership"],
+    guard value["serverEndpointRef"] == .string(expectedEndpointRef),
+      value["endpoint"] == .string(endpoint.rawValue),
+      value["serverHealth"] == .string("healthy"),
+      case .string(let generationText)? = value["serverGeneration"],
+      let generation = Int(generationText),
+      expectedGeneration == nil || UInt64(exactly: generation) == expectedGeneration,
+      case .string(let ownershipText)? = value["serverOwnership"],
       let ownership = HDCServerOwnership(rawValue: ownershipText),
-      let targets = Self.stringArray(reading.impact.value["affectedTargetIds"]),
-      let jobs = Self.stringArray(reading.impact.value["affectedJobIds"]), jobs.isEmpty,
-      let clients = Self.stringArray(reading.impact.value["detectedOtherClientIds"]),
-      case .bool(let clientsMayExist)? = reading.impact.value["otherClientsMayExist"]
+      let targets = Self.stringArray(value["affectedTargetIds"], nonEmpty: requireNonEmptyStrings),
+      let jobs = Self.stringArray(value["affectedJobIds"], nonEmpty: requireNonEmptyStrings),
+      jobs.isEmpty,
+      let clients = Self.stringArray(
+        value["detectedOtherClientIds"], nonEmpty: requireNonEmptyStrings),
+      case .bool(let clientsMayExist)? = value["otherClientsMayExist"]
     else {
-      throw HDCControlValue.failure(
-        "factsDrifted", "final HDC impact cannot reproduce the approved lifecycle scope")
+      throw HDCControlValue.failure("factsDrifted", driftMessage)
     }
     let detection: HDCServerOtherClientDetection
     if !clients.isEmpty { detection = .detected(clients) }
     else if clientsMayExist { detection = .unavailableExternalClientsMayStillExist }
     else { detection = .noneDetectedExternalClientsMayStillExist }
     return HDCServerImpactSnapshot(
-      action: .restartConfirmedGeneration, endpoint: endpoint.endpoint,
+      action: .restartConfirmedGeneration, endpoint: endpoint,
       generation: generation, ownership: ownership,
       affectedDeviceCoordinators: targets, affectedJobs: jobs,
       otherClientDetection: detection,
@@ -209,11 +247,11 @@ package struct HeadlessHDCControlLifecycleDriver: HDCControlLifecycleDriving {
       recoveryPath: "Re-probe the shared endpoint and reconcile every affected Job.")
   }
 
-  private static func stringArray(_ value: JSONValue?) -> [String]? {
+  private static func stringArray(_ value: JSONValue?, nonEmpty: Bool) -> [String]? {
     guard case .array(let rows)? = value else { return nil }
     let values = rows.compactMap { row -> String? in
-      guard case .string(let value) = row, !value.isEmpty else { return nil }
-      return value
+      guard case .string(let text) = row, !nonEmpty || !text.isEmpty else { return nil }
+      return text
     }
     guard values.count == rows.count, values == values.sorted(),
       Set(values).count == values.count else { return nil }

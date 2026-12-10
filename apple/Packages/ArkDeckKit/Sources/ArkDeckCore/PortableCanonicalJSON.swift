@@ -35,47 +35,101 @@ package enum PortableCanonicalJSON {
   /// trailing newline — a frame delimiter is the caller's business and is not
   /// part of the canonical form or of any digest over it.
   package static func canonicalBytes(_ value: JSONValue) throws -> Data {
-    var output = String()
+    var output: [UInt8] = []
+    output.reserveCapacity(256)
     try append(value, to: &output)
-    return Data(output.utf8)
+    return Data(output)
   }
 
   package static func canonicalString(_ value: JSONValue) throws -> String {
-    String(decoding: try canonicalBytes(value), as: UTF8.self)
+    var output: [UInt8] = []
+    output.reserveCapacity(256)
+    try append(value, to: &output)
+    return String(decoding: output, as: UTF8.self)
+  }
+
+  /// Exact canonical UTF-8 byte count without constructing serialized `Data`.
+  package static func canonicalByteCount(_ value: JSONValue) throws -> Int {
+    switch value {
+    case .null: return 4
+    case .bool(let flag): return flag ? 4 : 5
+    case .integer(let number):
+      guard UInt64(number.magnitude) <= exactIntegerLimit else {
+        throw Failure.integerBeyondExactRange(String(number))
+      }
+      return decimalDigitCount(number)
+    case .unsignedInteger(let number):
+      guard number <= exactIntegerLimit else {
+        throw Failure.integerBeyondExactRange(String(number))
+      }
+      return unsignedDecimalDigitCount(number)
+    case .number(let number):
+      return try serialize(number).utf8.count
+    case .string(let text):
+      return try canonicalStringByteCount(text)
+    case .array(let items):
+      var total = 2 + max(0, items.count - 1)
+      for item in items { total += try canonicalByteCount(item) }
+      return total
+    case .object(let fields):
+      var total = 2 + max(0, fields.count - 1)
+      for (key, val) in fields {
+        total += try canonicalStringByteCount(key) + 1 + (try canonicalByteCount(val))
+      }
+      return total
+    }
   }
 
   // MARK: Serialization
 
-  private static func append(_ value: JSONValue, to output: inout String) throws {
+  private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+  private static let nullBytes: [UInt8] = Array("null".utf8)
+  private static let trueBytes: [UInt8] = Array("true".utf8)
+  private static let falseBytes: [UInt8] = Array("false".utf8)
+
+  private static func append(_ value: JSONValue, to output: inout [UInt8]) throws {
     switch value {
     case .null:
-      output += "null"
+      output.append(contentsOf: nullBytes)
     case .bool(let flag):
-      output += flag ? "true" : "false"
+      output.append(contentsOf: flag ? trueBytes : falseBytes)
     case .integer(let number):
-      try appendExactInteger(String(number), magnitude: UInt64(number.magnitude), to: &output)
+      let mag = UInt64(number.magnitude)
+      guard mag <= exactIntegerLimit else {
+        throw Failure.integerBeyondExactRange(String(number))
+      }
+      if number < 0 { output.append(0x2D) }
+      appendUnsignedDecimal(mag, to: &output)
     case .unsignedInteger(let number):
-      try appendExactInteger(String(number), magnitude: number, to: &output)
+      guard number <= exactIntegerLimit else {
+        throw Failure.integerBeyondExactRange(String(number))
+      }
+      appendUnsignedDecimal(number, to: &output)
     case .number(let number):
-      output += try serialize(number)
+      output.append(contentsOf: try serialize(number).utf8)
     case .string(let text):
       try appendString(text, to: &output)
     case .array(let items):
-      output += "["
-      for (offset, item) in items.enumerated() {
-        if offset > 0 { output += "," }
+      output.append(0x5B)  // '['
+      var first = true
+      for item in items {
+        if !first { output.append(0x2C) }
+        first = false
         try append(item, to: &output)
       }
-      output += "]"
+      output.append(0x5D)  // ']'
     case .object(let fields):
-      output += "{"
-      for (offset, key) in try sortedKeys(of: fields).enumerated() {
-        if offset > 0 { output += "," }
+      output.append(0x7B)  // '{'
+      let keys = try sortedKeys(of: fields)
+      var first = true
+      for key in keys {
+        if !first { output.append(0x2C) }
+        first = false
         try appendString(key, to: &output)
-        output += ":"
+        output.append(0x3A)  // ':'
         try append(fields[key] ?? .null, to: &output)
       }
-      output += "}"
+      output.append(0x7D)  // '}'
     }
   }
 
@@ -86,99 +140,179 @@ package enum PortableCanonicalJSON {
   /// a canonical decimal string instead.
   private static let exactIntegerLimit: UInt64 = 9_007_199_254_740_991
 
-  private static func appendExactInteger(
-    _ rendered: String, magnitude: UInt64, to output: inout String
-  ) throws {
-    guard magnitude <= exactIntegerLimit else {
-      throw Failure.integerBeyondExactRange(rendered)
+  private static func appendUnsignedDecimal(_ value: UInt64, to output: inout [UInt8]) {
+    if value == 0 {
+      output.append(0x30)
+      return
     }
-    output += rendered
+    var n = value
+    var digits: [UInt8] = []
+    digits.reserveCapacity(20)
+    while n > 0 {
+      digits.append(0x30 &+ UInt8(n % 10))
+      n /= 10
+    }
+    for byte in digits.reversed() { output.append(byte) }
   }
 
-  /// ECMAScript `Number::toString`, which is what JCS specifies for numbers.
+  private static func decimalDigitCount(_ value: Int64) -> Int {
+    (value < 0 ? 1 : 0) + unsignedDecimalDigitCount(UInt64(value.magnitude))
+  }
+
+  private static func unsignedDecimalDigitCount(_ value: UInt64) -> Int {
+    if value < 10 { return 1 }
+    var n = value
+    var c = 0
+    while n > 0 {
+      c += 1
+      n /= 10
+    }
+    return c
+  }
+
+  /// ECMAScript `Number::toString`, which is what JCS specifies for numbers
+  /// (RFC 8785 §3.2.2.3). Enforces §8.2's exact-integer limit for all integral
+  /// binary64 values below 1e21 (including >= 2^63) and formats `1e-6 <= |x| < 1e21`
+  /// in fixed decimal rather than scientific notation.
   package static func serialize(_ number: Double) throws -> String {
     guard number.isFinite else { throw Failure.nonFiniteNumber }
-    // JCS canonicalizes negative zero to `0`: the two are numerically equal, so
-    // letting the sign through would give one value two canonical forms.
     if number == 0 { return "0" }
-    // An integral double prints without a fraction in ECMAScript — `1`, not
-    // `1.0` — and Swift's description does the opposite.
-    if number.rounded() == number, abs(number) < 1e21,
-      let exact = Int64(exactly: number.rounded())
-    {
-      guard exact.magnitude <= exactIntegerLimit else {
-        throw Failure.integerBeyondExactRange(String(exact))
+    let absNumber = abs(number)
+    if number.rounded() == number, absNumber < 1e21 {
+      guard absNumber <= Double(exactIntegerLimit), let exact = Int64(exactly: number) else {
+        throw Failure.integerBeyondExactRange(String(number))
       }
       return String(exact)
     }
-    // Swift's `description` is the shortest representation that round-trips,
-    // which is the same choice ECMAScript makes.
-    var rendered = "\(number)"
-    // Swift writes `1e-07`; ECMAScript writes `1e-7`.
-    if let exponent = rendered.firstIndex(where: { $0 == "e" }) {
-      let mantissa = rendered[..<exponent]
-      var suffix = rendered[rendered.index(after: exponent)...]
-      var sign = ""
-      if suffix.first == "+" || suffix.first == "-" {
-        sign = String(suffix.removeFirst())
-      }
-      while suffix.count > 1, suffix.first == "0" { suffix.removeFirst() }
-      rendered = "\(mantissa)e\(sign)\(suffix)"
+    // Swift's `Double.description` produces the shortest round-trip decimal digits.
+    // Convert to exact ECMAScript Number::toString form: fixed for 1e-6 <= |x| < 1e21,
+    // exponential with explicit `e+`/`e-` and no leading exponent zeros otherwise.
+    let isNegative = number < 0
+    let rendered = "\(absNumber)"
+    let mantissaSub: Substring
+    let expVal: Int
+    if let eIdx = rendered.firstIndex(of: "e") ?? rendered.firstIndex(of: "E") {
+      mantissaSub = rendered[..<eIdx]
+      expVal = Int(rendered[rendered.index(after: eIdx)...]) ?? 0
+    } else {
+      mantissaSub = rendered[...]
+      expVal = 0
     }
-    return rendered
+    var digits = ""
+    var nPos: Int
+    if let dot = mantissaSub.firstIndex(of: ".") {
+      let intPart = mantissaSub[..<dot]
+      let fracPart = mantissaSub[mantissaSub.index(after: dot)...]
+      digits = String(intPart) + String(fracPart)
+      nPos = intPart.count + expVal
+    } else {
+      digits = String(mantissaSub)
+      nPos = digits.count + expVal
+    }
+    while digits.first == "0" {
+      digits.removeFirst()
+      nPos -= 1
+    }
+    while digits.last == "0" {
+      digits.removeLast()
+    }
+    let k = digits.count
+    let body: String
+    if k <= nPos && nPos <= 21 {
+      body = digits + String(repeating: "0", count: nPos - k)
+    } else if 0 < nPos && nPos <= 21 {
+      let split = digits.index(digits.startIndex, offsetBy: nPos)
+      body = String(digits[..<split]) + "." + String(digits[split...])
+    } else if -6 < nPos && nPos <= 0 {
+      body = "0." + String(repeating: "0", count: -nPos) + digits
+    } else {
+      let e = nPos - 1
+      let sign = e >= 0 ? "+" : "-"
+      if k == 1 {
+        body = "\(digits)e\(sign)\(abs(e))"
+      } else {
+        let second = digits.index(after: digits.startIndex)
+        body = "\(digits[digits.startIndex]).\(digits[second...])e\(sign)\(abs(e))"
+      }
+    }
+    return isNegative ? "-\(body)" : body
   }
 
-  /// JCS orders object keys by their UTF-16 code units, not by Unicode scalar.
+  /// JCS orders object keys by their UTF-16 code units, not by Unicode scalar,
+  /// without allocating intermediate `[UInt16]` arrays per comparison.
   private static func sortedKeys(of fields: [String: JSONValue]) throws -> [String] {
     for key in fields.keys where containsUnpairedSurrogate(key) {
       throw Failure.unpairedSurrogate
     }
     return fields.keys.sorted { left, right in
-      var leftUnits = Array(left.utf16)
-      var rightUnits = Array(right.utf16)
-      let shared = min(leftUnits.count, rightUnits.count)
-      for index in 0..<shared where leftUnits[index] != rightUnits[index] {
-        return leftUnits[index] < rightUnits[index]
-      }
-      leftUnits.removeAll()
-      rightUnits.removeAll()
-      return left.utf16.count < right.utf16.count
+      left.utf16.lexicographicallyPrecedes(right.utf16)
     }
   }
 
-  /// A Swift `String` cannot hold an unpaired surrogate, so this can only be
-  /// true for a value that arrived through a lossy conversion. Checking is
-  /// cheap and makes the refusal explicit rather than implicit in the encoder.
   private static func containsUnpairedSurrogate(_ text: String) -> Bool {
     text.unicodeScalars.contains { (0xD800...0xDFFF).contains($0.value) }
   }
 
-  /// RFC 8785 §3.2.2.2: escape only what JSON requires. In particular the
-  /// solidus is *not* escaped — `"a\/b"` and `"a/b"` are the same string, and
-  /// only one of them can be canonical. Every other scalar is emitted as
-  /// itself, with no Unicode normalization: §11.3 keeps a legal human string as
-  /// its exact scalar sequence, so a composed and a decomposed `é` stay two
-  /// different values rather than being quietly merged.
-  private static func appendString(_ text: String, to output: inout String) throws {
+  private static func canonicalStringByteCount(_ text: String) throws -> Int {
     guard !containsUnpairedSurrogate(text) else { throw Failure.unpairedSurrogate }
-    output += "\""
-    for scalar in text.unicodeScalars {
-      switch scalar {
-      case "\"": output += "\\\""
-      case "\\": output += "\\\\"
-      case "\u{08}": output += "\\b"
-      case "\u{0C}": output += "\\f"
-      case "\n": output += "\\n"
-      case "\r": output += "\\r"
-      case "\t": output += "\\t"
+    var total = 2  // opening and closing quotes
+    for byte in text.utf8 {
+      switch byte {
+      case 0x22, 0x5C, 0x08, 0x0C, 0x0A, 0x0D, 0x09:
+        total += 2
+      case 0x00..<0x20:
+        total += 6
       default:
-        if scalar.value < 0x20 {
-          output += String(format: "\\u%04x", scalar.value)
-        } else {
-          output.unicodeScalars.append(scalar)
-        }
+        total += 1
       }
     }
-    output += "\""
+    return total
+  }
+
+  /// RFC 8785 §3.2.2.2: escape only what JSON requires. Bulk-copies unescaped
+  /// UTF-8 runs straight into the byte buffer without per-scalar String concat.
+  private static func appendString(_ text: String, to output: inout [UInt8]) throws {
+    guard !containsUnpairedSurrogate(text) else { throw Failure.unpairedSurrogate }
+    output.append(0x22)  // '"'
+    let utf8 = text.utf8
+    var runStart = utf8.startIndex
+    var cursor = runStart
+    while cursor < utf8.endIndex {
+      let byte = utf8[cursor]
+      if byte < 0x20 || byte == 0x22 || byte == 0x5C {
+        if cursor > runStart {
+          output.append(contentsOf: utf8[runStart..<cursor])
+        }
+        switch byte {
+        case 0x22:
+          output.append(0x5C); output.append(0x22)
+        case 0x5C:
+          output.append(0x5C); output.append(0x5C)
+        case 0x08:
+          output.append(0x5C); output.append(0x62)
+        case 0x0C:
+          output.append(0x5C); output.append(0x66)
+        case 0x0A:
+          output.append(0x5C); output.append(0x6E)
+        case 0x0D:
+          output.append(0x5C); output.append(0x72)
+        case 0x09:
+          output.append(0x5C); output.append(0x74)
+        default:
+          output.append(0x5C); output.append(0x75)
+          output.append(0x30); output.append(0x30)
+          output.append(hexDigits[Int(byte >> 4)])
+          output.append(hexDigits[Int(byte & 0x0F)])
+        }
+        cursor = utf8.index(after: cursor)
+        runStart = cursor
+      } else {
+        cursor = utf8.index(after: cursor)
+      }
+    }
+    if runStart < utf8.endIndex {
+      output.append(contentsOf: utf8[runStart..<utf8.endIndex])
+    }
+    output.append(0x22)  // '"'
   }
 }

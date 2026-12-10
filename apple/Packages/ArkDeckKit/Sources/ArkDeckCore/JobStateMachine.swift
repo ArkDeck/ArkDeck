@@ -349,9 +349,13 @@ public struct JobStateMachine: Sendable {
         )
       }
       let outcome = try transition(to: .finalizing)
-      pendingFinalization =
-        state == .finalizing && outcome.transition.from == .recoveringByCompleteOverwrite
-        ? .recoverySuccess : .success
+      if originalFailure != nil {
+        pendingFinalization = .failure
+      } else {
+        pendingFinalization =
+          state == .finalizing && outcome.transition.from == .recoveringByCompleteOverwrite
+          ? .recoverySuccess : .success
+      }
       return outcome
     case .confirmedFailure(let failure):
       if state == .resumeAtConfirmedSafeBoundary {
@@ -374,10 +378,15 @@ public struct JobStateMachine: Sendable {
             "resume marker uncertainty requires explicit identity or external-effect outcome evidence"
         )
       }
-      return try transition(
+      let outcome = try transition(
         to: .waitingForRecovery,
         additionalDirectives: [.dispatchNoUnknownStep, .preserveOutcomeUnknown]
       )
+      // Once the active step's outcome is parked as unknown, no step is actively
+      // running — clearing activeStep allows terminal abandonment (-> interrupted)
+      // and complete-overwrite recovery to authorize fresh recovery steps cleanly.
+      activeStep = nil
+      return outcome
     case .cancellationRequested(let requestedStepId):
       let activeStepPolicy = try cancellationPolicy(for: requestedStepId)
       var directives: Set<JobStateMachineDirective> = [.persistCancellationRequest]
@@ -731,10 +740,15 @@ public struct JobStateMachine: Sendable {
       pendingFinalization = .failure
       return outcome
     case .waitingForRecovery:
-      return try transition(
+      let outcome = try transition(
         to: .waitingForRecovery,
         additionalDirectives: [.dispatchNoUnknownStep, .preserveOutcomeUnknown]
       )
+      // Once the active step's outcome is parked as unknown, no step is actively
+      // running — clearing activeStep allows terminal abandonment (-> interrupted)
+      // and complete-overwrite recovery to authorize fresh recovery steps cleanly.
+      activeStep = nil
+      return outcome
     case .running, .planning:
       return try transition(to: requestedDestination)
     default:
