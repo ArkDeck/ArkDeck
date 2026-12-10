@@ -1302,7 +1302,9 @@ private struct TraceErrorBannerOverlay: View {
                         Button(traceViewerText("Choose Another File…"), action: openPanel)
                             .arktraceAccessibleTarget()
                     case .openCacheSettings:
-                        SettingsLink { Text(traceViewerText("Cache Settings…")) }
+                        Button(traceViewerText("Cache Settings…")) {
+                            ArkDeckWindowRouter.shared.openSettings()
+                        }
                             .arktraceAccessibleTarget()
                     case .dismiss:
                         EmptyView()

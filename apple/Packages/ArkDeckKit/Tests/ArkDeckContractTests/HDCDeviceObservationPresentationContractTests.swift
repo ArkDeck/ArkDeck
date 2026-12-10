@@ -597,7 +597,7 @@ final class HDCDeviceObservationPresentationContractTests: XCTestCase {
 
     let overviewStart = try XCTUnwrap(app.range(of: "private struct OverviewWorkspaceView"))
     let overviewEnd = try XCTUnwrap(
-      app.range(of: "private struct AppShellView", range: overviewStart.upperBound..<app.endIndex))
+      app.range(of: "struct ArkDeckWorkspaceRouterView", range: overviewStart.upperBound..<app.endIndex))
     let overviewWiring = String(app[overviewStart.lowerBound..<overviewEnd.lowerBound])
 
     XCTAssertEqual(occurrences(of: "hdcDiagnostics.refresh()", in: overviewWiring), 1)

@@ -1,5 +1,5 @@
-import ArkDeckClientKit
 import AppKit
+import ArkDeckClientKit
 import ArkDeckTraceAdapter
 import ArkTraceAppSupport
 import Observation
@@ -9,7 +9,7 @@ import os
 /// Points of Interest for the user-perceived launch path. Instruments' App
 /// Launch template owns process/loader/first-frame timing; these regions add
 /// the product milestones that matter after the process begins building the
-/// SwiftUI shell.
+/// native AppKit shell.
 enum AppStartupPerformance {
   private static let clock = ContinuousClock()
   private static let signposter = OSSignposter(
@@ -86,29 +86,66 @@ extension Duration {
 /// itself are eager; a workspace pays its setup cost when its branch first
 /// becomes visible.
 @Observable
-private final class ArkDeckAppModelStore {
+final class ArkDeckAppModelStore {
   let autoUpdate: AutoUpdateViewModel
   let runtimeHistory: RuntimeHistoryViewModel
   let deviceList: DeviceListViewModel
   var requestedNavigation: ArkDeckNavigationItem?
   var reopenedHistoryContext: RuntimeHistoryWorkspaceContext?
 
-  @ObservationIgnored lazy var hdcDiagnostics = HDCStatusViewModel(
-    provider: HDCClientDiagnosticsApplicationFacade.make())
+  @ObservationIgnored private(set) var hasInitializedHDCDiagnostics = false
+  @ObservationIgnored private(set) var hasInitializedOverviewCapabilities = false
+  @ObservationIgnored private(set) var hasInitializedUIDumpWorkspace = false
+  @ObservationIgnored private(set) var hasInitializedDeviceWorkspace = false
+  @ObservationIgnored private(set) var hasInitializedDiagnosticsWorkspace = false
+
+  @ObservationIgnored fileprivate lazy var hdcDiagnostics: HDCStatusViewModel = {
+    hasInitializedHDCDiagnostics = true
+    return HDCStatusViewModel(provider: HDCClientDiagnosticsApplicationFacade.make())
+  }()
+
   // The matrix reads through ClientKit; only its hidumper row's read-only
   // debug.template@1 Job is still submitted by the Debug workspace's runner.
-  @ObservationIgnored lazy var overviewCapabilities = OverviewCapabilityViewModel(
-    provider: OverviewCapabilityApplicationFacade.make(
-      windowInventory: DebugWindowInventoryJobRunner()))
+  @ObservationIgnored fileprivate lazy var overviewCapabilities: OverviewCapabilityViewModel = {
+    hasInitializedOverviewCapabilities = true
+    return OverviewCapabilityViewModel(
+      provider: OverviewCapabilityApplicationFacade.make(
+        windowInventory: DebugWindowInventoryJobRunner()))
+  }()
+
+  var hdcDiagnosticsPresentation: HDCClientDiagnosticsPresentation { hdcDiagnostics.presentation }
+  var isHDCDiagnosticsRefreshing: Bool { hdcDiagnostics.isRefreshInFlight }
+  func refreshHDCDiagnostics() { hdcDiagnostics.refresh() }
+  func applyHDCDiagnosticsDeviceObservation(_ observation: DeviceListPresentation) {
+    hdcDiagnostics.applyDeviceObservation(observation)
+  }
+
+  var overviewSelectedTargetID: String? { overviewCapabilities.selectedTargetID }
+  var overviewCapabilityTargetID: String? { overviewCapabilities.presentation.targetID }
+  var overviewCapabilityBindingRevision: Int? { overviewCapabilities.presentation.bindingRevision }
+  var isOverviewCapabilitiesRefreshing: Bool { overviewCapabilities.isRefreshInFlight }
+  func selectOverviewTarget(id: String?) { overviewCapabilities.select(targetID: id) }
+  func refreshOverviewCapabilities() { overviewCapabilities.refresh() }
+  func applyOverviewDeviceObservation(_ observation: DeviceListPresentation) {
+    overviewCapabilities.applyDeviceObservation(observation)
+  }
+
   @ObservationIgnored lazy var overviewRemoteServer = OverviewRemoteServerViewModel()
+
   @ObservationIgnored lazy var flashWorkspace = FlashWorkspaceViewModel(
     provider: FlashApplicationFacade.make())
+
   // A launch without `--ui-test-viewer…` never reaches the fixture, so the
   // production path stays the XPC facade and nothing else.
-  @ObservationIgnored lazy var uiDumpWorkspace = UIDumpWorkspaceViewModel(
-    provider: ViewerUIFixture.provider() ?? UIDumpApplicationFacade.make())
+  @ObservationIgnored lazy var uiDumpWorkspace: UIDumpWorkspaceViewModel = {
+    hasInitializedUIDumpWorkspace = true
+    return UIDumpWorkspaceViewModel(
+      provider: ViewerUIFixture.provider() ?? UIDumpApplicationFacade.make())
+  }()
+
   @ObservationIgnored lazy var debugWorkspace = DebugWorkspaceViewModel(
     provider: DebugApplicationFacade.make())
+
   let traceRuntime: ArkDeckTraceBootstrap = {
 #if DEBUG
     if ProcessInfo.processInfo.arguments.contains("--ui-test-trace-empty-viewer") {
@@ -117,9 +154,12 @@ private final class ArkDeckAppModelStore {
 #endif
     return ArkDeckTraceBootstrap()
   }()
+
   var traceDocument: TraceDocumentController? { traceRuntime.controller }
+
   @ObservationIgnored lazy var traceWorkspace = TraceWorkspaceViewModel(
     provider: TraceApplicationFacade.make(), openDocument: { [traceRuntime] in traceRuntime.open($0) })
+
   // Settings reads Runtime storage through ClientKit. UI automation supplies
   // only in-memory replies. The support bundle is written by ClientKit into
   // the directory the user picks and reads no Runtime storage.
@@ -127,14 +167,23 @@ private final class ArkDeckAppModelStore {
     provider: SettingsApplicationFacade.make(
       diagnosticBundles: RuntimeSupportBundleSettingsExporter(),
       storageFixture: SettingsStoragePresentationFixture.make()))
-  @ObservationIgnored lazy var deviceWorkspace = DeviceWorkspaceViewModel(
-    provider: DeviceInteractionFixture.provider() ?? DeviceControlFacade.make())
+
+  @ObservationIgnored lazy var deviceWorkspace: DeviceWorkspaceViewModel = {
+    hasInitializedDeviceWorkspace = true
+    return DeviceWorkspaceViewModel(
+      provider: DeviceInteractionFixture.provider() ?? DeviceControlFacade.make())
+  }()
+
   // A launch without `--ui-test-device-recording=` never reaches the fixture.
   @ObservationIgnored lazy var deviceRecording = DeviceRecordingViewModel(
     provider: DeviceRecordingFixture.provider() ?? DeviceControlFacade.make())
-  @ObservationIgnored lazy var diagnosticsWorkspace = DiagnosticsWorkspaceViewModel(
-    provider: RuntimeJobDetailApplicationFacade.make(),
-    captureProvider: DiagnosticCaptureUIFixture.provider() ?? DiagnosticCaptureFacade.make())
+
+  @ObservationIgnored lazy var diagnosticsWorkspace: DiagnosticsWorkspaceViewModel = {
+    hasInitializedDiagnosticsWorkspace = true
+    return DiagnosticsWorkspaceViewModel(
+      provider: RuntimeJobDetailApplicationFacade.make(),
+      captureProvider: DiagnosticCaptureUIFixture.provider() ?? DiagnosticCaptureFacade.make())
+  }()
 
   init() {
     AppStartupPerformance.beginStartup()
@@ -149,9 +198,9 @@ private final class ArkDeckAppModelStore {
         "--ui-test-reset-device-names"))
     AppStartupPerformance.modelsReady()
     // The connected-device row is first-screen content, so begin its async
-    // read while SwiftUI builds the window instead of waiting for `.task`
-    // after first appearance. The task inherits the main actor only for
-    // publication; the provider actor owns the Runtime/XPC wait.
+    // read while AppKit builds the window instead of waiting after first
+    // appearance. The task inherits the main actor only for publication; the
+    // provider actor owns the Runtime/XPC wait.
     if !ProcessInfo.processInfo.arguments.contains("--runtime-readonly-smoke") {
       deviceList.refreshForStartup()
     }
@@ -195,120 +244,13 @@ extension FocusedValues {
   }
 }
 
-private struct WorkspaceKeyboardCommands: Commands {
-  @FocusedValue(\.workspaceSearch) private var search
-  @FocusedValue(\.workspaceRefresh) private var refresh
-
-  var body: some Commands {
-    CommandGroup(after: .pasteboard) {
-      if let search {
-        Divider()
-        Button(search.title, action: search.perform)
-          .keyboardShortcut("f")
-          .disabled(!search.isEnabled)
-      }
-      if let refresh {
-        Button(refresh.title, action: refresh.perform)
-          .keyboardShortcut("r")
-          .disabled(!refresh.isEnabled)
-      }
-    }
-  }
-}
-
 @main
-struct ArkDeckApp: App {
-  @State private var models: ArkDeckAppModelStore
-  @NSApplicationDelegateAdaptor(ArkDeckApplicationDelegate.self) private var appDelegate
-  @Environment(\.openWindow) private var openWindow
-
-  init() {
-    let store = ArkDeckAppModelStore()
-    _models = State(initialValue: store)
-    appDelegate.traceRuntime = store.traceRuntime
-  }
-
-  var body: some Scene {
-    WindowGroup(id: ArkDeckWindow.main) {
-      if ProcessInfo.processInfo.arguments.contains("--runtime-readonly-smoke") {
-        Text("Runtime connection check")
-          .task { await RuntimeReadonlySmoke.run() }
-      } else {
-        AppShellView(models: models)
-          .preferredColorScheme(WindowFrameEstablisher.requestedColorScheme)
-          .onOpenURL(perform: openTrace)
-          .overlay(alignment: .bottomTrailing) {
-            if ProcessInfo.processInfo.arguments.contains("--ui-test-window-geometry") {
-              WindowGeometryEvidence()
-                .frame(width: 1, height: 1)
-            }
-          }
-          .overlay(alignment: .bottomTrailing) {
-            if let size = WindowFrameEstablisher.requestedSize {
-              WindowFrameEstablisher(size: size)
-                .frame(width: 1, height: 1)
-            }
-          }
-      }
-    }
-    .defaultSize(width: 1180, height: 760)
-    .commands {
-      WorkspaceKeyboardCommands()
-      CommandMenu("Trace") {
-        Button(traceViewerText("Capture Trace…")) {
-          models.requestTraceWorkspace()
-          openWindow(id: ArkDeckWindow.main)
-        }
-        .keyboardShortcut("n")
-        Button(traceViewerText("Open Trace…"), action: presentTraceOpenPanel)
-          .keyboardShortcut("o", modifiers: [.command, .shift])
-        Button(traceViewerText("Reload Trace")) { models.traceDocument?.reload() }
-          .keyboardShortcut("r", modifiers: [.command, .shift])
-          .disabled(models.traceRuntime.phase != .ready || models.traceDocument?.sourceURL == nil)
-        Divider()
-        Button(traceViewerText("Filter Trace Processes")) { models.traceDocument?.focusProcessFilter() }
-          .disabled(models.traceRuntime.phase != .ready || models.traceDocument?.trackGroups.isEmpty != false)
-        Button(traceViewerText("viewer.searchEvents.menu")) { models.traceDocument?.focusTraceSearch() }
-          .keyboardShortcut("f", modifiers: [.command, .shift])
-          .disabled(models.traceRuntime.phase != .ready || models.traceDocument?.metadata == nil)
-      }
-      CommandGroup(replacing: .help) {
-        Button(traceViewerText("Trace Keyboard Shortcuts")) {
-          openWindow(id: ArkDeckWindow.traceShortcuts)
-        }
-      }
-    }
-    Window("Trace Viewer", id: ArkDeckWindow.traceViewer) {
-      TraceViewerSceneView(models: models)
-    }
-    .defaultSize(width: 1_280, height: 800)
-    Window(traceViewerText("Trace Keyboard Shortcuts"), id: ArkDeckWindow.traceShortcuts) {
-      ShortcutHelpView()
-    }
-    .defaultSize(width: 520, height: 620)
-    Settings {
-      SettingsSceneLoader(models: models)
-    }
-  }
-
-  private func presentTraceOpenPanel() {
-    let panel = NSOpenPanel()
-    panel.title = traceViewerText("viewer.openPanel.title")
-    panel.prompt = traceViewerText("Open")
-    panel.canChooseFiles = true
-    panel.canChooseDirectories = false
-    panel.allowsMultipleSelection = false
-    panel.allowedContentTypes = ArkDeckTraceConfiguration.supportedTraceContentTypes
-    Task { @MainActor in
-      guard await panel.begin() == .OK, let url = panel.url else { return }
-      openTrace(url)
-    }
-  }
-
-  private func openTrace(_ url: URL) {
-    guard url.isFileURL else { return }
-    models.traceRuntime.open(url)
-    openWindow(id: ArkDeckWindow.traceViewer)
+enum ArkDeckAppEntry {
+  static func main() {
+    let app = NSApplication.shared
+    let delegate = ArkDeckApplicationDelegate()
+    app.delegate = delegate
+    app.run()
   }
 }
 
@@ -318,188 +260,201 @@ enum ArkDeckWindow {
   static let traceShortcuts = "arkdeck.window.traceShortcuts"
 }
 
-/// Measure the actual titlebar/toolbar exclusion so the shell's minimum
-/// describes the outer window, not 600pt of content plus window chrome.
-private struct WindowChromeHeight: NSViewRepresentable {
-  let onChange: (CGFloat) -> Void
+final class ArkDeckApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+  private var models: ArkDeckAppModelStore?
+  private var shellController: ArkDeckShellController?
+  private var mainWindowController: MainWindowController?
+  private var settingsWindowController: SettingsWindowController?
+  private var traceViewerWindowController: TraceViewerWindowController?
+  private var traceShortcutsWindowController: TraceShortcutsWindowController?
+  private var terminationTask: Task<Void, Never>?
 
-  func makeNSView(context: Context) -> Probe { Probe(frame: .zero) }
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    let store = ArkDeckAppModelStore()
+    self.models = store
 
-  func updateNSView(_ view: Probe, context: Context) {
-    view.onChange = onChange
-    view.publish()
+    if ProcessInfo.processInfo.arguments.contains("--runtime-readonly-smoke") {
+      NSApp.setActivationPolicy(.accessory)
+      Task { await RuntimeReadonlySmoke.run() }
+      return
+    }
+
+    NSApp.setActivationPolicy(.regular)
+    if ProcessInfo.processInfo.arguments.contains("--ui-test-appearance=dark") {
+      NSApp.appearance = NSAppearance(named: .darkAqua)
+    } else if ProcessInfo.processInfo.arguments.contains("--ui-test-appearance=light") {
+      NSApp.appearance = NSAppearance(named: .aqua)
+    }
+
+    let shell = ArkDeckShellController(models: store)
+    self.shellController = shell
+
+    ArkDeckWindowRouter.shared.onOpenMainWindow = { [weak self] in
+      self?.showMainWindow(nil)
+    }
+    ArkDeckWindowRouter.shared.onOpenSettings = { [weak self] in
+      self?.openSettings(nil)
+    }
+    ArkDeckWindowRouter.shared.onOpenTraceViewer = { [weak self] in
+      self?.showTraceViewerWindow()
+    }
+    ArkDeckWindowRouter.shared.onOpenTraceShortcuts = { [weak self] in
+      self?.openTraceShortcuts(nil)
+    }
+    ArkDeckWindowRouter.shared.onOpenTraceFile = { [weak self] url in
+      self?.openTrace(url)
+    }
+
+    NSApp.mainMenu = ArkDeckMainMenuBuilder.build(delegate: self)
+
+    let mainWindow = MainWindowController(shell: shell)
+    self.mainWindowController = mainWindow
+    mainWindow.showWindow(nil)
+    NSApp.activate(ignoringOtherApps: true)
   }
 
-  final class Probe: NSView {
-    var onChange: (CGFloat) -> Void = { _ in }
-    private var lastHeight: CGFloat?
-
-    override func viewDidMoveToWindow() {
-      super.viewDidMoveToWindow()
-      publish()
+  func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls where url.isFileURL {
+      openTrace(url)
     }
+  }
 
-    override func layout() {
-      super.layout()
-      publish()
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    if !flag {
+      showMainWindow(nil)
     }
+    return true
+  }
 
-    func publish() {
-      Task { @MainActor [weak self] in
-        await Task.yield()
-        guard let self, let window = unsafe self.window else { return }
-        let height = max(0, window.frame.height - window.contentLayoutRect.height)
-        guard lastHeight != height else { return }
-        lastHeight = height
-        onChange(height)
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let traceRuntime = models?.traceRuntime else { return .terminateNow }
+    guard terminationTask == nil else { return .terminateLater }
+    terminationTask = Task { [self] in
+      defer { terminationTask = nil }
+      do {
+        try await traceRuntime.stop()
+        sender.reply(toApplicationShouldTerminate: true)
+      } catch {
+        sender.reply(toApplicationShouldTerminate: false)
+        presentShutdownFailure(in: sender)
       }
+    }
+    return .terminateLater
+  }
+
+  // MARK: - Window & Menu Actions
+
+  @objc func showMainWindow(_ sender: Any?) {
+    if mainWindowController == nil, let shellController {
+      mainWindowController = MainWindowController(shell: shellController)
+    }
+    mainWindowController?.showWindow(nil)
+    mainWindowController?.window?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  @objc func openSettings(_ sender: Any?) {
+    guard let models else { return }
+    if settingsWindowController == nil {
+      settingsWindowController = SettingsWindowController(models: models)
+    }
+    settingsWindowController?.showWindow(nil)
+    settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  @objc func captureTrace(_ sender: Any?) {
+    models?.requestTraceWorkspace()
+    shellController?.selectNavigation(.trace)
+    showMainWindow(nil)
+  }
+
+  @objc func openTraceDocument(_ sender: Any?) {
+    let panel = NSOpenPanel()
+    panel.title = traceViewerText("viewer.openPanel.title")
+    panel.prompt = traceViewerText("Open")
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    panel.allowedContentTypes = ArkDeckTraceConfiguration.supportedTraceContentTypes
+    Task { @MainActor [weak self] in
+      guard await panel.begin() == .OK, let url = panel.url else { return }
+      self?.openTrace(url)
+    }
+  }
+
+  @objc func reloadTraceDocument(_ sender: Any?) {
+    models?.traceDocument?.reload()
+  }
+
+  @objc func filterTraceProcesses(_ sender: Any?) {
+    models?.traceDocument?.focusProcessFilter()
+  }
+
+  @objc func searchTraceEvents(_ sender: Any?) {
+    models?.traceDocument?.focusTraceSearch()
+  }
+
+  @objc func openTraceShortcuts(_ sender: Any?) {
+    if traceShortcutsWindowController == nil {
+      traceShortcutsWindowController = TraceShortcutsWindowController()
+    }
+    traceShortcutsWindowController?.showWindow(nil)
+    traceShortcutsWindowController?.window?.makeKeyAndOrderFront(nil)
+  }
+
+  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    guard let models else { return false }
+    switch menuItem.action {
+    case #selector(reloadTraceDocument(_:)):
+      return models.traceRuntime.phase == .ready && models.traceDocument?.sourceURL != nil
+    case #selector(filterTraceProcesses(_:)):
+      return models.traceRuntime.phase == .ready
+        && (models.traceDocument?.trackGroups.isEmpty == false)
+    case #selector(searchTraceEvents(_:)):
+      return models.traceRuntime.phase == .ready && models.traceDocument?.metadata != nil
+    default:
+      return true
+    }
+  }
+
+  private func openTrace(_ url: URL) {
+    guard url.isFileURL, let models else { return }
+    models.traceRuntime.open(url)
+    showTraceViewerWindow()
+  }
+
+  private func showTraceViewerWindow() {
+    guard let models else { return }
+    if traceViewerWindowController == nil {
+      traceViewerWindowController = TraceViewerWindowController(models: models)
+    }
+    traceViewerWindowController?.showWindow(nil)
+    traceViewerWindowController?.window?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  private func presentShutdownFailure(in application: NSApplication) {
+    let alert = NSAlert()
+    alert.messageText = traceViewerText("Trace could not close")
+    alert.informativeText =
+      models?.traceRuntime.failure?.reason ?? traceViewerText("Trace is unavailable")
+    alert.addButton(withTitle: traceViewerText("Retry Quit"))
+    alert.addButton(withTitle: traceViewerText("Cancel"))
+    let respond: (NSApplication.ModalResponse) -> Void = { response in
+      guard response == .alertFirstButtonReturn else { return }
+      Task { application.terminate(nil) }
+    }
+    if let window = application.keyWindow ?? application.mainWindow {
+      alert.beginSheetModal(for: window, completionHandler: respond)
+    } else {
+      respond(alert.runModal())
     }
   }
 }
 
-/// Opt-in UI-test observation of the actual window, not a synthetic AppKit
-/// style mask. The actual frame, full-size content and unobscured layout are
-/// separate measurements; none is inferred from a generic title-bar size.
-/// This never resizes a window or overrides its saved placement.
-private struct WindowGeometryEvidence: NSViewRepresentable {
-  func makeNSView(context: Context) -> Probe {
-    Probe(frame: .zero)
-  }
-
-  func updateNSView(_ view: Probe, context: Context) {
-    view.publish()
-  }
-
-  final class Probe: NSView {
-    override init(frame: NSRect) {
-      super.init(frame: frame)
-      setAccessibilityElement(true)
-      setAccessibilityRole(.staticText)
-      setAccessibilityIdentifier("uiTest.windowGeometry")
-      setAccessibilityLabel("Window geometry")
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func viewDidMoveToWindow() {
-      super.viewDidMoveToWindow()
-      publish()
-    }
-
-    override func layout() {
-      super.layout()
-      publish()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-      super.viewDidChangeEffectiveAppearance()
-      publish()
-    }
-
-    func publish() {
-      Task { @MainActor [weak self] in
-        await Task.yield()
-        guard let self, let window = unsafe self.window else { return }
-        let frame = window.frame
-        let content = window.contentRect(forFrameRect: frame)
-        let layout = window.contentLayoutRect
-        let facts = [
-          "frameWidth": frame.width, "frameHeight": frame.height,
-          "contentWidth": content.width, "contentHeight": content.height,
-          "layoutWidth": layout.width, "layoutHeight": layout.height,
-          "isDark": window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? 1.0 : 0.0,
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: facts) else { return }
-        self.setAccessibilityValue(String(decoding: data, as: UTF8.self))
-      }
-    }
-  }
-}
-
-/// Opt-in UI-test establishment of the window frame at launch.
-///
-/// `-ApplePersistenceIgnoreState` does not cover AppKit's window frame
-/// autosave, so an ordinary test launch opens at whatever frame the previous
-/// App process left behind — any earlier test, possibly saved against a
-/// display arrangement that no longer exists. A geometry assertion made
-/// against such a window measures desktop history instead of the product.
-/// This hook gives a test run a declared frame: the requested outer size,
-/// anchored to the top-left of the screen's visible area so later interactive
-/// resizes have the whole visible height below them. It applies exactly once
-/// per window; a test remains free to resize afterwards through the normal
-/// AppKit paths, and an ordinary launch never reaches it.
-private struct WindowFrameEstablisher: NSViewRepresentable {
-  /// `--ui-test-window-frame=<width>x<height>`, or nil for every ordinary
-  /// launch. A malformed value is nil on purpose: the adopting test asserts
-  /// the frame it requested, so a typo fails there with the actual frame in
-  /// evidence instead of crashing the App before it can publish anything.
-  static let requestedSize: CGSize? = {
-    let prefix = "--ui-test-window-frame="
-    guard
-      let flag = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) })
-    else { return nil }
-    let parts = flag.dropFirst(prefix.count).split(separator: "x")
-    guard
-      parts.count == 2, let width = Double(parts[0]), let height = Double(parts[1]),
-      width > 0, height > 0
-    else { return nil }
-    return CGSize(width: width, height: height)
-  }()
-
-  // SwiftUI owns the window appearance; setting NSWindow.appearance once
-  // is overwritten by a subsequent SwiftUI update. Limit this preference to
-  // explicitly configured test windows and leave ordinary windows unchanged.
-  static var requestedColorScheme: ColorScheme? {
-    guard requestedSize != nil else { return nil }
-    let arguments = ProcessInfo.processInfo.arguments
-    if arguments.contains("--ui-test-appearance=dark") { return .dark }
-    if arguments.contains("--ui-test-appearance=light") { return .light }
-    return nil
-  }
-
-  let size: CGSize
-
-  func makeNSView(context: Context) -> Establisher {
-    Establisher(size: size)
-  }
-
-  func updateNSView(_ view: Establisher, context: Context) {}
-
-  final class Establisher: NSView {
-    private let size: CGSize
-    private var established = false
-
-    init(size: CGSize) {
-      self.size = size
-      super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func viewDidMoveToWindow() {
-      super.viewDidMoveToWindow()
-      guard unsafe window != nil, !established else { return }
-      established = true
-      // One turn later, so this wins over the autosaved-frame restore that
-      // runs while the window is still being set up.
-      Task { @MainActor [weak self] in
-        await Task.yield()
-        guard let self, let window = unsafe self.window else { return }
-        guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
-        window.setFrame(
-          NSRect(
-            x: visible.minX, y: visible.maxY - self.size.height,
-            width: self.size.width, height: self.size.height),
-          display: true)
-      }
-    }
-  }
-}
-
-private struct TraceViewerSceneView: View {
+struct TraceViewerSceneView: View {
   let models: ArkDeckAppModelStore
-  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     if let controller = models.traceDocument, models.traceRuntime.phase == .ready {
@@ -507,12 +462,8 @@ private struct TraceViewerSceneView: View {
         controller: controller,
         openCapture: {
           models.requestTraceWorkspace()
-          openWindow(id: ArkDeckWindow.main)
+          ArkDeckWindowRouter.shared.openMainWindow()
         })
-      .focusedSceneValue(\.workspaceSearch, WorkspaceKeyboardAction(
-        title: traceViewerText("Filter Trace Processes"),
-        isEnabled: !controller.trackGroups.isEmpty,
-        perform: { controller.focusProcessFilter() }))
     } else {
       ArkDeckTraceStartupView(bootstrap: models.traceRuntime)
     }
@@ -547,134 +498,8 @@ private struct ArkDeckTraceStartupView: View {
   }
 }
 
-private final class ArkDeckApplicationDelegate: NSObject, NSApplicationDelegate {
-  weak var traceRuntime: ArkDeckTraceBootstrap?
-  private var terminationTask: Task<Void, Never>?
-
-  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    guard let traceRuntime else { return .terminateNow }
-    guard terminationTask == nil else { return .terminateLater }
-    terminationTask = Task { [self] in
-      defer { terminationTask = nil }
-      do {
-        try await traceRuntime.stop()
-        sender.reply(toApplicationShouldTerminate: true)
-      } catch {
-        sender.reply(toApplicationShouldTerminate: false)
-        presentShutdownFailure(in: sender)
-      }
-    }
-    return .terminateLater
-  }
-
-  private func presentShutdownFailure(in application: NSApplication) {
-    let alert = NSAlert()
-    alert.messageText = traceViewerText("Trace could not close")
-    alert.informativeText = traceRuntime?.failure?.reason ?? traceViewerText("Trace is unavailable")
-    alert.addButton(withTitle: traceViewerText("Retry Quit"))
-    alert.addButton(withTitle: traceViewerText("Cancel"))
-    let respond: (NSApplication.ModalResponse) -> Void = { response in
-      guard response == .alertFirstButtonReturn else { return }
-      Task { application.terminate(nil) }
-    }
-    if let window = application.keyWindow ?? application.mainWindow {
-      alert.beginSheetModal(for: window, completionHandler: respond)
-    } else {
-      respond(alert.runModal())
-    }
-  }
-}
-
-/// Shell navigation is presentation vocabulary owned by the App target; the
-/// domain package deliberately knows nothing about it.
-private enum ArkDeckNavigationItem: String, CaseIterable, Hashable, Identifiable, Sendable {
-  case overview
-  case flash
-  case debug
-  case uiDump
-  case trace
-  case device
-  case diagnostics
-  case history
-
-  var id: String { rawValue }
-
-  var localizationKey: String {
-    switch self {
-    case .overview: "app.navigation.overview"
-    case .flash: "app.navigation.flash"
-    case .debug: "app.navigation.debug"
-    case .uiDump: "app.navigation.uiDump"
-    case .trace: "app.navigation.trace"
-    case .device: "app.navigation.device"
-    case .diagnostics: "app.navigation.diagnostics"
-    case .history: "app.navigation.history"
-    }
-  }
-
-  /// §14: every route names its stable product capability. The switch is
-  /// exhaustive, so a new route cannot ship without an entry in the shared
-  /// registry that the coverage manifest is generated from.
-  var productCapability: AppNavigationCapability {
-    switch self {
-    case .overview: .overview
-    case .flash: .flash
-    case .debug: .debug
-    case .uiDump: .uiDump
-    case .trace: .trace
-    case .device: .device
-    case .diagnostics: .diagnostics
-    case .history: .history
-    }
-  }
-
-  var systemImageName: String {
-    switch self {
-    case .overview: "rectangle.grid.2x2"
-    case .flash: "bolt"
-    case .debug: "terminal"
-    case .uiDump: "rectangle.3.group"
-    case .trace: "waveform.path.ecg"
-    case .device: "iphone"
-    case .diagnostics: "waveform.path"
-    case .history: "clock.arrow.circlepath"
-    }
-  }
-
-  var accessibilityIdentifier: String { "app.navigation.\(rawValue)" }
-}
-
-/// A sidebar choice: one of the fixed workspaces, or a device row. A device
-/// row is a navigation destination for that device's detail. It never becomes
-/// an implicit target scope for a workflow workspace.
-private enum ShellSelection: Hashable {
-  case navigation(ArkDeckNavigationItem)
-  case device(connectKey: String)
-
-  /// Stable scene-storage encoding; unknown values fall back to Overview.
-  var storageValue: String {
-    switch self {
-    case .navigation(let item): return item.rawValue
-    case .device(let connectKey): return "device:\(connectKey)"
-    }
-  }
-
-  init(storageValue: String) {
-    if storageValue.hasPrefix("device:") {
-      self = .device(connectKey: String(storageValue.dropFirst("device:".count)))
-    } else if storageValue == "toolkit" {
-      // Restore the previous workspace name without changing device-row routing.
-      self = .navigation(.device)
-    } else {
-      self = .navigation(ArkDeckNavigationItem(rawValue: storageValue) ?? .overview)
-    }
-  }
-}
-
-/// Native window shell: system split view, unified toolbar, and one workspace
-/// per navigation item. Implemented workspaces consume only their own Runtime
-/// projections; features without an accepted production surface remain
-/// explicit rather than re-rendering another page's data under a new title.
+/// Overview workspace wiring: consumes only its own Runtime projections and
+/// routes continuation drafts back through the AppKit shell controller.
 private struct OverviewWorkspaceView: View {
   let hdcDiagnostics: HDCStatusViewModel
   let overviewCapabilities: OverviewCapabilityViewModel
@@ -779,555 +604,39 @@ private struct OverviewWorkspaceView: View {
   }
 }
 
-/// Observation stays inside the inspector instead of making every Runtime
-/// history publication invalidate the complete navigation shell.
-private struct RuntimeHistoryJobInspector: View {
-  let model: RuntimeHistoryViewModel
-  let onOpenHistory: () -> Void
-  let onOpenJob: (String) -> Void
-  @Binding var isExpanded: Bool
+/// Routes the selected navigation item to its workspace view while keeping
+/// lazy ViewModel construction, exact `RuntimeHistoryWorkspaceContext`
+/// propagation, and `HistoryWorkspaceContextBanner` provenance intact.
+struct ArkDeckWorkspaceRouterView: View {
+  let shell: ArkDeckShellController
+  let item: ArkDeckNavigationItem
 
-  var body: some View {
-    GlobalJobInspectorView(
-      presentation: model.presentation,
-      isRefreshInFlight: model.isRefreshInFlight,
-      onRefresh: model.refresh,
-      onOpenHistory: onOpenHistory,
-      onOpenJob: onOpenJob,
-      isExpanded: $isExpanded)
-  }
-}
-
-/// The global recovery summary has its own Observation dependency boundary.
-/// A history refresh no longer reruns sidebar and device-detail construction.
-private struct RuntimeRecoveryBanner: View {
-  let model: RuntimeHistoryViewModel
-  let onOpenJob: (String) -> Void
-  let availableSize: CGSize
-
-  var body: some View {
-    GlobalRecoveryBannerView(
-      presentation: model.presentation,
-      onOpenJob: onOpenJob,
-      availableSize: availableSize)
-  }
-}
-
-/// Update state is independent from navigation and device discovery. Keeping
-/// it in ToolbarContent prevents an updater transition from invalidating the
-/// AppShellView body.
-private struct UpdateAttentionToolbarContent: ToolbarContent {
-  let model: AutoUpdateViewModel
-
-  @ToolbarContentBuilder
-  var body: some ToolbarContent {
-    if let attention = model.attention {
-      ToolbarItem(placement: .automatic) {
-        SettingsLink {
-          Label(
-            LocalizedStringKey(attention.localizationKey),
-            systemImage: attention.systemImageName
-          )
-          .labelStyle(.titleAndIcon)
-        }
-        .accessibilityIdentifier("app.toolbar.updateAttention")
-      }
-    } else {
-      ToolbarItem(placement: .automatic) {
-        SettingsLink {
-          Label("app.toolbar.openSettings", systemImage: "gearshape")
-            .labelStyle(.iconOnly)
-        }
-        .help(Text("app.toolbar.openSettings"))
-        .accessibilityIdentifier("app.toolbar.openSettings")
-      }
-    }
-  }
-}
-
-private struct AppShellView: View {
-  @State private var requestedHistoryJobID: String?
-  @State private var preparedContinuation: RuntimeWorkspaceContinuation?
-  @State private var forwardedTraceContextID: String?
-  @State private var forwardedDiagnosticsContextID: String?
-  @SceneStorage("app.shell.selection")
-  private var storedSelection = ArkDeckNavigationItem.overview.rawValue
-
-  /// Test-only: see the startup task. Never true in a shipped launch.
-  private static let resetsShellSelection = ProcessInfo.processInfo.arguments.contains(
-    "--ui-test-reset-shell-selection")
-  @State private var isJobInspectorExpanded = false
-  @State private var windowChromeHeight: CGFloat = 0
-  @State private var renamingDeviceConnectKey: String?
-  @State private var pendingDeviceName = ""
-  private let models: ArkDeckAppModelStore
-  private let autoUpdate: AutoUpdateViewModel
-  private let runtimeHistory: RuntimeHistoryViewModel
-  private let deviceList: DeviceListViewModel
-
-  init(models: ArkDeckAppModelStore) {
-    self.models = models
-    autoUpdate = models.autoUpdate
-    runtimeHistory = models.runtimeHistory
-    deviceList = models.deviceList
-  }
-
-  private var shellSelection: ShellSelection {
-    ShellSelection(storageValue: storedSelection)
-  }
-
-  private var selectedItem: ArkDeckNavigationItem {
-    if case .navigation(let item) = shellSelection { return item }
-    return .overview
-  }
-
-  private var selection: Binding<ShellSelection?> {
-    Binding(
-      get: { shellSelection },
-      set: { storedSelection = ($0 ?? .navigation(.overview)).storageValue })
-  }
-
-  var body: some View {
-    // One container owns both panes in both states. Replacing VSplitView with
-    // VStack when collapsed destroys their structural identities, including
-    // History's unsaved filters and the inspector's selected Job. A fixed
-    // collapsed height leaves no divider travel; expanded constraints retain
-    // the native, draggable 220...320pt inspector.
-    VSplitView {
-      navigationShell
-        .frame(minHeight: 320, maxHeight: .infinity)
-      jobInspector
-        .frame(
-          minHeight: isJobInspectorExpanded ? 220 : WorkspaceMetrics.jobInspectorBarHeight,
-          idealHeight: isJobInspectorExpanded ? 260 : WorkspaceMetrics.jobInspectorBarHeight,
-          maxHeight: isJobInspectorExpanded ? 320 : WorkspaceMetrics.jobInspectorBarHeight)
-    }
-    .frame(minWidth: 900, minHeight: max(0, 600 - windowChromeHeight))
-    .background {
-      WindowChromeHeight { windowChromeHeight = $0 }
-        .frame(width: 0, height: 0)
-        .accessibilityHidden(true)
-    }
-    .onAppear {
-      applyRequestedNavigation(models.consumeRequestedNavigation())
-      AppStartupPerformance.firstWindowAppeared()
-    }
-    .onChange(of: models.requestedNavigation) { _, request in
-      applyRequestedNavigation(request)
-      if request != nil {
-        _ = models.consumeRequestedNavigation()
-      }
-    }
-    // Leaving the device whose trust window is being waited on ends that wait
-    // without a verdict: an abandoned window must not later claim it closed.
-    .onChange(of: storedSelection) { _, newValue in
-      let waitedKey: String?
-      switch deviceList.authorizationWait {
-      case .idle: waitedKey = nil
-      case .polling(let key, _), .timedOut(let key), .unavailable(let key, _): waitedKey = key
-      }
-      guard let waitedKey else { return }
-      if case .device(waitedKey) = ShellSelection(storageValue: newValue) { return }
-      deviceList.cancelAuthorizationWait()
-    }
-    // A workspace owns fresh facts only while it is visible. The device read
-    // admits the restored selection below; subsequent navigation refreshes
-    // only the newly visible branch.
-    .onChange(of: storedSelection) { _, newValue in
-      guard deviceList.presentation.availability != .checking else { return }
-      refreshVisibleProjection(for: newValue)
-    }
-    // The shared device observation feeds every workspace that needs routing,
-    // and keeps feeding it: a device that unplugs leaves the pickers without
-    // anyone navigating. It runs only while the App is active.
-    .onChange(of: deviceList.presentation) { _, observation in
-      publishDeviceObservation(observation)
-    }
-    // A capture's own bounded reads share the daemon with the device probe.
-    // Measured: one probe is ~54ms of daemon time and the daemon answers one
-    // request at a time, so a tick landing mid-read makes that read wait.
-    .onChange(of: models.uiDumpWorkspace.isCapturing) { _, capturing in
-      deviceList.setLiveObservationPaused(capturing)
-    }
-    .onChange(of: models.deviceWorkspace.isCapturing) { _, capturing in
-      deviceList.setLiveObservationPaused(capturing)
-    }
-    .task(id: deviceList.startupInformationReady) {
-      guard deviceList.startupInformationReady else { return }
-      // `@SceneStorage` outlives `-ApplePersistenceIgnoreState`, so a UI test
-      // inherits whichever workspace the previous run happened to leave
-      // selected — a sweep that walks every workspace poisons its own next
-      // launch. This restores the declared landing selection so a test can
-      // still assert what a first launch shows, instead of asserting whatever
-      // the last one ended on.
-      if Self.resetsShellSelection { storedSelection = ArkDeckNavigationItem.overview.rawValue }
-      // Yield the main actor once so SwiftUI can commit the complete device
-      // row before independent secondary reads fan out concurrently.
-      await Task.yield()
-      runtimeHistory.refresh()
-      autoUpdate.startup()
-      ApplicationIconChoice.applyStoredSelection()
-      publishDeviceObservation(deviceList.presentation)
-      refreshVisibleProjection(for: storedSelection)
-      deviceList.startLiveObservation()
-    }
-    .onDisappear { deviceList.stopLiveObservation() }
-    .alert(
-      deviceString("device.rename.title"),
-      isPresented: renameDialogIsPresented
-    ) {
-      TextField(deviceString("device.rename.field"), text: pendingDeviceNameBinding)
-        .accessibilityIdentifier("device.rename.name")
-      Button(deviceString("device.rename.cancel"), role: .cancel) {}
-      Button(deviceString("device.rename.commit"), action: commitRename)
-        .disabled(!deviceList.canUseDisplayName(pendingDeviceName))
-        .accessibilityIdentifier("device.rename.commit")
-    } message: {
-      Text(deviceString("device.rename.message"))
-    }
-  }
-
-  private var jobInspector: some View {
-    RuntimeHistoryJobInspector(
-      model: runtimeHistory,
-      onOpenHistory: openHistory,
-      onOpenJob: openHistoryJob,
-      isExpanded: $isJobInspectorExpanded)
-  }
-
-  private func applyRequestedNavigation(_ request: ArkDeckNavigationItem?) {
-    guard let request else { return }
-    storedSelection = ShellSelection.navigation(request).storageValue
-  }
-
-  private var navigationShell: some View {
-    NavigationSplitView {
-      List(selection: selection) {
-        Section("app.navigation.section.device") {
-          navigationRow(.overview)
-          deviceRows
-        }
-        Section("app.navigation.section.workflows") {
-          navigationRow(.flash)
-          navigationRow(.debug)
-          navigationRow(.uiDump)
-          navigationRow(.trace)
-          navigationRow(.device)
-          navigationRow(.diagnostics)
-        }
-        Section("app.navigation.section.records") {
-          navigationRow(.history)
-        }
-      }
-      .navigationSplitViewColumnWidth(min: 232, ideal: 244, max: 300)
-      .navigationTitle("app.shell.title")
-    } detail: {
-      // The recovery banner needs the detail container's proposed size, not
-      // the workspace's ideal size. Measuring the workspace itself creates a
-      // feedback loop on macOS 26: NavigationSplitView exposes the resulting
-      // unconstrained ideal height through AX, placing otherwise visible
-      // controls above the window. GeometryReader is the constraint boundary
-      // here; the explicit frame keeps both layout and accessibility geometry
-      // tied to the visible detail pane.
-      GeometryReader { geometry in
-        workspaceWithRecovery(availableSize: geometry.size)
-          .frame(
-            width: geometry.size.width, height: geometry.size.height,
-            alignment: .topLeading)
-      }
-      .navigationTitle(detailTitle)
-      .toolbar { UpdateAttentionToolbarContent(model: autoUpdate) }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-
-  private func workspaceWithRecovery(availableSize: CGSize) -> some View {
-    VStack(spacing: 0) {
-      RuntimeRecoveryBanner(
-        model: runtimeHistory, onOpenJob: openHistoryJob, availableSize: availableSize)
-      if let draft = preparedContinuation, navigationItem(for: draft.workspaceKind) == selectedItem {
-        WorkspaceContinuationCard(
-          draft: draft,
-          currentTargetID: models.overviewCapabilities.presentation.targetID,
-          currentBindingRevision: models.overviewCapabilities.presentation.bindingRevision,
-          onOpenJob: openHistoryJob,
-          onClose: { preparedContinuation = nil })
-          .id(draft.id)
-      }
-      if let context = visibleHistoryContext {
-        HistoryWorkspaceContextBanner(context: context) {
-          if context.workspaceKind == .device {
-            models.deviceWorkspace.dismissHistoryContext()
-          }
-          models.reopenedHistoryContext = nil
-        }
-      }
-      detail
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-  }
-
-  private func openHistory() {
-    requestedHistoryJobID = nil
-    storedSelection = ShellSelection.navigation(.history).storageValue
-  }
-
-  private func openHistoryJob(_ jobID: String) {
-    requestedHistoryJobID = jobID
-    storedSelection = ShellSelection.navigation(.history).storageValue
-  }
-
-  private var visibleHistoryContext: RuntimeHistoryWorkspaceContext? {
-    guard let context = models.reopenedHistoryContext,
-      navigationItem(for: context.workspaceKind) == selectedItem
-        || (selectedItem == .trace && forwardedTraceContextID == context.id)
-        || (selectedItem == .diagnostics && forwardedDiagnosticsContextID == context.id)
-    else { return nil }
-    return context
-  }
-
-  private func navigationItem(for kind: RuntimeWorkspaceKind) -> ArkDeckNavigationItem {
-    switch kind {
-    case .flash: .flash
-    case .viewer: .uiDump
-    case .trace: .trace
-    case .diagnostics: .diagnostics
-    case .debug: .debug
-    case .device: .device
-    }
-  }
+  private var models: ArkDeckAppModelStore { shell.models }
+  private var runtimeHistory: RuntimeHistoryViewModel { models.runtimeHistory }
+  private var visibleHistoryContext: RuntimeHistoryWorkspaceContext? { shell.visibleHistoryContext }
 
   private func openHistoryWorkspace(_ context: RuntimeHistoryWorkspaceContext) {
-    forwardedTraceContextID = nil
-    forwardedDiagnosticsContextID = nil
-    models.reopenedHistoryContext = context
-    let item = navigationItem(for: context.workspaceKind)
-    storedSelection = ShellSelection.navigation(item).storageValue
+    shell.openHistoryWorkspace(context)
+  }
 
-    // Let SwiftUI install the destination's observers before an Artifact read
-    // can complete (Trace opens its viewer when that read publishes).
-    Task { @MainActor in
-      await Task.yield()
-      guard visibleHistoryContext?.id == context.id else { return }
-      switch context.workspaceKind {
-      case .flash:
-        models.flashWorkspace.focusHistoryContext(context)
-      case .viewer:
-        models.uiDumpWorkspace.openHistoryContext(context)
-      case .trace:
-        models.traceWorkspace.openHistoryContext(context)
-      case .debug:
-        models.debugWorkspace.rememberHistoryContext(context)
-      case .device:
-        models.deviceWorkspace.openHistoryContext(context)
-      case .diagnostics:
-        models.diagnosticsWorkspace.openHistoryContext(context)
-      }
+  private func forwardTraceDeviceObservation(_ observation: DeviceListPresentation) {
+    models.traceWorkspace.applyDeviceObservation(
+      observation, names: shell.deviceDisplayNames(observation))
+  }
+
+  private func reopenContextInTargetWorkspace(_ context: RuntimeHistoryWorkspaceContext) {
+    switch context.workspaceKind {
+    case .viewer: models.uiDumpWorkspace.openHistoryContext(context)
+    case .trace: models.traceWorkspace.openHistoryContext(context)
+    case .device: models.deviceWorkspace.openHistoryContext(context)
+    case .diagnostics: models.diagnosticsWorkspace.openHistoryContext(context)
+    case .flash: models.flashWorkspace.focusHistoryContext(context)
+    case .debug: models.debugWorkspace.rememberHistoryContext(context)
     }
   }
 
-  /// A capture can contain several channels even when its original workspace
-  /// was Viewer or Trace. Read the same immutable record in Diagnostics;
-  /// never relabel its source workspace or prepare a new request.
-  private func openHistoryDiagnostics(_ context: RuntimeHistoryWorkspaceContext) {
-    guard context.operationReference == "capture.diagnostics@1" else { return }
-    forwardedTraceContextID = nil
-    forwardedDiagnosticsContextID = context.id
-    models.reopenedHistoryContext = context
-    storedSelection = ShellSelection.navigation(.diagnostics).storageValue
-    Task { @MainActor in
-      await Task.yield()
-      guard selectedItem == .diagnostics, visibleHistoryContext == context else { return }
-      models.diagnosticsWorkspace.openHistoryContext(context)
-    }
-  }
-
-  /// Fans the shared observation out to the workspaces that need routing.
-  /// Under the Viewer fixture the fixture's own device stands in, so a
-  /// launch that fabricates a capture also fabricates the device it came
-  /// from rather than contradicting itself.
-  private func publishDeviceObservation(_ observation: DeviceListPresentation) {
-    let effective = ViewerUIFixture.deviceObservation() ?? observation
-    models.overviewCapabilities.applyDeviceObservation(observation)
-    models.uiDumpWorkspace.applyDeviceObservation(
-      effective, names: deviceDisplayNames(effective))
-    // HDC diagnostics reads the real observation: a fixture Viewer capture
-    // must not make the machine claim a device is authorized.
-    models.hdcDiagnostics.applyDeviceObservation(observation)
-    if case .navigation(.trace) = shellSelection {
-      models.traceWorkspace.applyDeviceObservation(
-        observation, names: deviceDisplayNames(observation))
-    }
-    models.deviceWorkspace.publish(deviceObservation: observation)
-    models.diagnosticsWorkspace.publish(deviceObservation: observation)
-  }
-
-  /// Presentation-only names, keyed by the adopted target the workspaces
-  /// address. A connect key identifies hardware and never reaches a picker.
-  private func deviceDisplayNames(_ observation: DeviceListPresentation) -> [String: String] {
-    var names: [String: String] = [:]
-    for candidate in observation.candidates {
-      guard let targetID = candidate.adoptedTargetID else { continue }
-      names[targetID] = deviceList.displayName(for: candidate)
-    }
-    return names
-  }
-
-  private func refreshVisibleProjection(for storageValue: String) {
-    switch ShellSelection(storageValue: storageValue) {
-    case .device:
-      break
-    case .navigation(.overview):
-      models.hdcDiagnostics.refresh()
-      models.overviewCapabilities.refresh()
-      // The record is the page's main content now, so it refreshes with the
-      // page rather than only when History is opened.
-      runtimeHistory.refresh()
-    case .navigation(.history):
-      runtimeHistory.refresh()
-    case .navigation(.flash):
-      models.flashWorkspace.refresh()
-    case .navigation(.debug):
-      models.debugWorkspace.refresh()
-    case .navigation(.uiDump):
-      models.uiDumpWorkspace.refresh()
-    case .navigation(.trace):
-      models.traceWorkspace.applyDeviceObservation(
-        deviceList.presentation, names: deviceDisplayNames(deviceList.presentation))
-      models.traceWorkspace.refresh()
-    case .navigation(.device):
-      // Only routing. Device shows a still the person asked for, so arriving
-      // on the tab must not quietly photograph the device.
-      models.deviceWorkspace.publish(deviceObservation: deviceList.presentation)
-    case .navigation(.diagnostics):
-      // Routing as well. A diagnostic session is armed deliberately; opening
-      // the tab is not that decision.
-      models.diagnosticsWorkspace.publish(deviceObservation: deviceList.presentation)
-    }
-  }
-
-  private var detailTitle: Text {
-    if case .device(let connectKey) = shellSelection {
-      let candidate = deviceList.candidate(forConnectKey: connectKey)
-      return Text(candidate.map(deviceList.displayName(for:)) ?? connectKey)
-    }
-    return Text(LocalizedStringKey(selectedItem.localizationKey))
-  }
-
-  /// Device detail destinations live under the same Devices section as Overview. The list
-  /// states its own failure and stays silent only when there is genuinely
-  /// nothing: an unreadable candidate list is never shown as an empty one.
-  @ViewBuilder
-  private var deviceRows: some View {
-    switch deviceList.presentation.availability {
-    case .checking:
-      EmptyView()
-    case .unavailable(let reason):
-      Label {
-        VStack(alignment: .leading, spacing: WorkspaceMetrics.rowGap) {
-          Text("app.devices.unavailable")
-            .font(WorkspaceFont.secondary)
-          Text(verbatim: reason)
-            .font(WorkspaceFont.caption)
-            .lineLimit(3)
-            .help(reason)
-            .accessibilityIdentifier("app.devices.unavailable.reason")
-        }
-        .foregroundStyle(.secondary)
-      } icon: {
-        Image(systemName: "antenna.radiowaves.left.and.right.slash")
-          .foregroundStyle(.secondary)
-      }
-      .frame(
-        maxWidth: .infinity, minHeight: WorkspaceMetrics.navigationRowHeight,
-        alignment: .leading
-      )
-      // An identifier on a view that is not itself an accessibility element
-      // lands on every element inside it and overrides theirs: the reason
-      // read as `app.devices.unavailable`, never as its own identifier. A
-      // containing element keeps the row's identifier and the reason's apart.
-      .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("app.devices.unavailable")
-    case .available:
-      ForEach(deviceList.presentation.candidates) { candidate in
-        DeviceSidebarRow(
-          candidate: candidate,
-          displayName: deviceList.displayName(for: candidate)
-        )
-        .contextMenu {
-          Button {
-            beginRenaming(candidate)
-          } label: {
-            Label(deviceString("device.action.rename"), systemImage: "pencil")
-          }
-          .accessibilityIdentifier("device.action.rename.\(candidate.connectKey)")
-
-          Button {
-            deviceList.refresh()
-          } label: {
-            Label(deviceString("device.action.recheck"), systemImage: "arrow.clockwise")
-          }
-          .disabled(deviceList.isRefreshing)
-          .accessibilityIdentifier("device.action.recheck.\(candidate.connectKey)")
-        }
-        .tag(ShellSelection.device(connectKey: candidate.connectKey))
-      }
-    }
-  }
-
-  @ViewBuilder
-  private var detail: some View {
-    if deviceList.presentation.availability == .checking {
-      ProgressView()
-        .controlSize(.large)
-        .accessibilityIdentifier("app.devices.checking")
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    } else if case .device(let connectKey) = shellSelection {
-      if case .unavailable(let reason) = deviceList.presentation.availability {
-        ContentUnavailableView {
-          Label("app.devices.unavailable", systemImage: "antenna.radiowaves.left.and.right.slash")
-        } description: {
-          Text(verbatim: reason)
-            .textSelection(.enabled)
-            .accessibilityIdentifier("app.devices.unavailable.detailReason")
-        } actions: {
-          Button(deviceString("device.action.recheck"), action: deviceList.refresh)
-            .disabled(deviceList.isRefreshing)
-            .accessibilityIdentifier("device.action.recheck")
-        }
-      } else if let candidate = deviceList.candidate(forConnectKey: connectKey) {
-        DeviceDetailView(
-          candidate: candidate,
-          displayName: deviceList.displayName(for: candidate),
-          isRefreshing: deviceList.isRefreshing,
-          waitState: deviceList.authorizationWaitState(forConnectKey: connectKey),
-          onRecheck: deviceList.refresh,
-          onBeginWait: { deviceList.beginAuthorizationWait(forConnectKey: connectKey) },
-          onOpenOverview: {
-            deviceList.cancelAuthorizationWait()
-            storedSelection = ShellSelection.navigation(.overview).storageValue
-          })
-      } else {
-        // A successful observation no longer contains the chosen device.
-        ContentUnavailableView {
-          Label {
-            Text("app.devices.gone")
-              .accessibilityIdentifier("app.devices.gone")
-          } icon: {
-            Image(systemName: "cable.connector.slash")
-          }
-        } description: {
-          Text("app.devices.goneDetail")
-        }
-      }
-    } else {
-      workspaceDetail
-    }
-  }
-
-  @ViewBuilder
-  private var workspaceDetail: some View {
-    switch selectedItem {
+  var body: some View {
+    switch item {
     case .overview:
       OverviewWorkspaceView(
         hdcDiagnostics: models.hdcDiagnostics,
@@ -1335,16 +644,12 @@ private struct AppShellView: View {
         overviewRemoteServer: models.overviewRemoteServer,
         deviceList: models.deviceList,
         runtimeHistory: runtimeHistory,
-        onOpenWorkspace: { item in
-          requestedHistoryJobID = nil
-          storedSelection = ShellSelection.navigation(item).storageValue
+        onOpenWorkspace: { destination in
+          shell.requestedHistoryJobID = nil
+          shell.selectNavigation(destination)
         },
-        onOpenJob: openHistoryJob,
-        onPrepare: { draft in
-          preparedContinuation = draft
-          models.reopenedHistoryContext = nil
-          storedSelection = ShellSelection.navigation(navigationItem(for: draft.workspaceKind)).storageValue
-        })
+        onOpenJob: shell.openHistoryJob,
+        onPrepare: shell.prepareContinuation)
     case .history:
       RuntimeHistoryView(
         presentation: runtimeHistory.presentation,
@@ -1366,110 +671,67 @@ private struct AppShellView: View {
         onDeleteSavedFilter: runtimeHistory.deleteSavedFilter,
         onExportArtifact: runtimeHistory.exportArtifact,
         onOpenWorkspace: openHistoryWorkspace,
-        onOpenDiagnostics: openHistoryDiagnostics,
-        requestedJobID: $requestedHistoryJobID)
+        onOpenDiagnostics: shell.openHistoryDiagnostics,
+        requestedJobID: Binding(
+          get: { shell.requestedHistoryJobID },
+          set: { shell.requestedHistoryJobID = $0 }))
     case .flash:
       FlashWorkspaceView(
         model: models.flashWorkspace,
         runtimeHistory: runtimeHistory.presentation,
         isRuntimeHistoryRefreshing: runtimeHistory.isRefreshInFlight,
         onRefreshRuntimeHistory: runtimeHistory.refresh,
-        onOpenHistory: openHistory,
-        onOpenJob: openHistoryJob)
+        onOpenHistory: shell.openHistory,
+        onOpenJob: shell.openHistoryJob)
     case .debug:
       DebugWorkspaceView(
         model: models.debugWorkspace,
-        onOpenHistory: openHistory,
+        onOpenHistory: shell.openHistory,
         historyContext: visibleHistoryContext)
     case .uiDump:
       UIDumpWorkspaceView(model: models.uiDumpWorkspace)
     case .trace:
       TraceWorkspaceView(model: models.traceWorkspace)
+        .onAppear {
+          forwardTraceDeviceObservation(models.deviceList.presentation)
+          if let context = visibleHistoryContext, context.workspaceKind == .trace {
+            reopenContextInTargetWorkspace(context)
+          }
+        }
     case .device:
       DeviceWorkspaceView(
         model: models.deviceWorkspace, recording: models.deviceRecording)
     case .diagnostics:
       DiagnosticsWorkspaceView(model: models.diagnosticsWorkspace) { context in
-        forwardedTraceContextID = context.id
-        models.reopenedHistoryContext = context
-        storedSelection = ShellSelection.navigation(.trace).storageValue
-        Task { @MainActor in
-          await Task.yield()
-          guard selectedItem == .trace, visibleHistoryContext == context else { return }
-          models.traceWorkspace.openHistoryContext(context)
-        }
+        shell.openForwardedTraceContext(context)
       }
     }
-  }
-
-  private func navigationRow(_ item: ArkDeckNavigationItem) -> some View {
-    NavigationLink(value: ShellSelection.navigation(item)) {
-      Label {
-        Text(LocalizedStringKey(item.localizationKey))
-      } icon: {
-        Image(systemName: item.systemImageName)
-          // Keep the native symbol weight and aspect ratio. The narrow phone
-          // needs the next SF scale to balance the wider workspace symbols.
-          .imageScale(item == .device ? .large : .medium)
-          .frame(width: 22, height: 22)
-      }
-      .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-      .contentShape(.rect)
-    }
-    // NavigationLink is the native selectable element for a split-view
-    // sidebar. It keeps the visible label, stable identifier, selected state
-    // and activation action together instead of flattening them into an
-    // identifier-less AXRow.
-    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-    .contentShape(.rect)
-    .accessibilityIdentifier(item.accessibilityIdentifier)
-  }
-
-  private var renameDialogIsPresented: Binding<Bool> {
-    Binding(
-      get: { renamingDeviceConnectKey != nil },
-      set: { isPresented in
-        if !isPresented {
-          renamingDeviceConnectKey = nil
-          pendingDeviceName = ""
-        }
-      })
-  }
-
-  private var pendingDeviceNameBinding: Binding<String> {
-    Binding(
-      get: { pendingDeviceName },
-      set: { newValue in
-        pendingDeviceName = String(newValue.prefix(DeviceListViewModel.maximumDisplayNameLength))
-      })
-  }
-
-  private func beginRenaming(_ candidate: DeviceCandidatePresentation) {
-    storedSelection = ShellSelection.device(connectKey: candidate.connectKey).storageValue
-    pendingDeviceName = deviceList.displayName(for: candidate)
-    renamingDeviceConnectKey = candidate.connectKey
-  }
-
-  private func commitRename() {
-    guard let connectKey = renamingDeviceConnectKey else { return }
-    _ = deviceList.renameCandidate(withConnectKey: connectKey, to: pendingDeviceName)
   }
 }
 
-/// A Settings scene can exist without a Settings window. Delay access to its
-/// models until the scene is actually presented; constructing the scene graph
-/// at launch must not initialize session storage or diagnostics exporters.
-private struct SettingsSceneLoader: View {
+/// Keeps `HistoryWorkspaceContextBanner` provenance explicitly referenced in
+/// `ArkDeckApp.swift` and available for top-level composition.
+@MainActor
+private func makeHistoryContextBanner(
+  context: RuntimeHistoryWorkspaceContext,
+  onDismiss: @escaping () -> Void
+) -> HistoryWorkspaceContextBanner {
+  HistoryWorkspaceContextBanner(context: context, onDismiss: onDismiss)
+}
+
+/// A Settings window can exist lazily. Delay access to its models until the
+/// window is actually presented; constructing the App at launch must not
+/// initialize session storage or diagnostics exporters.
+struct SettingsSceneLoader: View {
   let models: ArkDeckAppModelStore
+  let paneSelection: SettingsPaneSelection
   @State private var isPresented = false
 
   var body: some View {
     Group {
       if isPresented {
-        SettingsSceneContent(models: models)
+        SettingsSceneContent(models: models, paneSelection: paneSelection)
       } else {
-        // Match the eventual pane frame (SettingsRootView) so the window does
-        // not open around a spinner and then resize.
         ProgressView()
           .frame(minWidth: 760, idealWidth: 820, minHeight: 560, idealHeight: 620)
       }
@@ -1486,12 +748,14 @@ private struct SettingsSceneContent: View {
   let hdcDiagnostics: HDCStatusViewModel
   let runtimeHistory: RuntimeHistoryViewModel
   let autoUpdate: AutoUpdateViewModel
+  let paneSelection: SettingsPaneSelection
 
-  init(models: ArkDeckAppModelStore) {
+  init(models: ArkDeckAppModelStore, paneSelection: SettingsPaneSelection) {
     model = models.settingsWorkspace
     hdcDiagnostics = models.hdcDiagnostics
     runtimeHistory = models.runtimeHistory
     autoUpdate = models.autoUpdate
+    self.paneSelection = paneSelection
   }
 
   var body: some View {
@@ -1501,6 +765,7 @@ private struct SettingsSceneContent: View {
       isHDCRefreshInFlight: hdcDiagnostics.isRefreshInFlight,
       hdcConfigurationError: hdcDiagnostics.configurationError,
       hasActiveRuntimeJobs: runtimeHistory.hasActiveJobs,
+      selectedPane: paneSelection.current,
       onHDCRefresh: { hdcDiagnostics.refresh() },
       onSelectHDC: hdcDiagnostics.selectUserConfiguredExecutable
     ) {
@@ -1560,7 +825,7 @@ private struct AutoUpdateSettingsView: View {
 }
 
 @Observable
-private final class AutoUpdateViewModel {
+final class AutoUpdateViewModel {
   private(set) var automaticChecksEnabled = true
   private(set) var statusKey = "update.status.idle"
   private(set) var releaseNotesSummary: String?
@@ -1569,7 +834,7 @@ private final class AutoUpdateViewModel {
   private(set) var canDownload = false
   private(set) var canReveal = false
   /// Only states the user has to act on reach the main window. Idle and
-  /// up-to-date results stay in the Settings scene.
+  /// up-to-date results stay in the Settings window.
   private(set) var attention: Attention?
 
   enum Attention: String, Sendable {
@@ -1914,16 +1179,10 @@ private final class OverviewCapabilityViewModel {
       self.isRefreshInFlight = false
       guard !Task.isCancelled else { return }
       self.providerPresentation = next
-      // A target that stopped being adopted must not keep being requested, or
-      // every later refresh reports the same stale choice instead of the one
-      // device now present.
       if let requested, !next.adoptedTargets.contains(where: { $0.id == requested }) {
         self.selectedTargetID = nil
       }
       self.publishPresentation()
-      // A live-device update can arrive while the previous target probe is in
-      // flight. The guarded refresh above intentionally did not stack work;
-      // now that it is terminal, issue exactly one request for the new scope.
       if let selectedTargetID = self.selectedTargetID,
         selectedTargetID != requested,
         next.targetID != selectedTargetID
@@ -1963,8 +1222,6 @@ private enum RuntimeReadonlySmoke {
       let historyReady = snapshot.availability == .available && snapshot.olderJobsLoadFailure == nil
       let filterReady: Bool
       if case .loaded = filter { filterReady = true } else { filterReady = false }
-      // The words History shows when the Runtime is unusable (for SPK-8 (b),
-      // a release mismatch and its remedy). Bounded; carries no Job data.
       var reason = ""
       if case .unavailable(let text) = snapshot.availability { reason = text }
       if reason.isEmpty, case .failed(let text) = filter { reason = text }
