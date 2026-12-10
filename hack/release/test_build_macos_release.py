@@ -962,7 +962,7 @@ def _run_parallel_default() -> int:
         for case in group:
             cases.append(case)
 
-    workers = min(8, max(2, os.cpu_count() or 4))
+    workers = 8
     started = time.monotonic()
 
     def run_one(case: unittest.TestCase) -> unittest.TestResult:
