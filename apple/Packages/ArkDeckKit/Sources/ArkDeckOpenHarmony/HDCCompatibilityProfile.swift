@@ -257,6 +257,9 @@ package enum HDCObservationSemanticParser {
     guard let text = String(data: stdout, encoding: .utf8) else {
       return .invalidEncoding
     }
+    if stdout == Data("[Empty]\r\thdc\n".utf8) {
+      return .parsed(HDCParsedTargetList(targets: []))
+    }
     let lines = targetOutputLines(text)
     guard !lines.isEmpty else { return .empty }
     if lines.map(\.normalized) == ["[Empty]"] {

@@ -21,6 +21,12 @@ package enum HDCRegisteredToolIdentity {
         profileReferences: Array(Set([HDCDeviceObservationProbeCatalog.integrationProfile,
           HDCSupervisorObservationProbeCatalog.integrationProfile])).sorted())
     }
+    if sha256 == HDCDeviceObservationProbeCatalog.openAtomTargetExecutableSHA256,
+      sha256 == HDCSupervisorObservationProbeCatalog.openAtomTargetExecutableSHA256,
+      HDCDeviceObservationProbeCatalog.targetToolVersion == HDCSupervisorObservationProbeCatalog.targetToolVersion {
+      return Match(version: HDCSupervisorObservationProbeCatalog.targetToolVersion,
+        profileReferences: [HDCSupervisorObservationProbeCatalog.openAtomIntegrationProfile])
+    }
     return nil
   }
 }

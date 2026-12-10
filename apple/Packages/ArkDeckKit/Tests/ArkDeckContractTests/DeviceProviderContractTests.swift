@@ -1495,6 +1495,22 @@ final class HDCCompatibilityProfileTests: XCTestCase {
         stdout: marker, profile: profile, toolVersion: "3.2.0f", truncated: false),
       .parsed(HDCParsedTargetList(targets: [])))
 
+    // OpenHarmony 7.0-Release OpenAtom macOS hdc 3.2.0f (CHG-2026-090) emits
+    // the exact 13-byte verbose empty sentinel `[Empty]\r\thdc\n`.
+    let openAtomEmpty = Data("[Empty]\r\thdc\n".utf8)
+    XCTAssertEqual(openAtomEmpty.count, 13)
+    XCTAssertEqual(
+      HDCObservationSemanticParser.parseTargetList(
+        stdout: openAtomEmpty, profile: profile, toolVersion: "3.2.0f", truncated: false),
+      .parsed(HDCParsedTargetList(targets: [])))
+    if case .malformed = HDCObservationSemanticParser.parseTargetList(
+      stdout: Data("[Empty]\r\thdc\nextra\n".utf8), profile: profile, toolVersion: "3.2.0f",
+      truncated: false)
+    {
+    } else {
+      XCTFail("trailing bytes after OpenAtom verbose empty sentinel must stay malformed")
+    }
+
     let connected = HDCParsedTargetLine(
       connectKey: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", transport: "usb", state: "Connected")
     for name in ["single-connected.bin", "rows-crlf.bin"] {

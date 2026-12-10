@@ -1,7 +1,7 @@
 # OpenHarmony Tool Integration Profile
 
 > ID：OPENHARMONY-TOOLS  
-> Version：0.8.0
+> Version：0.9.0
 > Status：in baseline CORE-2.0.0（ratification 状态见 `openspec/baselines/CORE-2.0.0.yaml`） / version-probed at runtime  
 > Core baseline：CORE-2.0.0
 
@@ -285,3 +285,15 @@ This registration publishes integration input only:
 - no consumer is wired;
 - no Core, platform-conformance, hardware, support or release status changes;
 - the Windows daemon adopts the registry in CHG-2026-074 TASK-XPA-004/005.
+
+## OpenHarmony 7.0-Release OpenAtom macOS HDC 3.2.0f（CHG-2026-090 / TASK-OAH-001，2026-12-10）
+
+Profile `OPENHARMONY-TOOLS@0.9.0`、lock `INTEGRATION-PROFILES-0.10.0` 以纯增量方式登记官方 OpenHarmony `7.0-Release` macOS arm64 SDK 随附的 OpenAtom 签名 `hdc 3.2.0f`，原有 `0.3.0`（`3.2.0d`）与 `0.5.0`/`0.6.0`（DevEco `3.2.0f`）全部 pin 与资源闭环保持逐字节不变：
+
+- **上游来源**：`repo.huaweicloud.com/openharmony/os/7.0-Release/L2-SDK-MAC-M1-PUBLIC.tar.gz`（SHA-256 `df46e398b391d3406d1eb05e7322c5874f6bf6821e93b1211b36cfcf7a0bbf6f`），工具包 `toolchains-darwin-arm64-26.0.0.38-Beta.zip`。
+- **可执行文件与签名**：`hdc`（`arm64`，6,466,048 字节，`Developer ID Application: OpenAtom Foundation (RVSQZNHQM5)`，Hardened Runtime `0x10000`，SHA-256 `0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3`）；同级 `@rpath/libusb_shared.dylib`（192,016 字节，SHA-256 `4268da1480ee6950696fd102cedb5627bcdbb6a2928233133460a3dbe6a254c1`）。
+- **只读实测输出**（`127.0.0.1:8710`，自启前台 `-m` server 后即停，`repoReadOnlyDiagnostic`、`hardwarePass: false`）：
+  - `hdc -v`：`Ver: 3.2.0f\n`（12 B，SHA-256 `baa9ba964655552c91af6af899d137d1472fe6adad853cd05602f968b0b00f93`）；
+  - `hdc -s 127.0.0.1:8710 checkserver`：`Client version:Ver: 3.2.0f, server version:Ver: 3.2.0f\n`（55 B，SHA-256 `d01952a5bcf4d4c536ce828b3a06c42364153ba6131fa13dea043ae9e1aa0a52`）；
+  - `hdc -s 127.0.0.1:8710 list targets -v`（空托管 server）：精确 13 字节 `[Empty]\r\thdc\n`（SHA-256 `b07f8d89ad84621cc882ee4cea92223653c26e20f5110fac35e014bca1df821e`）。
+- **语义边界**：仅该精确 13 字节哨兵与既有 `[Empty]\r\n` / `[Empty]\n` 同等判为空目标列表；孤立 `\r`、双 `\r\r\n`、转义字面量、多余列或尾随字节仍严格 fail closed。未登记摘要继续拒绝，不修改 Rockchip Loader pin，不构成真机验收。

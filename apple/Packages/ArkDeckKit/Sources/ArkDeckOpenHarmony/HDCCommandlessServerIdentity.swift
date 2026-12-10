@@ -23,13 +23,13 @@ package enum HDCCommandlessServerIdentity {
 
   package static func clientVersion(sha256: String) -> String? {
     if sha256 == HDCReadOnlyProbeRegistry.targetExecutableSHA256 { return HDCReadOnlyProbeRegistry.targetToolVersion }
-    if sha256 == HDCSupervisorObservationProbeCatalog.targetExecutableSHA256 { return HDCSupervisorObservationProbeCatalog.targetToolVersion }
+    if HDCSupervisorObservationProbeCatalog.covers(executableSHA256: sha256) { return HDCSupervisorObservationProbeCatalog.targetToolVersion }
     return nil
   }
 
   package static func observe(toolchain: HDCCandidate, endpoint: HDCServerEndpoint) async -> HDCSupervisorObservationResult {
     let observer: any HDCServerProcessIdentityObserving
-    if toolchain.sha256 == HDCSupervisorObservationProbeCatalog.targetExecutableSHA256,
+    if HDCSupervisorObservationProbeCatalog.covers(executableSHA256: toolchain.sha256),
       endpoint.rawValue == HDCSupervisorObservationProbeCatalog.exactEndpoint {
       observer = HDCExact320FSystemIdentityObserver.supervisorObservationProduction
     } else if toolchain.sha256 == HDCReadOnlyProbeRegistry.targetExecutableSHA256 {

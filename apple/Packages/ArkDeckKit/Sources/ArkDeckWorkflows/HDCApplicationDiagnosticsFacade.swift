@@ -277,9 +277,7 @@ private actor HDCProductionApplicationDiagnostics: HDCApplicationDiagnosticsProv
     candidate: HDCCandidate,
     endpoint: HDCServerEndpointSelection
   ) async -> HDCServerProcessIdentityReceipt? {
-    if candidate.sha256
-      == HDCSupervisorObservationProbeCatalog.targetExecutableSHA256
-    {
+    if HDCSupervisorObservationProbeCatalog.covers(executableSHA256: candidate.sha256) {
       let session = HDCSupervisorObservationApplicationSession.makeProduction(
         supervisor: supervisor,
         toolchain: candidate,
