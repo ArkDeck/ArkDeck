@@ -151,22 +151,26 @@ jobs:
           - shard: a-b
             mode: --skip
             pattern: ArkDeckContractTests\.[C-Z]
-            primary: "false"
+            swift-testing-flag: --enable-swift-testing
+            primary: "true"
             run-release-tests: "false"
           - shard: c-d
             mode: --filter
             pattern: ArkDeckContractTests\.[C-D]
+            swift-testing-flag: --disable-swift-testing
             primary: "false"
             run-release-tests: "false"
-          - shard: e-n
+          - shard: e-o
             mode: --filter
-            pattern: ArkDeckContractTests\.[E-N]
+            pattern: ArkDeckContractTests\.[E-O]
+            swift-testing-flag: --disable-swift-testing
             primary: "false"
             run-release-tests: "false"
-          - shard: o-z
+          - shard: p-z
             mode: --filter
-            pattern: ArkDeckContractTests\.[O-Z]
-            primary: "true"
+            pattern: ArkDeckContractTests\.[P-Z]
+            swift-testing-flag: --disable-swift-testing
+            primary: "false"
             run-release-tests: "true"
     env:
       CI: "true"
@@ -263,10 +267,12 @@ jobs:
           ARKDECK_SWIFTPM_CACHE_ROOT: ${{ runner.temp }}/arkdeck-swiftpm
           ARKDECK_TEST_MODE: ${{ matrix.mode }}
           ARKDECK_TEST_PATTERN: ${{ matrix.pattern }}
+          ARKDECK_SWIFT_TESTING_FLAG: ${{ matrix.swift-testing-flag }}
         run: |
           set -eu
           mode="$ARKDECK_TEST_MODE"
           pattern="$ARKDECK_TEST_PATTERN"
+          swift_testing_flag="$ARKDECK_SWIFT_TESTING_FLAG"
           stable_tmp="$RUNNER_TEMP/arkdeck-test-tmp"
           rm -rf "$stable_tmp"
           mkdir -p "$stable_tmp"
@@ -286,6 +292,8 @@ jobs:
             ARKDECK_SWIFTPM_CACHE_ROOT="$ARKDECK_SWIFTPM_CACHE_ROOT" \
             sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh \
             test \
+            --only-use-versions-from-resolved-file \
+            "$swift_testing_flag" \
             --parallel \
             --num-workers 4 \
             "$mode" "$pattern"
@@ -312,21 +320,20 @@ jobs:
           steps.cache-scope.outputs.can-save == 'true' &&
           steps.swift-build-cache.outputs.cache-hit != 'true' &&
           ((github.ref == 'refs/heads/main' && matrix.primary == 'true') ||
-            !contains(steps.swift-build-cache.outputs.cache-matched-key, format('-mc1-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
+            !startsWith(steps.swift-build-cache.outputs.cache-matched-key, format('{0}-{1}-{2}-xcode-27.0-mc1-image-{3}-{4}-', steps.cache-scope.outputs.prefix, runner.os, runner.arch, steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
         run: rm -rf "$RUNNER_TEMP/arkdeck-swiftpm/dependencies/repositories"
 
-      # Main's primary shard always refreshes the baseline build cache. Any
-      # shard whose runner image build lacks a warm same-image + same-manifest
-      # mc1 cache also populates that image's entry (with continue-on-error
-      # absorbing duplicate-key races across sibling shards), preventing 130s
-      # cross-image C/SDK rebuilds during GitHub runner image rollouts.
+      # Main's primary shard always refreshes the baseline build cache. Agent
+      # branches (and any main shard on a newly rolled-out runner image) save
+      # once per scoped prefix + runner image + manifest hash, skipping 800 MB
+      # re-uploads when that exact scoped prefix already hit via restore-keys.
       - name: Save successful stable SwiftPM cache
         if: >-
           success() &&
           steps.cache-scope.outputs.can-save == 'true' &&
           steps.swift-build-cache.outputs.cache-hit != 'true' &&
           ((github.ref == 'refs/heads/main' && matrix.primary == 'true') ||
-            !contains(steps.swift-build-cache.outputs.cache-matched-key, format('-mc1-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
+            !startsWith(steps.swift-build-cache.outputs.cache-matched-key, format('{0}-{1}-{2}-xcode-27.0-mc1-image-{3}-{4}-', steps.cache-scope.outputs.prefix, runner.os, runner.arch, steps.runner-image.outputs.version, hashFiles('apple/Packages/ArkDeckKit/Package.swift'))))
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         with:
@@ -432,7 +439,7 @@ jobs:
           steps.cache-scope.outputs.can-save == 'true' &&
           steps.app-build-cache.outputs.cache-hit != 'true' &&
           (github.ref == 'refs/heads/main' ||
-            !contains(steps.app-build-cache.outputs.cache-matched-key, format('-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved'))))
+            !startsWith(steps.app-build-cache.outputs.cache-matched-key, format('{0}-{1}-{2}-xcode-27.0-image-{3}-{4}-', steps.cache-scope.outputs.prefix, runner.os, runner.arch, steps.runner-image.outputs.version, hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved'))))
         run: rm -rf "$RUNNER_TEMP/arkdeck-xcode/PackageCache"
 
       - name: Save successful Xcode build cache
@@ -441,7 +448,7 @@ jobs:
           steps.cache-scope.outputs.can-save == 'true' &&
           steps.app-build-cache.outputs.cache-hit != 'true' &&
           (github.ref == 'refs/heads/main' ||
-            !contains(steps.app-build-cache.outputs.cache-matched-key, format('-image-{0}-{1}-', steps.runner-image.outputs.version, hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved'))))
+            !startsWith(steps.app-build-cache.outputs.cache-matched-key, format('{0}-{1}-{2}-xcode-27.0-image-{3}-{4}-', steps.cache-scope.outputs.prefix, runner.os, runner.arch, steps.runner-image.outputs.version, hashFiles('apple/ArkDeck.xcodeproj/project.pbxproj', 'apple/Packages/ArkDeckKit/Package.swift', 'apple/Packages/ArkDeckKit/Package.resolved'))))
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         with:
