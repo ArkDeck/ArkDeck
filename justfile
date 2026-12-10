@@ -33,11 +33,12 @@ test-swift filter="":
 # Run the default Swift test entry point.
 test: test-swift
 
-# Run generated contract checks and the SDD guard.
+# Run generated contract checks, SDD guard, and repo hygiene lint.
 lint:
     python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check
     python3 hack/release/release_version.py check
     sh hack/check-sdd.sh
+    python3 hack/check_repo_hygiene.py
 
 # Run the path-aware local CI plan. Missing base facts select every lane.
 ci:
