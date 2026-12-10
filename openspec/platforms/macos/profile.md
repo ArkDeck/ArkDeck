@@ -218,3 +218,7 @@ This mapping registers no `checkserver`, health or client/server/daemon version 
 no ownership by itself. It is separate from the 3.2.0d readonly and 3.2.0f device-observation
 families, forbids fallback/cross-version facts, and does not wire a production consumer.
 Platform conformance and support/release status remain unchanged.
+
+## OpenAtom OpenHarmony 7.0-Release macOS HDC 3.2.0f mapping（CHG-2026-090 / TASK-OAH-001，2026-12-10）
+
+macOS additively adopts the official OpenHarmony `7.0-Release` macOS arm64 OpenAtom-signed `hdc 3.2.0f` executable (`OPENHARMONY-TOOLS@0.9.0`, lock `INTEGRATION-PROFILES-0.10.0`, `Developer ID Application: OpenAtom Foundation (RVSQZNHQM5)`, executable SHA-256 `0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3`, sibling `libusb_shared.dylib` SHA-256 `4268da1480ee6950696fd102cedb5627bcdbb6a2928233133460a3dbe6a254c1`, endpoint `127.0.0.1:8710`) under the same commandless server-identity and zero-to-many device-observation gates as `OPENHARMONY-TOOLS@0.5.0`/`0.6.0`, plus the exact 13-byte `[Empty]\r\thdc\n` verbose empty-target sentinel (SHA-256 `b07f8d89ad84621cc882ee4cea92223653c26e20f5110fac35e014bca1df821e`). All existing `3.2.0d` (`48395ba8...`) and DevEco `3.2.0f` (`05b2bf7a...`) mappings and fail-closed controls remain unchanged.

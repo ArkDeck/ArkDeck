@@ -159,4 +159,28 @@ final class HDCManagedCommandlessStartupContractTests: XCTestCase {
     let state = await supervisor.state(for: endpoint.endpoint)
     XCTAssertNotEqual(state?.health, .healthy)
   }
+
+  func testManagedStartupAdmitsOpenAtomMacOS320FCommandlessFamily() async throws {
+    let endpoint = try exactEndpoint()
+    let openAtomCandidate = HDCCandidate(
+      path: URL(filePath: "/private/tmp/arkdeck-openatom-320f-hdc"),
+      source: .userConfigured,
+      sha256: HDCSupervisorObservationProbeCatalog.openAtomTargetExecutableSHA256)
+    XCTAssertTrue(HDCServerProcessSupervisor.selectsCommandlessFamily(openAtomCandidate))
+    let receipt = receipt(for: openAtomCandidate, endpoint: endpoint)
+    let generation = try XCTUnwrap(receipt.stableGeneration)
+    let supervisor = HDCServerSupervisor(auditStore: InMemoryHDCServerLifecycleAuditStore())
+    let processSupervisor = makeProcessSupervisor(
+      supervisor: supervisor, observation: .observed(receipt))
+    let result = await processSupervisor.observeManagedCommandlessServer(
+      endpoint: endpoint, toolchain: openAtomCandidate, serverVersion: "3.2.0f")
+    guard case .observed(let observedGeneration, let observedVersion) = result.classification else {
+      return XCTFail("OpenAtom 3.2.0f commandless startup did not observe: \(result.classification)")
+    }
+    XCTAssertEqual(observedGeneration, generation)
+    XCTAssertEqual(observedVersion, "3.2.0f")
+    let state = await supervisor.state(for: endpoint.endpoint)
+    XCTAssertEqual(state?.health, .healthy)
+    XCTAssertEqual(state?.version, .known("3.2.0f"))
+  }
 }

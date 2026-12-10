@@ -217,6 +217,10 @@ final class BootstrapToolRegistryContractTests: XCTestCase {
   func testPublishedIdentityLookupDoesNotInventVersionOrProviderSupport() {
     XCTAssertEqual(HDCRegisteredToolIdentity.match(sha256: HDCReadOnlyProbeRegistry.targetExecutableSHA256)?.version, "3.2.0d")
     XCTAssertEqual(HDCRegisteredToolIdentity.match(sha256: HDCSupervisorObservationProbeCatalog.targetExecutableSHA256)?.version, "3.2.0f")
+    let openAtom = HDCRegisteredToolIdentity.match(sha256: HDCSupervisorObservationProbeCatalog.openAtomTargetExecutableSHA256)
+    XCTAssertEqual(openAtom?.version, "3.2.0f")
+    XCTAssertEqual(openAtom?.profileReferences, ["OPENHARMONY-TOOLS@0.9.0"])
+    XCTAssertEqual(HDCCommandlessServerIdentity.clientVersion(sha256: HDCSupervisorObservationProbeCatalog.openAtomTargetExecutableSHA256), "3.2.0f")
     XCTAssertNil(HDCRegisteredToolIdentity.match(sha256: String(repeating: "a", count: 64)))
   }
 

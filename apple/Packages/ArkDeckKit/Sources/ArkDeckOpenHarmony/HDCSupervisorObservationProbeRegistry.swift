@@ -19,6 +19,16 @@ package enum HDCSupervisorObservationProbeCatalog {
   package static let targetToolVersion = "3.2.0f"
   package static let targetExecutableSHA256 =
     "05b2bf7ad30201c082da336db28f8856952a2b2f49ac3404b96fdb4bf1a68f83"
+  package static let openAtomIntegrationProfile = "OPENHARMONY-TOOLS@0.9.0"
+  package static let openAtomTargetExecutableSHA256 =
+    "0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3"
+  package static let registeredTargetExecutableSHA256s: Set<String> = [
+    targetExecutableSHA256,
+    openAtomTargetExecutableSHA256,
+  ]
+  package static func covers(executableSHA256: String) -> Bool {
+    registeredTargetExecutableSHA256s.contains(executableSHA256)
+  }
   package static let exactEndpoint = "127.0.0.1:8710"
   package static let exactArguments: [String] = []
   package static let invocationAllowed = false
@@ -113,7 +123,7 @@ package actor HDCSupervisorObservationApplicationSession {
         reason: "supervisor identity family is not commandless")
     }
     guard
-      toolchain.sha256 == HDCSupervisorObservationProbeCatalog.targetExecutableSHA256
+      HDCSupervisorObservationProbeCatalog.covers(executableSHA256: toolchain.sha256)
     else {
       return await fail(
         .unsupported(
@@ -220,21 +230,21 @@ struct HDCExact320FSystemIdentityObserver: HDCServerProcessIdentityObserving {
   static let supervisorObservationProduction =
     HDCExact320FSystemIdentityObserver(
       exactEndpoint: HDCSupervisorObservationProbeCatalog.exactEndpoint,
-      targetExecutableSHA256:
-        HDCSupervisorObservationProbeCatalog.targetExecutableSHA256)
+      targetExecutableSHA256s:
+        HDCSupervisorObservationProbeCatalog.registeredTargetExecutableSHA256s)
 
   static let deviceObservationProduction =
     HDCExact320FSystemIdentityObserver(
       exactEndpoint: HDCDeviceObservationProbeCatalog.exactEndpoint,
-      targetExecutableSHA256:
-        HDCDeviceObservationProbeCatalog.targetExecutableSHA256)
+      targetExecutableSHA256s:
+        HDCDeviceObservationProbeCatalog.registeredTargetExecutableSHA256s)
 
   private let exactEndpoint: String
-  private let targetExecutableSHA256: String
+  private let targetExecutableSHA256s: Set<String>
 
-  private init(exactEndpoint: String, targetExecutableSHA256: String) {
+  private init(exactEndpoint: String, targetExecutableSHA256s: Set<String>) {
     self.exactEndpoint = exactEndpoint
-    self.targetExecutableSHA256 = targetExecutableSHA256
+    self.targetExecutableSHA256s = targetExecutableSHA256s
   }
 
   func observe(
@@ -243,7 +253,7 @@ struct HDCExact320FSystemIdentityObserver: HDCServerProcessIdentityObserving {
   ) async -> HDCServerProcessIdentityRawObservation {
     guard !Task.isCancelled else { return .cancelled }
     guard endpoint.rawValue == exactEndpoint,
-      selectedToolchain.sha256 == targetExecutableSHA256,
+      targetExecutableSHA256s.contains(selectedToolchain.sha256),
       HDCCandidateIdentityVerifier.matches(selectedToolchain)
     else {
       return .unknown(

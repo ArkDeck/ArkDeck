@@ -12,10 +12,11 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
   private static let lock = "INTEGRATION-PROFILES-0.7.0"
   // The profile and lock current today: CHG-2026-078 added the Windows registry in
   // OPENHARMONY-TOOLS@0.7.0 / INTEGRATION-PROFILES-0.8.0, amended by its r3 to @0.7.1 / -0.8.1;
-  // The additive trace representation descriptor advances the current profile
-  // to @0.8.0 / -0.9.0; this registry's own pins stay above.
-  private static let currentProfileVersion = "0.8.0"
-  private static let currentLock = "INTEGRATION-PROFILES-0.9.0"
+  // The additive trace representation descriptor advanced the profile to @0.8.0 / -0.9.0;
+  // CHG-2026-090 additively registers the official OpenHarmony 7.0-Release OpenAtom-signed
+  // macOS hdc 3.2.0f in @0.9.0 / -0.10.0; this registry's own pins stay above.
+  private static let currentProfileVersion = "0.9.0"
+  private static let currentLock = "INTEGRATION-PROFILES-0.10.0"
   private static let toolVersion = "3.2.0f"
   private static let toolSHA256 =
     "05b2bf7ad30201c082da336db28f8856952a2b2f49ac3404b96fdb4bf1a68f83"
@@ -657,6 +658,23 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
       let text = String(decoding: try repositoryData(reference), as: UTF8.self)
       XCTAssertTrue(text.contains(path))
       XCTAssertTrue(text.contains(expectedSHA))
+    }
+  }
+
+  func testOpenAtomMacOSHDC320FRegistrationClosesAcrossProfileLockAndMacOSMapping() throws {
+    let sha = "0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3"
+    let markerSHA = "b07f8d89ad84621cc882ee4cea92223653c26e20f5110fac35e014bca1df821e"
+    for path in [
+      "openspec/integrations/openharmony/profile.md",
+      "openspec/integrations/INTEGRATION-PROFILES.lock.yaml",
+      "openspec/platforms/macos/profile.md",
+    ] {
+      let text = String(decoding: try repositoryData(path), as: UTF8.self)
+      XCTAssertTrue(text.contains("OPENHARMONY-TOOLS@0.9.0"), path)
+      XCTAssertTrue(text.contains("INTEGRATION-PROFILES-0.10.0"), path)
+      XCTAssertTrue(text.contains(sha), path)
+      XCTAssertTrue(text.contains("RVSQZNHQM5"), path)
+      XCTAssertTrue(text.contains(markerSHA), path)
     }
   }
 

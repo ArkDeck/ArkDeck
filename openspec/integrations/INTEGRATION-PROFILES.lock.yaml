@@ -1,12 +1,12 @@
 # Integration adapter 输入的版本登记(V2:普通 profile 不逐文件 hash pin;历史对比用 git;
 # golden fixture 与 production probe resource 例外:逐文件 SHA-256 pin)
-lock: INTEGRATION-PROFILES-0.9.0
+lock: INTEGRATION-PROFILES-0.10.0
 status: current
-updated_at: 2026-10-06
+updated_at: 2026-12-10
 
 profiles:
   - id: OPENHARMONY-TOOLS
-    version: 0.8.0
+    version: 0.9.0
     path: openspec/integrations/openharmony/profile.md
 
 catalogs:
@@ -238,9 +238,31 @@ supervisor_observation_probe_resources:
     path: apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/HDC/Probes/SupervisorObservation/1.0.0/.gitattributes
     sha256: 6f4d10e6d9a40109d02dfde8373df60ad01eabc5cca17be26fee4ca961621c9a
 
+openatom_macos_hdc_320f_registrations:
+  - id: OPENHARMONY-HDC-MACOS-OPENATOM-320F
+    version: 1.0.0
+    profile: OPENHARMONY-TOOLS@0.9.0
+    platform: macos
+    tool_reported_version: 3.2.0f
+    tool_executable_sha256: 0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3
+    sibling_libusb_sha256: 4268da1480ee6950696fd102cedb5627bcdbb6a2928233133460a3dbe6a254c1
+    team_identifier: RVSQZNHQM5
+    endpoint: 127.0.0.1:8710
+    verbose_empty_marker_sha256: b07f8d89ad84621cc882ee4cea92223653c26e20f5110fac35e014bca1df821e
+
 adoption_boundary:
-  previous_lock: INTEGRATION-PROFILES-0.8.1
-  previous_openharmony_profile: OPENHARMONY-TOOLS@0.7.1
+  previous_lock: INTEGRATION-PROFILES-0.9.0
+  previous_openharmony_profile: OPENHARMONY-TOOLS@0.8.0
+  openatom_macos_hdc_320f_rule: >-
+    OPENHARMONY-TOOLS@0.9.0 (CHG-2026-090) additively registers the official OpenHarmony
+    7.0-Release macOS arm64 OpenAtom-signed hdc 3.2.0f executable (SHA-256 0a37c941...8c3,
+    Team RVSQZNHQM5) on 127.0.0.1:8710 alongside the unchanged DevEco 3.2.0f and 3.2.0d
+    tuples, and admits only the exact 13-byte verbose empty sentinel [Empty] CR TAB hdc LF
+    (SHA-256 b07f8d89...821e) as empty target listing. All prior registries, resource hashes,
+    fail-closed vectors, and Rockchip Loader pins remain untouched. Provenance is
+    repoReadOnlyDiagnostic (hardwarePass: false).
+  historic_trace_representation_previous_lock: INTEGRATION-PROFILES-0.8.1
+  historic_trace_representation_previous_profile: OPENHARMONY-TOOLS@0.7.1
   trace_representation_rule: >-
     OPENHARMONY-TRACE-REPRESENTATIONS@1.0.0 adds only the pinned homogeneous CRLF spelling
     of the exact existing hitrace/bytrace help and tag-list families. Raw size and suffix SHA,

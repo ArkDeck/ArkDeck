@@ -167,7 +167,7 @@ package struct HDCRegisteredSemanticProfile: Sendable, Equatable {
     if authority == .deviceObservationProduction {
       guard integrationProfile == HDCDeviceObservationProbeCatalog.integrationProfile,
         toolVersion == HDCDeviceObservationProbeCatalog.targetToolVersion,
-        descriptorSHA256 == HDCDeviceObservationProbeCatalog.targetExecutableSHA256,
+        HDCDeviceObservationProbeCatalog.covers(executableSHA256: descriptorSHA256),
         commandFamily == .selectedDeviceAuthorization
       else { return nil }
       return HDCRegisteredSemanticBinding(
@@ -739,7 +739,7 @@ package actor HDCServerProcessSupervisor {
   /// commandless identity family (hdc 3.2.0f) rather than the 0.3.0
   /// read-only `checkserver` family (hdc 3.2.0d).
   package static func selectsCommandlessFamily(_ toolchain: HDCCandidate) -> Bool {
-    toolchain.sha256 == HDCSupervisorObservationProbeCatalog.targetExecutableSHA256
+    HDCSupervisorObservationProbeCatalog.covers(executableSHA256: toolchain.sha256)
   }
 
   /// The managed-startup counterpart of `observeRegisteredExistingServer` for
@@ -2023,8 +2023,19 @@ enum HDCDeviceObservationProbeCatalog {
   static let targetToolVersion = "3.2.0f"
   static let targetExecutableSHA256 =
     "05b2bf7ad30201c082da336db28f8856952a2b2f49ac3404b96fdb4bf1a68f83"
+  static let openAtomIntegrationProfile = "OPENHARMONY-TOOLS@0.9.0"
+  static let openAtomTargetExecutableSHA256 =
+    "0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3"
+  static let registeredTargetExecutableSHA256s: Set<String> = [
+    targetExecutableSHA256,
+    openAtomTargetExecutableSHA256,
+  ]
+  static func covers(executableSHA256: String) -> Bool {
+    registeredTargetExecutableSHA256s.contains(executableSHA256)
+  }
   static let timeoutMilliseconds = 15_000
   static let emptyMarkerLine = "[Empty]\r\n"
+  static let openAtomVerboseEmptyMarkerLine = "[Empty]\r\thdc\n"
 
   /// The zero-to-many family exists only while the registered entry stays
   /// supported and invocable with a non-empty exact argv. Absence must surface
@@ -2058,7 +2069,9 @@ enum HDCDeviceObservationRawFamilyParser {
     guard !data.isEmpty else {
       return .unknown(reason: "zero-byte stdout is outside the registered raw family")
     }
-    if data == Data(HDCDeviceObservationProbeCatalog.emptyMarkerLine.utf8) {
+    if data == Data(HDCDeviceObservationProbeCatalog.emptyMarkerLine.utf8)
+      || data == Data(HDCDeviceObservationProbeCatalog.openAtomVerboseEmptyMarkerLine.utf8)
+    {
       return .observedEmpty
     }
     guard let text = String(data: data, encoding: .utf8), text.hasSuffix("\n") else {
@@ -2191,7 +2204,7 @@ package actor HDCDeviceObservationApplicationSession {
     toolchain: HDCCandidate,
     endpointSelection: HDCServerEndpointSelection
   ) -> HDCDeviceObservationApplicationSession {
-    guard toolchain.sha256 == HDCDeviceObservationProbeCatalog.targetExecutableSHA256 else {
+    guard HDCDeviceObservationProbeCatalog.covers(executableSHA256: toolchain.sha256) else {
       return HDCDeviceObservationApplicationSession(
         unavailableReason: "candidate SHA-256 differs from the registered device observation tool")
     }
