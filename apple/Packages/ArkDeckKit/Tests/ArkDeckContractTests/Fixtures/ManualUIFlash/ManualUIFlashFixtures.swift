@@ -59,7 +59,7 @@ enum ManualUIFlashFixtures {
 
   /// The one Clang module cache every interpreting test process shares.
   static func sharedModuleCache() throws -> URL {
-    try ensureOwnerPrivateDirectory(named: "arkdeck-manual-ui-test-modules")
+    try ensureOwnerPrivateDirectory(named: "ModuleCache")
   }
 
   /// Compile `manual_ui_flash.swift` once per source/toolchain digest across

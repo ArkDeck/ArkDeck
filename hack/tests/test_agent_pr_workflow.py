@@ -442,7 +442,7 @@ def validate_automatic_check_contract(
         "python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py",
-        "        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true'\n"
+        "        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true' && needs.plan.outputs.app != 'true'\n"
         "        run: python3 hack/release/test_build_macos_release.py\n",
         "          - shard: a-b\n"
         "            mode: --skip\n"
@@ -505,6 +505,8 @@ def validate_automatic_check_contract(
         "    runs-on: xcode-27\n",
         "ARKDECK_XCODE_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode",
         "python3 hack/ci/test_run_xcodebuild.py",
+        "        if: needs.plan.outputs.release == 'true'\n"
+        "        run: python3 hack/release/test_build_macos_release.py\n",
         "      - name: Record the runner image build\n"
         "        id: runner-image\n",
         "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",

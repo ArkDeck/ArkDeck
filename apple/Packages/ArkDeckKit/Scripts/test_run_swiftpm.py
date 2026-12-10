@@ -507,6 +507,112 @@ class RunSwiftPMTests(unittest.TestCase):
         self.assertFalse((cache_root / "workspace").is_symlink())
         self.assertTrue((cache_root / "ModuleCache").is_dir())
 
+    def test_clean_committed_worktree_uses_git_index_fast_sync_and_invalidates_on_dirty_tree(
+        self,
+    ) -> None:
+        temporary_path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repo = temporary_path / "repo"
+        script, source = self.make_runner_repo(
+            repo, "public let value = 1\n", 1_700_000_000
+        )
+        extra = repo / "apple/Packages/ArkDeckKit/Sources/Example/Extra.swift"
+        extra.write_text("public let extra = 10\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-q",
+                "-m",
+                "initial",
+            ],
+            check=True,
+        )
+        cache_root = temporary_path / "cache"
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "ARKDECK_SWIFTPM_CACHE_ROOT": str(cache_root),
+                "ARKDECK_SWIFT_EXECUTABLE": str(self.make_fake_swift(temporary_path)),
+            }
+        )
+
+        # First clean run initializes the mirror and records mirrored-git-index.json.
+        first = subprocess.run(
+            ["/bin/sh", str(script), "build"],
+            text=True,
+            capture_output=True,
+            env=environment,
+            check=False,
+        )
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertTrue((cache_root / "mirrored-git-index.json").is_file())
+        mirror_source = (
+            cache_root / "workspace/apple/Packages/ArkDeckKit/Sources/Example/Example.swift"
+        )
+        mirror_extra = (
+            cache_root / "workspace/apple/Packages/ArkDeckKit/Sources/Example/Extra.swift"
+        )
+        first_stat = mirror_source.stat()
+
+        # Commit an update to Extra.swift and delete APIBaseline/Package.swift.
+        extra.write_text("public let extra = 20\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", str(repo), "rm", "-q", "apple/Packages/ArkDeckKit/APIBaseline/Package.swift"],
+            check=True,
+        )
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-q",
+                "-m",
+                "update",
+            ],
+            check=True,
+        )
+
+        second = subprocess.run(
+            ["/bin/sh", str(script), "build"],
+            text=True,
+            capture_output=True,
+            env=environment,
+            check=False,
+        )
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(mirror_source.stat().st_ino, first_stat.st_ino)
+        self.assertEqual(mirror_source.stat().st_mtime, first_stat.st_mtime)
+        self.assertEqual(mirror_extra.read_text(encoding="utf-8"), "public let extra = 20\n")
+        self.assertFalse(
+            (cache_root / "workspace/apple/Packages/ArkDeckKit/APIBaseline/Package.swift").exists()
+        )
+
+        # Dirty uncommitted edit clears mirrored-git-index.json and falls back to rsync.
+        source.write_text("public let value = 99\n", encoding="utf-8")
+        third = subprocess.run(
+            ["/bin/sh", str(script), "build"],
+            text=True,
+            capture_output=True,
+            env=environment,
+            check=False,
+        )
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertFalse((cache_root / "mirrored-git-index.json").exists())
+        self.assertEqual(mirror_source.read_text(encoding="utf-8"), "public let value = 99\n")
+
 
 if __name__ == "__main__":
     unittest.main()

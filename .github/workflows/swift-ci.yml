@@ -205,7 +205,7 @@ jobs:
         run: python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py
 
       - name: macOS release pipeline contract tests
-        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true'
+        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true' && needs.plan.outputs.app != 'true'
         run: python3 hack/release/test_build_macos_release.py
 
       # llbuild re-runs a C compile when any discovered input changed identity,
@@ -366,6 +366,10 @@ jobs:
 
       - name: Xcode stable-workspace contract tests
         run: python3 hack/ci/test_run_xcodebuild.py
+
+      - name: macOS release pipeline contract tests
+        if: needs.plan.outputs.release == 'true'
+        run: python3 hack/release/test_build_macos_release.py
 
       - name: Record the runner image build
         id: runner-image
