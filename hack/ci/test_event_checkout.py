@@ -14,12 +14,12 @@ import tempfile
 import unittest
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/swift-ci.yml"
-JOBS = ("plan", "swift-tests", "app-build", "sdd-guard")
+JOBS = ("plan", "swift-tests", "app-build", "repo-guard")
 
 
 def checkout_script(job: str) -> str:
-    workflow = WORKFLOW.with_name("sdd-guard.yml") if job.startswith("sdd-") else WORKFLOW
-    job = job.removeprefix("sdd-")
+    workflow = WORKFLOW.with_name("repo-guard.yml") if job.startswith("repo-") else WORKFLOW
+    job = job.removeprefix("repo-")
     text = workflow.read_text()
     match = re.search(rf"^  {re.escape(job)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", text, re.M | re.S)
     if match is None:

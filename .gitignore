@@ -1,19 +1,16 @@
-# Generated / local-only artifacts. Nothing governance-relevant may be ignored:
-# the protected set (scripts/sdd_protected_set.py) must always be committed.
+# Generated / local-only artifacts.
 __pycache__/
 *.pyc
 .DS_Store
 
-# Local pinned-runtime virtualenv for the SDD toolchain (see
-# scripts/requirements-sdd.txt); never committed, recreated per machine.
+# Local pinned-runtime virtualenv for repository checks (hack/requirements-repo.txt).
 .venv*/
 
-# Local assistant/session state (not part of the SDD or the product)
+# Local assistant/session state.
 .claude/
 
-# Xcode / SwiftPM (for the future macOS implementation)
+# Xcode / SwiftPM build artifacts.
 .build/
 DerivedData/
 xcuserdata/
 *.xcuserstate
-

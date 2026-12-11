@@ -16,7 +16,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "agent-pr.yml"
-SDD_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "sdd-guard.yml"
+SDD_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "repo-guard.yml"
 SWIFT_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "swift-ci.yml"
 RELEASE_RC_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "release-rc.yml"
 SWIFTPM_CACHE_KEY = (
@@ -395,7 +395,7 @@ def validate_automatic_check_contract(
         ("plan", plan_job),
         ("swift-tests", swift_tests_job),
         ("app-build", app_build_job),
-        ("sdd-guard", guard_job),
+        ("repo-guard", guard_job),
     ):
         for required in (
             "ARKDECK_CI_SHA: ${{ github.sha }}",
@@ -944,6 +944,7 @@ class AgentPrWorkflowContractTests(unittest.TestCase):
     def test_retired_cross_platform_workflows_stay_absent(self) -> None:
         workflows_dir = REPOSITORY_ROOT / ".github" / "workflows"
         for retired in (
+            "sdd-guard.yml",
             "rust-ci.yml",
             "rust-perf.yml",
             "windows-rc.yml",

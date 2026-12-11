@@ -1,0 +1,65 @@
+name: Repo Guard
+
+# Read-only repository contract, zero-drift, and source-hygiene guard.
+# Job name remains `guard` so GitHub branch protection required checks hold.
+
+on:
+  push:
+    branches: [main, "agent/**"]
+  merge_group:
+    types: [checks_requested]
+  pull_request:
+    types: [reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ${{ vars.ARKDECK_LINUX_LIGHT_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact revision with runner Git
+        env:
+          ARKDECK_CI_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          git init .
+          git lfs install --local
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --prune --depth=1 origin \
+            "+${ARKDECK_CI_SHA}:refs/remotes/origin/ci"
+          git checkout --detach refs/remotes/origin/ci
+          git lfs pull
+          test "$(git rev-parse HEAD)" = "$ARKDECK_CI_SHA"
+
+      - name: Install dependencies
+        run: |
+          set -eu
+          python3 -m pip install \
+            --disable-pip-version-check \
+            --target "$RUNNER_TEMP/arkdeck-repo-deps" \
+            -r hack/requirements-repo.txt
+          printf 'PYTHONPATH=%s\n' \
+            "$RUNNER_TEMP/arkdeck-repo-deps" >> "$GITHUB_ENV"
+
+      - name: Repository contract and hygiene lint
+        env:
+          ARKDECK_PYTHON: python3
+        run: ./hack/check-repo.sh
+
+      - name: Repository lint contract tests
+        run: |
+          python3 hack/tests/test_check_repo.py
+          python3 hack/tests/test_check_repo_hygiene.py
+
+      - name: Agent PR identity helper contract tests
+        run: python3 hack/tests/test_agent_pr_identity.py
+
+      - name: Agent PR stack helper tests
+        run: python3 hack/ci/test_agent_pr.py
+
+      - name: Golden Journey record generator tests
+        working-directory: tools/experiments
+        run: python3 -m unittest discover -s gj_record -t .

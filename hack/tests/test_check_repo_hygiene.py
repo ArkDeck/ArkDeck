@@ -62,7 +62,7 @@ class RepoHygieneTests(unittest.TestCase):
             self.assertEqual(hygiene.check_host_pii_and_secrets(root), [])
 
             (root / "docs" / "leak.md").write_text(
-                "Ran from /Users/realperson/dev and C:\\Users\\realperson\\src\n",
+                "Ran from /Users/" + "realperson/dev and C:\\Users\\" + "realperson\\src\n",
                 encoding="utf-8",
             )
             errors = hygiene.check_host_pii_and_secrets(root)

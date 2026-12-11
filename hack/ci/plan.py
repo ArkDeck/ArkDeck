@@ -493,37 +493,40 @@ def _append_github_output(path: pathlib.Path, plan: CIPlan) -> None:
             output.write(f"{key}={value}\n")
 
 
-def _sdd_python(repo_root: pathlib.Path) -> str:
+def _repo_python(repo_root: pathlib.Path) -> str:
     explicit = os.environ.get("ARKDECK_PYTHON")
     if explicit:
         return explicit
-    worktree = repo_root / ".venv-sdd" / "bin" / "python"
-    if worktree.is_file() and os.access(worktree, os.X_OK):
-        return os.fspath(worktree)
+    for venv_name in (".venv-repo", ".venv-sdd"):
+        worktree = repo_root / venv_name / "bin" / "python"
+        if worktree.is_file() and os.access(worktree, os.X_OK):
+            return os.fspath(worktree)
     common = _git(repo_root, ["rev-parse", "--git-common-dir"], check=False)
     if common.returncode == 0 and common.stdout.strip():
         common_path = pathlib.Path(common.stdout.strip())
         if not common_path.is_absolute():
             common_path = repo_root / common_path
         try:
-            shared = common_path.resolve(strict=True).parent / ".venv-sdd" / "bin" / "python"
+            primary = common_path.resolve(strict=True).parent
         except OSError:
-            shared = pathlib.Path("/__arkdeck_missing_shared_python__")
-        if shared.is_file() and os.access(shared, os.X_OK):
-            return os.fspath(shared)
+            primary = pathlib.Path("/__arkdeck_missing_shared_python__")
+        for venv_name in (".venv-repo", ".venv-sdd"):
+            shared = primary / venv_name / "bin" / "python"
+            if shared.is_file() and os.access(shared, os.X_OK):
+                return os.fspath(shared)
     fallback = shutil.which("python3")
     if fallback is None:
-        raise PlanError("no Python interpreter available for SDD checks")
+        raise PlanError("no Python interpreter available for repository checks")
     return fallback
 
 
 def local_commands(repo_root: pathlib.Path, plan: CIPlan) -> tuple[tuple[str, ...], ...]:
-    python = _sdd_python(repo_root)
+    python = _repo_python(repo_root)
     commands: list[tuple[str, ...]] = [
         (python, "hack/ci/test_plan.py"),
         (python, "hack/ci/test_cache_scope.py"),
         (python, "hack/tests/test_agent_pr_workflow.py"),
-        ("sh", "hack/check-sdd.sh"),
+        ("sh", "hack/check-repo.sh"),
         (
             python,
             "-m",

@@ -1,9 +1,8 @@
 """Contract tests for the Operation Catalog validator/generator (CHG-2026-046).
 
 Run: python3 hack/catalog_gen/test_generate.py (interpreter must satisfy
-hack/requirements-sdd.txt, same as check-sdd). Wired into CI through
-hack/tests/test_check_sdd.py::OperationCatalogFamilyTests, which runs this file
-as a subprocess.
+hack/requirements-repo.txt, same as check-repo). Wired into CI through
+hack/tests/test_check_repo.py, which runs this file as a subprocess.
 """
 
 from __future__ import annotations

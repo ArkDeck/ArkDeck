@@ -837,16 +837,21 @@ final class RockchipLoweringRemovalContractTests: XCTestCase {
     }
   }
 
-  func testTheReadDomainLessonSurvivedItsCode() throws {
+  func testRetiredSDDAndDocGovernancePathsStayAbsent() throws {
     let repoRoot = URL(filePath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent()
-    let index = repoRoot.appending(path: "docs/design/rockchip-read-domain.md")
-    let text = try String(contentsOf: index, encoding: .utf8)
-    XCTAssertTrue(text.contains("AD-006"), "the read-domain index must cite AD-006")
-    XCTAssertTrue(text.contains("AD-019"), "and its independent reproduction, AD-019")
-    XCTAssertTrue(text.contains("0xCC"), "and name what the window returns")
-    XCTAssertTrue(text.contains("65536"), "and where the window ends")
+    for retired in [
+      "openspec",
+      "docs/ArchitectureRules.md",
+      "docs/archive",
+      "hack/agent-guides",
+      "tools/experiments/host_loop",
+    ] {
+      XCTAssertFalse(
+        FileManager.default.fileExists(atPath: repoRoot.appending(path: retired).path),
+        "retired SDD/doc-governance path \(retired) reappeared; enforce rules via code, lint, and tests")
+    }
   }
 }

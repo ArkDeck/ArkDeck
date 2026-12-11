@@ -2,7 +2,7 @@ import Foundation
 
 // The updater's production assembly, shared by the App and the Swift CLI. Its
 // events go to the App's own bounded, redacted diagnostics (`SystemLogger`,
-// PORT-LOGGING-001), which live in this module (docs/ArchitectureRules.md).
+// PORT-LOGGING-001), which live in this module (ArchitectureBoundaryContractTests).
 
 extension AutoUpdateApplicationFacade {
   public static func make() throws -> RuntimeUpdateApplicationFacade {

@@ -2,11 +2,11 @@
 
 <!-- What changed, and why. One vertical behavior per pull request. -->
 
-## Safety
+## Safety & Contracts
 
 <!-- Delete the lines that do not apply. -->
 
-- [ ] This change does not weaken an `openspec/` safety invariant.
+- [ ] Architecture, runtime capability, and safety contract tests pass without weakening assertions.
 - [ ] No serial numbers, connect keys, account names, machine names, or home-directory paths are included.
 - [ ] Catalog, contract, or provider changes ship with the matching generator output and tests.
 

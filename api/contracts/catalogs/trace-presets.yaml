@@ -23,5 +23,3 @@ runtime_rule: >-
   proven by the current device/tool help, show the exact unsupported/removed tag
   diff, and require explicit user acceptance of the resolved configuration or fail
   preflight. It must not silently intersect tags or guess support.
-
-behavior_spec: openspec/specs/trace/spec.md

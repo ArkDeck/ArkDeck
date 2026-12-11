@@ -55,5 +55,3 @@ operations:
     cancellation: atSafeBoundary
     binding: confirmedDevice
     confirmation: required
-
-behavior_spec: openspec/specs/debug-workbench/spec.md

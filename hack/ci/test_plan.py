@@ -38,8 +38,6 @@ class PathClassificationTests(unittest.TestCase):
             [
                 "README.md",
                 "docs/README.md",
-                "docs/archive/web-prototype/prototype.html",
-                "docs/archive/web-prototype/implementation-coverage.json",
                 "docs/design/macos-ux-interaction-spec.md",
             ],
             swift=False,
@@ -51,8 +49,6 @@ class PathClassificationTests(unittest.TestCase):
             "docs/design/cross-platform/windows-phase-a-runbook.md",
             "docs/design/cross-platform/windows-remaining.md",
             "docs/design/references/v1.6-goal/gj-headless-rerun-2026-10-06-windows.json",
-            "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/runs/TASK-XPA-006/windows-gj1-2026-10-06-run.md",
-            "openspec/changes/chg-2026-074-shared-rust-runtime-core/evidence/windows-remaining.md",
         ], swift=False, app=False)
 
     def test_package_tests_run_swift_without_rebuilding_app(self):
@@ -575,7 +571,7 @@ class CommandSelectionTests(unittest.TestCase):
 
     def test_docs_plan_has_no_compiled_or_npm_command(self):
         flattened = "\n".join(self.commands(self.plan(swift=False, app=False)))
-        self.assertIn("hack/check-sdd.sh", flattened)
+        self.assertIn("hack/check-repo.sh", flattened)
         self.assertIn("hack/catalog_gen/generate.py --check", flattened)
         self.assertNotIn("run-test-lane.sh", flattened)
         self.assertNotIn("xcodebuild", flattened)
@@ -598,7 +594,7 @@ class CommandSelectionTests(unittest.TestCase):
 
     def test_local_gate_propagates_command_failure(self):
         for command in (
-            ("sh", "hack/check-sdd.sh"),
+            ("sh", "hack/check-repo.sh"),
             (sys.executable, "hack/catalog_gen/generate.py", "--check"),
             ("sh", "apple/Packages/ArkDeckKit/Scripts/run-test-lane.sh", "full"),
             ("sh", "hack/ci/run-xcodebuild.sh"),

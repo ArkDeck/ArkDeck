@@ -5,7 +5,7 @@ import Foundation
 // The App picks a native library file and this validator reads its ELF and
 // code-signature facts before anything is submitted. The deployment profiles
 // and descriptors that Workflows' providers lower stay there
-// (docs/ArchitectureRules.md).
+// (ArchitectureBoundaryContractTests).
 
 public enum HDCNativeLibraryABI: String, Sendable, Equatable, Codable {
   case arm64 = "arm64-v8a"

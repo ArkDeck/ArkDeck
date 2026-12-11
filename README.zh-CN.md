@@ -208,27 +208,23 @@ ARKDECK=/absolute/path/to/ArkDeckCLI.app/Contents/MacOS/arkdeck
 | --- | --- |
 | [`apple/`](./apple/) | Xcode 工程、SwiftUI macOS 应用及其 UI 测试，以及 `ArkDeckKit` Swift 包（应用侧库、纯 Swift 运行时、Provider、`arkdeck-agentd` 和 `arkdeck` CLI） |
 | [`catalog/`](./catalog/) | 已发布的操作、Profile 与 Schema |
-| [`api/`](./api/) | 控制面与恢复契约 |
-| [`openspec/`](./openspec/) | 产品契约、安全不变量与变更历史 |
-| [`docs/`](./docs/) | 架构规则、ADR、设计笔记、发布设计笔记和归档 |
-| [`hack/`](./hack/) | 仓库检查、CI 规划器、发布链路与工具脚本 |
+| [`api/`](./api/) | 控制面与集成探针契约 |
+| [`docs/`](./docs/) | ADR、设计笔记与发布安装指南 |
+| [`hack/`](./hack/) | 仓库 Lint、CI 规划器、发布链路与工具脚本 |
 | [`test/fixtures/`](./test/fixtures/) | 宿主侧产品 demo 与离线契约夹具 |
-| [`tools/experiments/`](./tools/experiments/) | 不属于产品布局的实验；CI 仍会运行 `host_loop` 与 `gj_record` |
+| [`tools/experiments/`](./tools/experiments/) | 不属于产品布局的实验工具（`gj_record`、`manual_ui_flash`） |
 | [`.github/`](./.github/) | 工作流、CODEOWNERS，以及 issue 与 pull request 模板 |
 
 ## 文档
 
-- [架构边界契约测试](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift) 与 [ADR](./docs/adr/)
-- [OpenSpec](./openspec/README.md)：产品契约与变更历史
+- [架构边界契约测试](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift)
+- [ADR](./docs/adr/) 与 [设计笔记](./docs/design/)
 - [无头运行时指南](./apple/Packages/ArkDeckKit/LaunchAgents/README.md)
-- [设计笔记](./docs/design/)
 - [变更日志](./CHANGELOG.md)
 
 ## 参与贡献
 
-先读 [CONTRIBUTING.md](./CONTRIBUTING.md)。[AGENTS.md](./AGENTS.md) 规定了 Agent 与维护者
-的边界。[`openspec/`](./openspec/) 下的安全不变量是契约，削弱它们的改动不会被合入。社区规范
-见 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)。
+请阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [AGENTS.md](./AGENTS.md)。架构边界、运行时契约与源码脱敏卫生均由 `just lint`（`sh hack/check-repo.sh`）及 Swift 契约测试套件直接约束。社区规范见 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)。
 
 ## 安全
 

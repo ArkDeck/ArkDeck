@@ -1,7 +1,7 @@
 // GENERATED FILE - DO NOT EDIT BY HAND.
 // Source of truth: catalog/operations/*.json (CHG-2026-046 T04).
 // Regenerate: python3 hack/catalog_gen/generate.py --write
-// Drift is a check-sdd error (bidirectional byte comparison).
+// Drift is a check-repo error (bidirectional byte comparison).
 
 extension RuntimeOperationCatalog {
   public static let catalogDigest = "fe0806a5756ae59d55410a976039d2cd1853105f6d7d1f5aa00473026a81ed18"

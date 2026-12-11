@@ -375,7 +375,7 @@ final class TraceAdapterGoldenTests: XCTestCase {
 
   private var packRoot: URL {
     repositoryRoot.appending(
-      path: "openspec/integrations/openharmony/trace-probes/1.0.0")
+      path: "api/integrations/openharmony/trace-probes/1.0.0")
   }
 
   private var registryURL: URL { packRoot.appending(path: "registry.yaml") }

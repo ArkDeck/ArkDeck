@@ -5,7 +5,7 @@ This module (a) validates every catalog document against a closed, hand-rolled
 rule set (stdlib only; the JSON Schema file is the human/machine contract and
 its vocabulary is held in lockstep by test_generate.py), (b) deterministically
 generates the Swift constant table and the effect/authorization matrix, and
-(c) offers a zero-write drift check used by hack/check_sdd.py.
+(c) offers a zero-write drift check used by hack/check_repo.py.
 
 Deliberately impossible to express here: a generic shell step. There is no
 executable/argv/shell/command field in the vocabulary, forbidden field names
@@ -154,7 +154,7 @@ def load_stdout_action_registry(
 
     diagnostics = yaml.safe_load(diagnostics_path.read_text(encoding="utf-8"))
     if not isinstance(diagnostics, dict) or set(diagnostics) != {
-        "schema_version", "catalog", "actions", "rules", "behavior_specs"
+        "schema_version", "catalog", "actions", "rules"
     }:
         raise CatalogError(f"{diagnostics_path}: unexpected diagnostics stdout catalog shape")
     if diagnostics["schema_version"] != "1.0.0" or diagnostics["catalog"] != "arkdeck-diagnostics":
@@ -193,7 +193,7 @@ def load_remote_action_registry(
 ) -> dict[str, str]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) != {
-        "schema_version", "catalog", "version", "rules", "operations", "behavior_spec"
+        "schema_version", "catalog", "version", "rules", "operations"
     }:
         raise CatalogError(f"{path}: unexpected remote-operation catalog shape")
     if data["schema_version"] != "1.0.0" or data["catalog"] != "arkdeck-remote-operations":
@@ -840,7 +840,7 @@ def generate_swift(operations: list[dict], digest: str) -> str:
         "// GENERATED FILE - DO NOT EDIT BY HAND.",
         "// Source of truth: catalog/operations/*.json (CHG-2026-046 T04).",
         "// Regenerate: python3 hack/catalog_gen/generate.py --write",
-        "// Drift is a check-sdd error (bidirectional byte comparison).",
+        "// Drift is a check-repo error (bidirectional byte comparison).",
         "",
         "extension RuntimeOperationCatalog {",
         f"  public static let catalogDigest = {_swift_string(digest)}",

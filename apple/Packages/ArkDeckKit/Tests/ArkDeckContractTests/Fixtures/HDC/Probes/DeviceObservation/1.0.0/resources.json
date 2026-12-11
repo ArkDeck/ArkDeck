@@ -6,7 +6,7 @@
   "registryVersion": "1.0.0",
   "integrationProfile": "OPENHARMONY-TOOLS@0.5.0",
   "registeredBy": "CHG-2026-024-hdc-device-snapshot-registration/TASK-I24-001",
-  "canonicalRegistryPath": "openspec/integrations/openharmony/device-observation-probes.yaml",
+  "canonicalRegistryPath": "api/integrations/openharmony/device-observation-probes.yaml",
   "registryCopy": {
     "file": "registry.yaml",
     "bytes": 7264,

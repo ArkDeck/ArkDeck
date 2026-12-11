@@ -262,6 +262,7 @@ let package = Package(
         "ArkDeckFakeHapSignerFixture",
       ],
       exclude: [
+        "Fixtures/AgentDeviceOps",
         "Fixtures/CLI",
         "Fixtures/ControlFrames",
         "Fixtures/RetiredDurableFormats",

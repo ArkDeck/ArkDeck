@@ -2007,7 +2007,7 @@ public actor HDCServerDiagnosticsUseCase: HDCDiagnosticsStateProviding {
 
 /// Closed Sources-side adoption of the single supported entry of
 /// `OPENHARMONY-HDC-DEVICE-OBSERVATION-PROBES@1.0.0`
-/// (`openspec/integrations/openharmony/device-observation-probes.yaml`).
+/// (`api/integrations/openharmony/device-observation-probes.yaml`).
 /// The registered tool context is hdc 3.2.0f; it is deliberately a different
 /// tool than the 3.2.0d read-only registry and the two must never be merged.
 enum HDCDeviceObservationProbeCatalog {

@@ -33,12 +33,9 @@ test-swift filter="":
 # Run the default Swift test entry point.
 test: test-swift
 
-# Run generated contract checks, SDD guard, and repo hygiene lint.
+# Run repository contract, generator zero-drift, version lockstep, and source-hygiene lints.
 lint:
-    python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check
-    python3 hack/release/release_version.py check
-    sh hack/check-sdd.sh
-    python3 hack/check_repo_hygiene.py
+    sh hack/check-repo.sh
 
 # Run the path-aware local CI plan. Missing base facts select every lane.
 ci:
@@ -49,10 +46,6 @@ ci:
         --merge-base \
         --include-worktree \
         --run-local
-
-# Read-only SDD and catalog consistency check used by the guard job.
-sdd:
-    sh hack/check-sdd.sh
 
 # Print the pinned ArkForge commit from apple/Packages/ArkDeckKit/Package.swift.
 pin:

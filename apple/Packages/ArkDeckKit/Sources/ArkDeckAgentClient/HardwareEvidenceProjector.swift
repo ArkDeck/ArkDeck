@@ -310,7 +310,7 @@ package enum HardwareEvidenceProjectionResult: Sendable, Equatable {
 }
 
 /// The one current real-hardware evidence record, the Swift twin of
-/// `openspec/contracts/hardware-evidence.schema.json`. It carries every
+/// `api/contracts/hardware-evidence.schema.json`. It carries every
 /// safety correlation the Runtime can prove: executor and admission authority,
 /// fresh target confirmation, reservation and use ordinal, actual typed step
 /// kinds, plan/step-set/target/Artifact digests, and the complete-overwrite
