@@ -1,9 +1,4 @@
 # ArkDeck CODEOWNERS.
 #
-# Per openspec/governance/enforcement.md, a valid human approval is an
-# approving review by a configured human CODEOWNER on a protected branch/PR
-# (or an equivalent externally verifiable mechanism). @lvye is the human
-# maintainer; automation/agents must never be listed here.
-#
-# All paths require human owner review:
+# @lvye is the human maintainer; automation/agents must never be listed here.
 * @lvye

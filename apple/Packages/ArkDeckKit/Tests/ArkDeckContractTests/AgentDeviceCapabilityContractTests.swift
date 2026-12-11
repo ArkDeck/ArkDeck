@@ -40,12 +40,12 @@ final class AgentDeviceCapabilityContractTests: XCTestCase {
     return url
   }()
 
-  private static let changeRoot =
+  private static let fixturesRoot =
     repositoryRoot
-    .appending(path: "openspec/changes/chg-2026-025-ai-native-unattended-device-ops")
-  private static let contractRoot = changeRoot.appending(path: "contracts")
+    .appending(path: "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/AgentDeviceOps")
+  private static let contractRoot = fixturesRoot.appending(path: "contracts")
   private static let runRoot =
-    changeRoot.appending(path: "evidence/runs/TASK-AIN-009R")
+    fixturesRoot.appending(path: "TASK-AIN-009R")
 
   private static let schemaFiles = [
     "agent-device-capability.schema.v1-draft.json":
@@ -559,10 +559,20 @@ final class AgentDeviceCapabilityContractTests: XCTestCase {
         let expectedHash = try XCTUnwrap(vector[pair.1] as? String)
         // This historical corpus pins the retired v1 bytes, not the active
         // contract path now owned by the current single-v1 writer.
-        let pinnedPath = version == "1.x"
-          ? "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/RetiredDurableFormats/"
+        let legacyChangeContractsPrefix =
+          "openspec/changes/chg-2026-025-ai-native-unattended-device-ops/contracts/"
+        let pinnedPath: String
+        if version == "1.x" {
+          pinnedPath =
+            "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/RetiredDurableFormats/"
             + (pair.0 == "journalSchema" ? "journal-event" : "manifest") + ".schema.v1-retired.json"
-          : relativePath
+        } else if relativePath.hasPrefix(legacyChangeContractsPrefix) {
+          pinnedPath =
+            "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/AgentDeviceOps/contracts/"
+            + relativePath.dropFirst(legacyChangeContractsPrefix.count)
+        } else {
+          pinnedPath = relativePath
+        }
         let url = Self.repositoryRoot.appending(path: pinnedPath)
         XCTAssertTrue(
           url.standardizedFileURL.path.hasPrefix(Self.repositoryRoot.standardizedFileURL.path))

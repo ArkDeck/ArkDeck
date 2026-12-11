@@ -242,7 +242,7 @@ class CommitTaskTests(_Assertions):
             ("fix(TASK-AAA-001): port TASK-BBB-002 helper", "TASK-AAA-001"),
             ("chore(TASK-HLR-002A): suffixed token", "TASK-HLR-002A"),
             ("chore(TASK-UD-REDACTOR-001): multi-segment group", "TASK-UD-REDACTOR-001"),
-            # A token nothing in openspec/ declares is still printed: the line
+            # Unknown task tokens are still printed: the line
             # is traceability, not a lookup.
             ("feat(TASK-ZZZ-999Z): not in any tasks.md", "TASK-ZZZ-999Z"),
             ("XTASK-AAA-001 prefix noise and TASK-AAA-0012 too long", None),
@@ -393,17 +393,19 @@ class ScriptsBoundaryMapTests(unittest.TestCase):
     def test_readme_boundary_map_covers_every_first_level_scripts_entry(self):
         readme_text = (REPO_ROOT / "hack" / "README.md").read_text(encoding="utf-8")
         completed = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "ls-tree", "--name-only", "HEAD", "hack/"],
+            ["git", "-C", str(REPO_ROOT), "ls-files", "hack/"],
             check=False,
             capture_output=True,
             text=True,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        entries = [
-            line[len("hack/"):]
+        entries = sorted({
+            line.split("/", 2)[1]
             for line in completed.stdout.splitlines()
-            if line.startswith("hack/")
-        ]
+            if line.startswith("hack/") and "/" in line[len("hack/"):] or (
+                line.startswith("hack/") and line[len("hack/"):]
+            )
+        })
         self.assertTrue(entries, "git ls-tree returned no hack/ entries")
         missing = [
             entry

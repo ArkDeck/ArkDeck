@@ -214,7 +214,7 @@ final class HDCDeviceObservationRegistryContractTests: XCTestCase {
     XCTAssertEqual(registry.integrationProfile, "OPENHARMONY-TOOLS@0.5.0")
     XCTAssertEqual(
       resources.canonicalRegistryPath,
-      "openspec/integrations/openharmony/device-observation-probes.yaml")
+      "api/integrations/openharmony/device-observation-probes.yaml")
   }
 
   // MARK: - 2. (D-2) tool identity must be carried, never merged with 3.2.0d

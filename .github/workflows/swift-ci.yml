@@ -183,7 +183,7 @@ jobs:
           set -eu
           git init .
           # Materialize only the ArkDeckKit LFS fixtures and trace_streamer binary
-          # these tests read, skipping historical openspec evidence blobs.
+          # these tests read.
           git lfs install --local
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git fetch --no-tags --prune --depth=1 origin \

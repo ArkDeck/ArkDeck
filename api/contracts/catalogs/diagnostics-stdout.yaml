@@ -66,7 +66,3 @@ rules:
   caller_remote_path: forbidden
   lowering: exact-action-id-only
   parameters: reject-undeclared-or-out-of-bounds
-
-behavior_specs:
-  - openspec/specs/debug-workbench/spec.md
-  - openspec/specs/ui-dump/spec.md

@@ -69,7 +69,7 @@ package enum RuntimeCallerAuthorityBoundary {
 /// that defines it.
 ///
 /// `ArkDeckAgentDaemon` publishes this on `doctor` but may not import
-/// `ArkDeckRuntime` (docs/ArchitectureRules.md §2: it sees Core, Storage and
+/// `ArkDeckRuntime` (ArchitectureBoundaryContractTests: it sees Core, Storage and
 /// Workflows only). Forwarding here runs with the dependency arrows rather
 /// than against them, and keeps one definition: spelling the version a second
 /// time in the daemon would put the envelope contract in two places that
@@ -98,7 +98,7 @@ public enum RuntimeRequestEnvelope {
   /// round trip per field to discover.
   /// The same example as a JSON document, for callers that may not import the
   /// runtime contract layer — `ArkDeckAgentDaemon` publishes this and sees
-  /// Core, Storage and Workflows only (docs/ArchitectureRules.md §2).
+  /// Core, Storage and Workflows only (ArchitectureBoundaryContractTests).
   public static func exampleRequestJSON(
     for descriptor: CatalogOperationDescriptor
   ) -> JSONValue? {

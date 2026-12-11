@@ -1,7 +1,7 @@
 import Foundation
 
 // The debug probe's read models. The probe itself stays in Workflows, next to
-// the device providers it drives (docs/ArchitectureRules.md).
+// the device providers it drives (ArchitectureBoundaryContractTests).
 
 public enum DebugRuntimeCommandTemplate: String, Codable, CaseIterable, Sendable {
   case packageInventory = "device.packageInventory"

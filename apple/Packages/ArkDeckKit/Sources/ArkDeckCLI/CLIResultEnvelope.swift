@@ -191,7 +191,7 @@ enum CLIProductVersion {
   /// The bundle version. Its components are pinned separately below.
   static let machineContract = "arkdeck.cli.contracts/1"
   static let resultSchema: String? = CLIResultEnvelope.schemaVersion
-  /// Pinned by the §14 bundle: `openspec/contracts/cli-page.schema.json`
+  /// Pinned by the §14 bundle: `api/contracts/cli-page.schema.json`
   /// and `cli-next-action.schema.json` describe exactly these shapes, and
   /// `arkdeck maintainer contracts check` holds the files to the build.
   static let pageSchema: String? = CLIMachineContracts.pageSchemaVersion

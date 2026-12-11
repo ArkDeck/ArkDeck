@@ -4,7 +4,7 @@ import Foundation
 // and the Swift CLI's `runtime support-bundle`. It writes App metadata and the
 // redacted tool placeholder into the directory the user chose, through
 // `LocalDiagnosticBundleExporter`, and reads no Runtime storage
-// (docs/ArchitectureRules.md).
+// (ArchitectureBoundaryContractTests).
 
 public enum RuntimeSupportBundleApplicationFacade {
   public static func make() -> any RuntimeSupportBundleProviding {

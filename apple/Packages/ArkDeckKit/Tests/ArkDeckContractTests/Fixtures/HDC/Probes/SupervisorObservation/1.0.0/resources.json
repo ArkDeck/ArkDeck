@@ -4,7 +4,7 @@
   "registryId": "OPENHARMONY-HDC-SUPERVISOR-OBSERVATION-PROBES",
   "registryVersion": "1.0.0",
   "integrationProfile": "OPENHARMONY-TOOLS@0.6.0",
-  "canonicalRegistryPath": "openspec/integrations/openharmony/supervisor-observation-probes.yaml",
+  "canonicalRegistryPath": "api/integrations/openharmony/supervisor-observation-probes.yaml",
   "registryCopy": {
     "file": "registry.yaml",
     "bytes": 7152,

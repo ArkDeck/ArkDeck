@@ -1,3 +1,4 @@
+@testable import ArkDeckOpenHarmony
 import CryptoKit
 import Foundation
 import XCTest
@@ -24,7 +25,7 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
   private static let registrySHA256 =
     "f1691f748da10f1bb7753167d71ff3b764a347676f97d5ec70a1e97ac35c9763"
   private static let resourcesSHA256 =
-    "6bf09cabfc762b1e632d6dba2528b04b33173f6e53f2f1669d26ef8d72a4ab3d"
+    "807498ffd0d65a126832b8812883d7e22595f028f41f8a317a1c91d30a92ee89"
   private static let receiptSHA256 =
     "2edb677d25849eef8c0dede8c639a9ca21649578c7184b343870c5b79ecf1350"
   private static let sourceSHA256 =
@@ -556,42 +557,38 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
     }
   }
 
-  func testProfileLockAndMacOSMappingCloseOnExactHashes() throws {
-    let profile = String(
-      decoding: try repositoryData("openspec/integrations/openharmony/profile.md"), as: UTF8.self)
-    let lock = String(
-      decoding: try repositoryData("openspec/integrations/INTEGRATION-PROFILES.lock.yaml"),
-      as: UTF8.self)
-    let macOS = String(
-      decoding: try repositoryData("openspec/platforms/macos/profile.md"), as: UTF8.self)
+  func testProductionProbeCatalogsPinRegisteredMacOSHDC320FIdentities() throws {
+    let openAtomSHA = "0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3"
+    let openAtomMarkerSHA = "b07f8d89ad84621cc882ee4cea92223653c26e20f5110fac35e014bca1df821e"
+
+    XCTAssertEqual(HDCSupervisorObservationProbeCatalog.registryID, Self.registryID)
+    XCTAssertEqual(HDCSupervisorObservationProbeCatalog.registryVersion, Self.registryVersion)
+    XCTAssertEqual(HDCSupervisorObservationProbeCatalog.integrationProfile, Self.profile)
+    XCTAssertEqual(HDCSupervisorObservationProbeCatalog.targetExecutableSHA256, Self.toolSHA256)
+    XCTAssertEqual(
+      HDCSupervisorObservationProbeCatalog.openAtomIntegrationProfile,
+      "OPENHARMONY-TOOLS@0.9.0")
+    XCTAssertEqual(
+      HDCSupervisorObservationProbeCatalog.openAtomTargetExecutableSHA256,
+      openAtomSHA)
+    XCTAssertTrue(HDCSupervisorObservationProbeCatalog.covers(executableSHA256: Self.toolSHA256))
+    XCTAssertTrue(HDCSupervisorObservationProbeCatalog.covers(executableSHA256: openAtomSHA))
 
     XCTAssertEqual(
-      profile.components(separatedBy: "> Version：\(Self.currentProfileVersion)").count - 1, 1)
-    XCTAssertTrue(profile.contains(Self.profile))
-    XCTAssertTrue(profile.contains(Self.registryID))
-    XCTAssertTrue(profile.contains(Self.registrySHA256))
-    XCTAssertTrue(profile.contains(Self.resourcesSHA256))
-    XCTAssertTrue(profile.contains(Self.lock))
-
-    XCTAssertTrue(lock.contains("lock: \(Self.currentLock)"))
-    XCTAssertTrue(lock.contains("previous_lock: \(Self.lock)"))
-    XCTAssertTrue(lock.contains("version: \(Self.currentProfileVersion)"))
-    XCTAssertTrue(lock.contains("profile: \(Self.profile)"))
-    XCTAssertTrue(lock.contains(Self.registryID))
-    XCTAssertTrue(lock.contains(Self.registrySHA256))
-    XCTAssertTrue(lock.contains(Self.resourcesSHA256))
-
-    XCTAssertTrue(macOS.contains(Self.registryID))
-    XCTAssertTrue(macOS.contains(Self.profile))
-    XCTAssertTrue(macOS.contains(Self.lock))
-    XCTAssertTrue(macOS.contains(Self.registrySHA256))
-    XCTAssertTrue(macOS.contains(Self.resourcesSHA256))
+      HDCDeviceObservationProbeCatalog.openAtomIntegrationProfile,
+      "OPENHARMONY-TOOLS@0.9.0")
+    XCTAssertEqual(
+      HDCDeviceObservationProbeCatalog.openAtomTargetExecutableSHA256,
+      openAtomSHA)
+    XCTAssertEqual(
+      digest(Data(HDCDeviceObservationProbeCatalog.openAtomVerboseEmptyMarkerLine.utf8)),
+      openAtomMarkerSHA)
   }
 
   func testReadonlyAndDeviceRegistryResourceClosuresRemainPinned() throws {
     let pins: [(String, String)] = [
       (
-        "openspec/integrations/openharmony/readonly-probes.yaml",
+        "api/integrations/openharmony/readonly-probes.yaml",
         "b0ac1564109b8138c7a73cbb83684400967633f6e6b04701175a22d314d88da6"
       ),
       (
@@ -599,12 +596,12 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
         "e91e38dfa9a01132062865837844cf77494644488fba9527ce52c5a68c593bf6"
       ),
       (
-        "openspec/integrations/openharmony/device-observation-probes.yaml",
+        "api/integrations/openharmony/device-observation-probes.yaml",
         "79814e45901ab7e4d9f9a271645cad62b0053a50534cba884cdff0c2e50b9d49"
       ),
       (
         "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/HDC/Probes/DeviceObservation/1.0.0/resources.json",
-        "5192f30d9e38d869ab5f87ae1f0c53b68b66205f6421b9a0b613e5863e33f4d2"
+        "404d10e76be8a86afc98a0a77e16a0d0ca14154775d95238e0df02cf31e4789b"
       ),
     ]
     for (path, expected) in pins {
@@ -613,8 +610,8 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
   }
 
   func testTraceRepresentationsCloseOnTheUnchangedGoldenBytes() throws {
-    let path = "openspec/integrations/openharmony/trace-probes/representations/1.0.0/registry.json"
-    let expectedSHA = "e0fe28bd62f0f725d8c24b3e8acd488ddd42c3f8c61af42c717049fa54ecde62"
+    let path = "api/integrations/openharmony/trace-probes/representations/1.0.0/registry.json"
+    let expectedSHA = "7efde444ae573b256aed221cc59d5b527b49e513fb1ee79e1005d85122f2aa50"
     let data = try repositoryData(path)
     XCTAssertEqual(digest(data), expectedSHA)
     let descriptor = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -635,7 +632,7 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
       XCTAssertEqual(row["kind"] as? String, kinds[index])
       XCTAssertEqual(row["selection"] as? String, index < 2 ? "captureEligible" : "probeOnly")
       let resource = try XCTUnwrap(entries.first { $0["id"] as? String == row["baseResource"] as? String })
-      let resourcePath = "openspec/integrations/openharmony/trace-probes/1.0.0/" + (try XCTUnwrap(resource["path"] as? String))
+      let resourcePath = "api/integrations/openharmony/trace-probes/1.0.0/" + (try XCTUnwrap(resource["path"] as? String))
       let lf = [UInt8](try repositoryData(resourcePath))
       XCTAssertEqual(digest(Data(lf)), resource["sha256"] as? String)
       XCTAssertFalse(lf.contains(13))
@@ -654,28 +651,6 @@ final class HDCSupervisorObservationRegistryContractTests: XCTestCase {
     XCTAssertEqual(provenance["evidenceClass"] as? String, "repoReadOnlyDiagnostic")
     XCTAssertEqual(provenance["formalAcceptance"] as? Bool, false)
     XCTAssertEqual(provenance["hardwarePass"] as? Bool, false)
-    for reference in ["openspec/integrations/openharmony/profile.md", "openspec/integrations/INTEGRATION-PROFILES.lock.yaml"] {
-      let text = String(decoding: try repositoryData(reference), as: UTF8.self)
-      XCTAssertTrue(text.contains(path))
-      XCTAssertTrue(text.contains(expectedSHA))
-    }
-  }
-
-  func testOpenAtomMacOSHDC320FRegistrationClosesAcrossProfileLockAndMacOSMapping() throws {
-    let sha = "0a37c94164e305dd7ea62ffe395dc4f5a336210d00a3e7f9c97d8f1cc92878c3"
-    let markerSHA = "b07f8d89ad84621cc882ee4cea92223653c26e20f5110fac35e014bca1df821e"
-    for path in [
-      "openspec/integrations/openharmony/profile.md",
-      "openspec/integrations/INTEGRATION-PROFILES.lock.yaml",
-      "openspec/platforms/macos/profile.md",
-    ] {
-      let text = String(decoding: try repositoryData(path), as: UTF8.self)
-      XCTAssertTrue(text.contains("OPENHARMONY-TOOLS@0.9.0"), path)
-      XCTAssertTrue(text.contains("INTEGRATION-PROFILES-0.10.0"), path)
-      XCTAssertTrue(text.contains(sha), path)
-      XCTAssertTrue(text.contains("RVSQZNHQM5"), path)
-      XCTAssertTrue(text.contains(markerSHA), path)
-    }
   }
 
   private func mutatedRegistry(

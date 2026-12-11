@@ -72,13 +72,13 @@ final class AgentDeviceOperationContractTests: XCTestCase {
     return url
   }()
 
-  private static let changeRoot =
+  private static let fixturesRoot =
     repositoryRoot
-    .appending(path: "openspec/changes/chg-2026-025-ai-native-unattended-device-ops")
-  private static let contractRoot = changeRoot.appending(path: "contracts")
+    .appending(path: "apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/Fixtures/AgentDeviceOps")
+  private static let contractRoot = fixturesRoot.appending(path: "contracts")
   private static let runRoot =
-    changeRoot
-    .appending(path: "evidence/runs/TASK-AIN-009")
+    fixturesRoot
+    .appending(path: "TASK-AIN-009")
 
   func testSchemaIdentityClosedObjectsAndCoreEnumsAreFrozen() throws {
     let agent = try loadJSONObject(

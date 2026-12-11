@@ -9,7 +9,7 @@ import Foundation
 // snapshots — and reads no Runtime storage: no Session, journal or Artifact is
 // an input it accepts, so device raw cannot reach a bundle. It moved here from
 // ArkDeckStorage so the App and the Swift CLI export without Workflows or
-// Storage (CHG-2026-074, docs/ArchitectureRules.md).
+// Storage (CHG-2026-074, ArchitectureBoundaryContractTests).
 
 package enum DiagnosticExportTrigger: String, Sendable {
   case userInitiated

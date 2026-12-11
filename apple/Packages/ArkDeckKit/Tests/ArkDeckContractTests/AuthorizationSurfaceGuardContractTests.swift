@@ -115,12 +115,6 @@ final class AuthorizationSurfaceGuardContractTests: XCTestCase {
         FileManager.default.fileExists(atPath: repoRoot.appending(path: retiredPath).path),
         "\(retiredPath) should be gone with the rescue component")
     }
-
-    let retirementDoc = try String(
-      contentsOf: repoRoot.appending(
-        path: "docs/release/rockchip-component-packaging.md"), encoding: .utf8)
-    XCTAssertTrue(retirementDoc.contains("CHG-2026-065"), retirementDoc)
-    XCTAssertTrue(retirementDoc.contains("已随分发停止而卸除"), retirementDoc)
   }
 
   private func sourceFiles(

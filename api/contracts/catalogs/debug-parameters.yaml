@@ -21,7 +21,3 @@ rules:
   set_requires_readback: true
   temporary_restore_requires_original_value: true
   missing_must_not_restore_as_false_or_zero: true
-
-behavior_specs:
-  - openspec/specs/ui-dump/spec.md
-  - openspec/specs/trace/spec.md

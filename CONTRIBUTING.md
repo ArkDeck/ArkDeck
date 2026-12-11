@@ -1,122 +1,65 @@
 # Contributing to ArkDeck
 
-Thanks for helping improve ArkDeck. This file is the public entry point. Day-to-day
-agent and maintainer boundaries live in [AGENTS.md](AGENTS.md). Safety invariants in
-[`openspec/`](openspec/) are contracts: a change that weakens one is not merged.
+Thanks for helping improve ArkDeck. Please read the [Code of Conduct](CODE_OF_CONDUCT.md)
+before participating.
 
-Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
-
-## What you can change
-
-ArkDeck is a local-first macOS workbench for real OpenHarmony boards. Callers submit a
-published operation and typed inputs. They do not submit raw `hdc` strings, shell
-command lines, executable paths, remote paths, or trusted device facts.
-
-Ordinary product work is one vertical pull request: the behavior, the tests that
-prove it, and the docs that describe it. These changes need an OpenSpec change in
-the same pull request, plus maintainer review:
-
-- a new operation, or a breaking change to a published operation
-- a new provider
-- a new integration or device profile
-- a change to destructive admission or another safety policy
-
-Do not open a pull request whose only content is a status flip, a readiness note,
-or a release tag. This repository does not cut git tags as part of routine work.
+ArkDeck enforces its architecture boundaries, typed operation contracts, runtime safety
+invariants, generator lockstep, and source-redaction rules directly through compiler
+checks, contract tests, and repository lints rather than specification ceremony.
 
 ## Setup
 
-You need the tools listed in [README.md](README.md#building-from-source):
+See [README.md](README.md#building-from-source) for requirements:
 
 - macOS 27 on Apple silicon and Xcode 27.0 (Swift 6.4) for the desktop app, Swift runtime, daemon, and CLI
-- Python 3, for the repository scripts and contract checks
-- an OpenHarmony `hdc` executable only when the work talks to a real device
-
-The root [`justfile`](justfile) wraps the existing commands. It does not introduce
-a second build system. Run `just` to list recipes.
+- Python 3, for repository scripts and contract lints (`sh hack/bootstrap-repo.sh` sets up `.venv-repo` once per machine)
+- an OpenHarmony `hdc` executable only when talking to a real device
 
 ## Build, test, and lint
 
 From the repository root:
 
 ```bash
-just build          # Swift package (App libraries, Runtime, arkdeck-agentd, arkdeck CLI)
-just test           # Swift package tests
-just lint           # generated contract checks, version lockstep, and SDD guard
-just ci             # the same path-aware plan GitHub CI uses
+just build                       # Swift package (App libraries, Runtime, arkdeck-agentd, arkdeck CLI)
+just test                        # Full Swift package tests
+just test-swift <TestClass>      # Targeted Swift test class
+just build-app                   # macOS app build-for-testing
+just lint                        # Repository contract, zero-drift, version lockstep, and hygiene lint
+just ci                          # Path-aware local CI plan (same logic as GitHub CI)
 ```
 
-Equivalent commands, if `just` is not installed:
+Equivalent commands without `just`:
 
 ```bash
 sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh build
-sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --parallel
-
-python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check
-python3 hack/release/release_version.py check
-sh hack/check-sdd.sh
-
-python3 hack/ci/plan.py \
-  --repo-root . \
-  --base-revision origin/main \
-  --head-revision HEAD \
-  --merge-base \
-  --include-worktree \
-  --run-local
+sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --filter <TestClass>
+sh hack/ci/run-xcodebuild.sh
+sh hack/check-repo.sh
 ```
 
-Targeted checks before push:
+When modifying inputs with checked-in generated outputs, update them in the same commit:
 
-- Swift: `sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh test --filter <Class>`
-- App changes: `sh hack/ci/run-xcodebuild.sh` for the affected scheme
-- Control contract inputs (`control-protocol.json`, `api/control/methods/**`):
-  `python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check`
-  and `python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py`
-- Catalog inputs (`catalog/**`, `hack/catalog_gen/**`):
-  `python3 hack/catalog_gen/generate.py --check`
-- `openspec/**`, `docs/**`, or `AGENTS.md`: `sh hack/check-sdd.sh`
-
-Do not run the full CI matrix locally. GitHub CI is the complete gate.
-
-The macOS app build is separate: `just build-app`, or
-`sh hack/ci/run-xcodebuild.sh`. A Release build is `just build-app --release`.
+- Catalog (`catalog/**`, `hack/catalog_gen/**`): `python3 hack/catalog_gen/generate.py --write` and `python3 hack/catalog_gen/test_generate.py`
+- Control-plane schemas (`apple/Packages/ArkDeckKit/Contracts/control-protocol.json`, `api/control/methods/**`):
+  `python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --write` and
+  `python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py`
+- Release version (`hack/release/release-version.json`): `python3 hack/release/release_version.py check`
 
 ## Pull requests
 
-1. Branch from the latest `main`. Use an `agent/<short-topic>` branch for
-   agent-drafted work. The name must not be `agent/host-loop/**`.
-2. Keep the branch independent, or stack dependent `agent/**` branches from their
-   unmerged parent branch. An agent commit that must stay on `main` includes
-   exactly one trailer line: `Stack-Base: main`.
-3. Push the branch. [`.github/workflows/agent-pr.yml`](.github/workflows/agent-pr.yml)
-   opens the pull request as `github-actions[bot]`. Do not open a second pull
-   request for the same branch.
-4. Write the title and body in English. State what changed, why, and how you
-   checked it. The template is
-   [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
-5. Protected `main` requires a pull request and the status checks `guard`
-   (SDD Guard) and `swift` (the Swift CI aggregate). For a docs-only change the
-   CI planner selects no compiled lane, so `swift` reports as skipped; GitHub
-   treats that as passing. A green check is verification, not maintainer approval.
-6. Branch protection does not require an approving review or a CODEOWNER
-   review today. [`.github/CODEOWNERS`](.github/CODEOWNERS) still names the
-   maintainer who owns every path, and review requests go to them.
-7. The maintainer merges once the required checks pass. The repository allows
-   rebase merges only (no squash or merge commits), and `main` requires linear
-   history. A rebase merge keeps the branch's commit subjects unchanged; there
-   is no `(#N)` subject requirement. Use the pull request page to tie a commit
-   on `main` back to its pull request. Agents do not merge on their own.
-
-Do not force-push `main`. Branch protection also applies to administrators.
+1. Branch from the latest `main`. For agent-drafted branches, use `agent/<short-topic>`
+   (not `agent/host-loop/**`) and include `Stack-Base: main` when targeting `main`.
+2. Push the branch; [`.github/workflows/agent-pr.yml`](.github/workflows/agent-pr.yml)
+   opens and updates `agent/**` pull requests automatically.
+3. Write the title and body in English using [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+4. Protected `main` requires the status checks `guard` (`repo-guard.yml`) and `swift`
+   (`swift-ci.yml`), followed by maintainer rebase merge (linear history only).
 
 ## Secrets and device data
 
-Do not commit serial numbers, connect keys, machine names, account names, home
-directory paths, or other secrets. Raw artifacts stay local. Logs and evidence
-that land in the repository must already be redacted.
-
-Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
-Do not file a public issue for a security report.
+Do not commit serial numbers, connect keys, machine names, account names, workstation
+home-directory paths, or credentials (`sh hack/check-repo.sh` scans tracked files and
+fails closed on violations). Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ## License
 

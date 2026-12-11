@@ -33,8 +33,6 @@ input_rules:
   windowId: validated-identifier
   componentId: validated-identifier
 
-behavior_spec: openspec/specs/ui-dump/spec.md
-
 execution_variants:
   stdout_only:
     step_kind: captureRemoteStdout

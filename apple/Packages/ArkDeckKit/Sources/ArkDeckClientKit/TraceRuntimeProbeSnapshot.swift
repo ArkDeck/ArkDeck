@@ -2,7 +2,7 @@ import Foundation
 
 // The probe's read models. The probe itself stays in Workflows, next to the
 // device providers and the OpenHarmony adapter it drives
-// (docs/ArchitectureRules.md).
+// (ArchitectureBoundaryContractTests).
 
 public enum TraceRuntimeParameterState: String, Codable, Sendable, Equatable {
   case missing

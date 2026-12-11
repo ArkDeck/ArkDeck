@@ -6,7 +6,7 @@ import Synchronization
 
 // `PORT-LOGGING-001`: the App's own bounded, redacted diagnostics. The App is
 // its only writer — the auto-updater logs through it — and no daemon code uses
-// it, so it lives in the App's client library (docs/ArchitectureRules.md).
+// it, so it lives in the App's client library (ArchitectureBoundaryContractTests).
 
 /// The wall clock a diagnostic record's timestamp comes from.
 public protocol DiagnosticAuditClock: Sendable {

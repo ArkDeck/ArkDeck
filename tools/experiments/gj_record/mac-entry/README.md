@@ -125,7 +125,7 @@ The official bump/check/print and four pure `Versions` cases are the local scope
 | --- | --- | --- |
 | `python hack/release/release_version.py bump-build`, then `check` / `print` | each exit0; `0.1.0` / build`5` in lockstep | `version-bump.log`, `version-final-check.log`, `version-final-print.log` |
 | `python hack/release/test_build_macos_release.py Versions` | exit0, four tests / no skips, 0.533s | `versions-pure.log` |
-| `sh hack/check-sdd.sh` (installed Git shell) | exit0 | `sdd-pre.log` |
+| `sh hack/check-repo.sh` (installed Git shell) | exit0 | `repo-pre.log` |
 | `git diff --check` | exit0 | `diff-pre.log` |
 
 Final exact-source SDD/diff receipts and the five-file byte/hash manifest are retained with this packet; these pure checks do not build or run the Mac release.

@@ -238,28 +238,26 @@ the headless runtime guide.
 | --- | --- |
 | [`apple/`](./apple/) | Xcode project, the SwiftUI macOS app, its UI tests, and the `ArkDeckKit` Swift package (app-side libraries, pure-Swift runtime, providers, `arkdeck-agentd`, and `arkdeck` CLI) |
 | [`catalog/`](./catalog/) | Published operations, profiles, and schemas |
-| [`api/`](./api/) | Control and recovery contracts |
-| [`openspec/`](./openspec/) | Product contracts, safety invariants, and change history |
-| [`docs/`](./docs/) | Architecture rules, ADRs, design notes, release design notes, and the archive |
-| [`hack/`](./hack/) | Repository checks, CI planner, release pipeline, and tooling |
+| [`api/`](./api/) | Control and integration contracts |
+| [`docs/`](./docs/) | ADRs, design notes, and release install guides |
+| [`hack/`](./hack/) | Repository lints, CI planner, release pipeline, and tooling |
 | [`test/fixtures/`](./test/fixtures/) | Host-side product demos and offline contract fixtures |
-| [`tools/experiments/`](./tools/experiments/) | Experiments kept off the product layout; CI still runs `host_loop` and `gj_record` |
+| [`tools/experiments/`](./tools/experiments/) | Experiments kept off the product layout (`gj_record`, `manual_ui_flash`) |
 | [`.github/`](./.github/) | Workflows, CODEOWNERS, and issue and pull request templates |
 
 ## Documentation
 
-- [Architecture boundary contract tests](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift) and [ADRs](./docs/adr/)
-- [OpenSpec](./openspec/README.md) — product contracts and change history
+- [Architecture boundary contract tests](./apple/Packages/ArkDeckKit/Tests/ArkDeckContractTests/ArchitectureBoundaryContractTests.swift)
+- [ADRs](./docs/adr/) and [Design notes](./docs/design/)
 - [Headless runtime guide](./apple/Packages/ArkDeckKit/LaunchAgents/README.md)
-- [Design notes](./docs/design/)
 - [Changelog](./CHANGELOG.md)
 
 ## Contributing
 
-Start with [CONTRIBUTING.md](./CONTRIBUTING.md). [AGENTS.md](./AGENTS.md) defines
-the agent and maintainer boundary. The safety invariants under
-[`openspec/`](./openspec/) are contracts; changes that weaken them are not
-merged. Community expectations are in [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
+Start with [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md). Architecture
+boundaries, runtime contracts, and source hygiene are enforced by `just lint`
+(`sh hack/check-repo.sh`) and the Swift contract test suite. Community expectations
+are in [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 
 ## Security
 
