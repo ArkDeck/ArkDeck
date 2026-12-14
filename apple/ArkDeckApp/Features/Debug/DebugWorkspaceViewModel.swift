@@ -222,6 +222,12 @@ final class DebugWorkspaceViewModel {
     artifactsByJobID[context.jobID] = context.artifacts
   }
 
+  func readArchive(
+    _ archive: DebugTemplateArchive, includeSensitiveOutput: Bool
+  ) async -> DebugTemplateArchive.Preview? {
+    await archive.preview(using: detailProvider, includeSensitiveOutput: includeSensitiveOutput)
+  }
+
   func submitLogs(
     target: DebugTargetPresentation,
     durationSeconds: Int,

@@ -458,6 +458,99 @@ struct RuntimeHistoryApplicationContractTests {
       "the old evidence has no client provenance to separate Diagnostics and Debug")
   }
 
+  @Test func templateArchiveRequiresMatchingSessionAndExplicitSensitiveRead() async throws {
+    let job = RuntimeJobSummaryPresentation(
+      id: "job-1", operationReference: "debug.template@1", targetID: "TGT-1",
+      state: "succeeded", waitingForHuman: false, outcomeUnknown: false,
+      outstandingResidueCount: 0, timeline: [], executionMode: "execute",
+      sessionID: "session-job-1", workspaceKind: .debug, actualEffect: "readOnly")
+    let digest = String(repeating: "a", count: 64)
+    let raw = Data("EntryAbility 1 1235 0".utf8)
+    let facts = [
+      "jobId": job.id, "operation": job.operationReference, "artifact": "template-report.json",
+      "templateId": "device.windowInventory", "exitStatus": "0", "catalogDigest": digest,
+      "stdoutTruncated": "false", "stdoutByteCount": String(raw.count), "durationMilliseconds": "45",
+    ]
+    func result(
+      _ report: Data, session: String = "session-job-1", target: String = "TGT-1",
+      privacy: String = "sensitive", duplicate: Bool = false
+    ) throws -> DebugTemplateArchive? {
+      func row(_ name: String, type: String, data: Data, privacy: String) -> [String: Any] {
+        [
+          "artifactId": name, "jobId": job.id, "name": name, "mediaType": type,
+          "byteCount": data.count, "sha256": SHA256Hex.string(of: data), "privacy": privacy,
+          "status": "published", "sourceOperation": job.operationReference,
+          "createdAtUtc": "2026-08-27T08:00:00Z", "redactionApplied": false,
+        ]
+      }
+      let output = row("template-output.txt", type: "text/plain", data: raw, privacy: privacy)
+      let rows = [
+        row("template-report.json", type: "application/json", data: report, privacy: "standard"),
+        output,
+      ] + (duplicate ? [output] : [])
+      let detail = RuntimeJobDetailResponseDecoding.presentation(
+        jobID: job.id, operationReference: job.operationReference,
+        statusResponse: .success(try currentJobDetailResponse([
+          "jobId": job.id, "operation": job.operationReference, "targetId": target,
+          "sessionId": session, "timeline": ["succeeded"],
+        ])),
+        evidenceResponse: try response([
+          "jobId": job.id, "operationReference": job.operationReference, "catalogDigest": digest,
+          "providerId": "hdc", "executionMode": "execute", "terminalState": "succeeded",
+          "parameters": ["templateId": "device.windowInventory"],
+        ]),
+        artifactResponse: .success(try currentArtifactPageResponse(rows)))
+      return RuntimeHistoryWorkspaceContext(job: job, detail: detail)?.debugTemplateArchive
+    }
+    func reply(_ id: String, _ data: Data) throws -> RuntimeHistoryTransportResult {
+      try response([
+        "artifactId": id, "artifactDigest": SHA256Hex.string(of: data), "offset": 0,
+        "nextOffset": data.count, "totalByteCount": data.count, "byteCount": data.count,
+        "base64": data.base64EncodedString(), "eof": true,
+      ])
+    }
+
+    let report = try JSONEncoder().encode(facts)
+    #expect(try result(report, session: "other") == nil)
+    #expect(try result(report, target: "other") == nil)
+    #expect(try result(report, privacy: "standard") == nil)
+    #expect(try result(report, duplicate: true) == nil)
+    let archive = try #require(try result(report))
+    let reportReply = try reply("template-report.json", report)
+    let transport = HistoryRPCScenario([
+      ("artifact.read", reportReply), ("artifact.read", reportReply),
+      ("artifact.read", try reply("template-output.txt", raw)),
+    ])
+    let reader = RuntimeJobDetailXPCProvider(request: { await transport.request($0, $1) })
+    let summary = try #require(await archive.preview(using: reader, includeSensitiveOutput: false))
+    #expect(summary.output == nil)
+    #expect(summary.durationMilliseconds == 45)
+    #expect(await transport.recordedCalls().count == 1)
+    let full = try #require(await archive.preview(using: reader, includeSensitiveOutput: true))
+    #expect(full.output == String(data: raw, encoding: .utf8))
+    let calls = await transport.recordedCalls()
+    #expect(calls.map { $0.1["allowSensitive"] } == [.bool(false), .bool(false), .bool(true)])
+    #expect(calls.allSatisfy {
+      $0.0 == "artifact.read" && $0.1["owner"] == .object(["kind": .string("job"), "id": .string(job.id)])
+    })
+
+    // Recompute the digest for each mismatched report. A valid byte hash
+    // alone must not unlock a different template's raw output.
+    for (key, value) in [
+      ("jobId", "other"), ("templateId", "device.uptime"), ("stdoutTruncated", "true"),
+      ("catalogDigest", "other"), ("exitStatus", "2"), ("stdoutByteCount", "999"),
+    ] {
+      var wrong = facts
+      wrong[key] = value
+      let data = try JSONEncoder().encode(wrong)
+      let mismatched = try #require(try result(data))
+      let scenario = HistoryRPCScenario([("artifact.read", try reply("template-report.json", data))])
+      let source = RuntimeJobDetailXPCProvider(request: { await scenario.request($0, $1) })
+      #expect(await mismatched.preview(using: source, includeSensitiveOutput: true) == nil)
+      #expect(await scenario.recordedCalls().count == 1)
+    }
+  }
+
   @Test func historyWorkspaceContextCarriesExactReadOnlyRecordAndRefusesMismatches() throws {
     let job = RuntimeJobSummaryPresentation(
       id: "job-viewer", operationReference: "capture.diagnostics@1",

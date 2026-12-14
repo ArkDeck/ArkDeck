@@ -59,6 +59,10 @@ final class DiagnosticsRuntimeOperationCatalogContractTests: XCTestCase {
           catalogID: "arkdeck-remote-operations", actionID: "deviceModel"),
         "capture.diagnostics@1/read-evidence-firmware": CatalogActionReference(
           catalogID: "arkdeck-remote-operations", actionID: "firmwareBuild"),
+        "debug.template@1/read-evidence-model": CatalogActionReference(
+          catalogID: "arkdeck-remote-operations", actionID: "deviceModel"),
+        "debug.template@1/read-evidence-firmware": CatalogActionReference(
+          catalogID: "arkdeck-remote-operations", actionID: "firmwareBuild"),
         "debug.hap@1/read-evidence-model": CatalogActionReference(
           catalogID: "arkdeck-remote-operations", actionID: "deviceModel"),
         "debug.hap@1/read-evidence-firmware": CatalogActionReference(

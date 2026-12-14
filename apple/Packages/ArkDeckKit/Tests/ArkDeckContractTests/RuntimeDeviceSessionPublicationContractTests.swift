@@ -320,14 +320,27 @@ final class RuntimeDeviceSessionPublicationContractTests: XCTestCase {
     guard let path = ProcessInfo.processInfo.environment["ARKDECK_HISTORICAL_DEVICE_JOB"] else {
       throw XCTSkip("opt-in read-only historical source check; not hardware acceptance")
     }
-    let directory = URL(filePath: path)
+    try await verifyOfflineCopy(of: URL(filePath: path))
+  }
+
+  func testAlreadyPublishedDeviceSourceRetainsItsSealInAnIsolatedCopy() async throws {
+    let harness = try DevicePublicationHarness(root: root)
+    let job = try await harness.run()
+    XCTAssertEqual(job.sessionPublication.state, .published)
+    try await verifyOfflineCopy(of: harness.state.appending(path: "jobs/\(job.jobID)"))
+    XCTAssertEqual(try harness.owner.status().sessionCount, 1)
+  }
+
+  private func verifyOfflineCopy(of directory: URL) async throws {
     guard case .readable(let record) = RuntimeJobRecord.state(in: directory) else {
       return XCTFail("unreadable historical source")
     }
+    let sourceRecord = directory.appending(path: "job-record.json")
+    let sourceBytes = try Data(contentsOf: sourceRecord)
     let journal = directory.appending(path: "journal.jsonl")
     let before = try Data(contentsOf: journal)
     let replay = try DurableJournalRecovery.inspect(url: journal)
-    _ = try RuntimeSessionManifestComposer.compose(
+    let manifest = try RuntimeSessionManifestComposer.compose(
       record: record, replay: replay, completedAtUTC: try XCTUnwrap(record.finishedAtUTC))
     let copy = root.appending(path: "historical-source-copy")
     try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
@@ -335,12 +348,32 @@ final class RuntimeDeviceSessionPublicationContractTests: XCTestCase {
     let owner = try RuntimeSessionStorageStore(
       ownerRoot: root.appending(path: "offline-owner"),
       defaultSessionsRoot: root.appending(path: "offline-sessions"))
-    let result = await RuntimeSessionPublicationWriter(owner: owner).publish(
+    let writer = RuntimeSessionPublicationWriter(owner: owner)
+    let copyJournal = copy.appending(path: "journal.jsonl")
+    let finished = try XCTUnwrap(record.finishedAtUTC)
+    var offlineRecord = record
+    if let previous = record.sessionPublicationRecord, let receipt = previous.receipt {
+      // The original receipt is idempotent. Verify its seals before testing
+      // an independent first publication in the empty, offline owner.
+      guard replay.finalized, receipt.manifestSHA256 == manifest.sha256,
+        previous.journalSeal?.sha256 == SHA256Hex.string(of: before),
+        previous.journalSeal?.byteCount == String(before.count)
+      else { return XCTFail("published source does not match its seals") }
+      let repeated = await writer.publish(
+        RuntimeSessionPublicationRequest(
+          record: record, journalURL: copyJournal, jobDirectory: copy, nowUTC: finished))
+      XCTAssertEqual(repeated.record, previous)
+      XCTAssertNil(repeated.appendedFinalizedSequence)
+      XCTAssertEqual(try owner.status().sessionCount, 0)
+      offlineRecord.sessionPublicationRecord = nil
+    }
+    let result = await writer.publish(
       RuntimeSessionPublicationRequest(
-        record: record, journalURL: copy.appending(path: "journal.jsonl"),
-        jobDirectory: copy, nowUTC: try XCTUnwrap(record.finishedAtUTC)))
+        record: offlineRecord, journalURL: copyJournal, jobDirectory: copy, nowUTC: finished))
     XCTAssertEqual(result.record.fact.state, .published)
+    XCTAssertEqual(result.record.receipt?.manifestSHA256, manifest.sha256)
     XCTAssertEqual(try owner.status().sessionCount, 1)
+    XCTAssertEqual(try Data(contentsOf: sourceRecord), sourceBytes)
     XCTAssertEqual(try Data(contentsOf: journal), before)
   }
 

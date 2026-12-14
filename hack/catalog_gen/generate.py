@@ -453,6 +453,21 @@ def validate_operation(
             raise CatalogError(
                 f"{where}.steps: evidence-eligible operation requires actionRef on "
                 f"runApprovedRemoteRead steps {missing_action_refs}")
+    if doc["id"] == "debug.template":
+        # Only the final device read is selected by the closed templateId enum.
+        # The preceding property reads must use the registered actions.
+        device_steps = [step for step in steps if step["binding"] == "confirmedDevice"]
+        plan = [
+            (step["stepID"], step["kind"], step.get("actionRef", {}).get("actionId"))
+            for step in device_steps
+        ]
+        if plan != [
+            ("confirm-evidence-target", "probeDevice", None),
+            ("read-evidence-model", "runApprovedRemoteRead", "deviceModel"),
+            ("read-evidence-firmware", "runApprovedRemoteRead", "firmwareBuild"),
+            ("run-debug-template", "runApprovedRemoteRead", None),
+        ] or any(step["effect"] != "readOnly" or step.get("optional") for step in device_steps):
+            raise CatalogError(f"{where}.steps: debug template requires ordered read-only preflight")
     if len(set(step_ids)) != len(step_ids):
         raise CatalogError(f"{where}.steps: duplicate stepIDs")
     if step_effect_max not in permitted:

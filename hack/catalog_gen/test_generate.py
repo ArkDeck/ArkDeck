@@ -339,7 +339,8 @@ class RealCatalogTests(unittest.TestCase):
         ]
         for operation in operations:
             if operation["id"] not in (
-                generate.ACTION_REFERENCE_REQUIRED_OPERATIONS | {"deploy.native-library.app-owned"}
+                generate.ACTION_REFERENCE_REQUIRED_OPERATIONS
+                | {"deploy.native-library.app-owned", "debug.template"}
             ):
                 continue
             device_steps = [
@@ -497,6 +498,24 @@ class ValidatorNegativeTests(unittest.TestCase):
             doc["steps"][0]["actionRef"] = action_ref
             self._assert_rejected(
                 doc, "only captureRemoteStdout or runApprovedRemoteRead")
+
+    def test_debug_template_requires_its_own_ordered_observation(self):
+        for variant in ("missing", "optional", "swapped", "wrong-action", "redirected"):
+            with self.subTest(variant=variant):
+                operations, _ = _real_operations()
+                doc = next(op for op in operations if op["id"] == "debug.template")
+                steps = doc["steps"]
+                if variant == "missing":
+                    del steps[1]
+                elif variant == "optional":
+                    steps[2]["optional"] = True
+                elif variant == "swapped":
+                    steps[1], steps[2] = steps[2], steps[1]
+                elif variant == "wrong-action":
+                    steps[1]["actionRef"] = steps[2]["actionRef"]
+                else:
+                    steps[3]["actionRef"] = steps[1]["actionRef"]
+                self._assert_rejected(doc, "debug template requires ordered read-only preflight")
 
     def test_evidence_remote_read_requires_action_reference(self):
         doc = _first_operation()
@@ -753,14 +772,14 @@ class GeneratedSwiftShapeTests(unittest.TestCase):
                 'actionReference: CatalogActionReference('
                 'catalogID: "arkdeck-remote-operations", actionID: "deviceModel")'
             ),
-            12,
+            13,
         )
         self.assertEqual(
             swift.count(
                 'actionReference: CatalogActionReference('
                 'catalogID: "arkdeck-remote-operations", actionID: "firmwareBuild")'
             ),
-            12,
+            13,
         )
         self.assertEqual(
             swift.count(

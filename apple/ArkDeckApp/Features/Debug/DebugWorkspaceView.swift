@@ -53,8 +53,17 @@ struct DebugWorkspaceView: View {
   @State private var showsTabKeyboardFocus = false
   @FocusState private var focusedTab: DebugWorkspaceTab?
 
+  // An AppKit-hosted workspace can lack a SceneStorage backing store.
+  // Keep the active selection in this view and persist it when available.
+  @State private var activeTab: DebugWorkspaceTab?
+
   private var selectedTab: DebugWorkspaceTab {
-    DebugWorkspaceTab(rawValue: storedTab) ?? .artifacts
+    activeTab ?? DebugWorkspaceTab(rawValue: storedTab) ?? .artifacts
+  }
+
+  private func setTab(_ tab: DebugWorkspaceTab) {
+    activeTab = tab
+    storedTab = tab.rawValue
   }
 
   private var selectedTarget: DebugTargetPresentation? {
@@ -239,7 +248,7 @@ struct DebugWorkspaceView: View {
         runtimeArtifacts: model.runtimeArtifactRows(
           operationReference: DebugApplicationFacade.nativeLibraryReference,
           targetID: selectedTarget?.id),
-        onOpenLogs: { storedTab = DebugWorkspaceTab.logs.rawValue })
+        onOpenLogs: { setTab(.logs) })
     case .logs:
       DebugLogsWorkspace(
         model: model,
@@ -268,14 +277,26 @@ struct DebugWorkspaceView: View {
         runtimeProbe: model.workspace.runtimeProbe,
         probeFailure: model.workspace.probeFailure)
     case .commands:
-      DebugCommandsWorkspace(
-        model: model,
-        operation: model.workspace.operation(DebugApplicationFacade.debugTemplateReference),
-        target: selectedTarget,
-        relatedJobs: relatedJobs(for: DebugApplicationFacade.debugTemplateReference),
-        runtimeArtifacts: model.runtimeArtifactRows(
-          operationReference: DebugApplicationFacade.debugTemplateReference,
-          targetID: selectedTarget?.id))
+      if let context = historyContext,
+        context.operationReference == DebugApplicationFacade.debugTemplateReference
+      {
+        if let archive = context.debugTemplateArchive {
+          DebugArchivedCommandView(archive: archive, model: model)
+            .id(context.jobID)
+        } else {
+          ContentUnavailableView(
+            DebugL10n.text("debug.commands.archive.unavailable"), systemImage: "exclamationmark.triangle")
+        }
+      } else {
+        DebugCommandsWorkspace(
+          model: model,
+          operation: model.workspace.operation(DebugApplicationFacade.debugTemplateReference),
+          target: selectedTarget,
+          relatedJobs: relatedJobs(for: DebugApplicationFacade.debugTemplateReference),
+          runtimeArtifacts: model.runtimeArtifactRows(
+            operationReference: DebugApplicationFacade.debugTemplateReference,
+            targetID: selectedTarget?.id))
+      }
     }
   }
 
@@ -311,13 +332,12 @@ struct DebugWorkspaceView: View {
   private func moveSelectedTab(by offset: Int) -> KeyPress.Result {
     let tabs = DebugWorkspaceTab.allCases
     guard
-      let selected = DebugWorkspaceTab(rawValue: storedTab),
-      let index = tabs.firstIndex(of: selected),
+      let index = tabs.firstIndex(of: selectedTab),
       !tabs.isEmpty
     else { return .ignored }
     let nextIndex = (index + offset + tabs.count) % tabs.count
     let nextTab = tabs[nextIndex]
-    storedTab = nextTab.rawValue
+    setTab(nextTab)
     focusedTab = nextTab
     showsTabKeyboardFocus = true
     return .handled
@@ -325,14 +345,14 @@ struct DebugWorkspaceView: View {
 
   private func selectTab(_ tab: DebugWorkspaceTab?) -> KeyPress.Result {
     guard let tab else { return .ignored }
-    storedTab = tab.rawValue
+    setTab(tab)
     focusedTab = tab
     showsTabKeyboardFocus = true
     return .handled
   }
 
   private func activateTab(_ tab: DebugWorkspaceTab) {
-    storedTab = tab.rawValue
+    setTab(tab)
     focusedTab = tab
     // A selected tab and a keyboard focus ring communicate different state.
     // Keep focus for arrow/Home/End navigation after a click, but only draw
