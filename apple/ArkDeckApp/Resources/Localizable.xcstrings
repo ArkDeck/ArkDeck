@@ -753,6 +753,40 @@
         }
       }
     },
+    "app.toolbar.deviceCapsule.hdcManaged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDC Managed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDC 受管"
+          }
+        }
+      }
+    },
+    "app.toolbar.deviceCapsule.hdcUnverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDC Unverified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDC 未验证"
+          }
+        }
+      }
+    },
     "app.toolbar.deviceCapsule.hdcHealthy": {
       "extractionState": "manual",
       "localizations": {

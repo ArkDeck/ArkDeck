@@ -19,16 +19,21 @@ import os
 package final class AgentXPCListener: @unchecked Sendable {
   public static var machServiceName: String { ArkDeckAgentXPC.machServiceName }
   private let listener: ArkDeckRawXPCObject
-  private let endpoint: AgentXPCEndpoint
+  private let makeEndpoint: @Sendable () -> AgentXPCEndpoint
 
   public init(handler: RuntimeControlPlaneHandler) {
-    endpoint = AgentXPCEndpoint(handler: handler, appJobs: AgentXPCAppJobGate())
+    // Job runs use a second channel, but all workspace submissions use one
+    // persistent channel. Its identity is minted here, never read off the wire.
+    let jobs = AgentXPCAppJobGate()
+    makeEndpoint = {
+      AgentXPCEndpoint(handler: handler, appJobs: jobs, connectionID: UUID())
+    }
     listener = ArkDeckRawXPCObject(xpc_connection_create_mach_service(
       ArkDeckAgentXPC.machServiceName, nil, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER)))
   }
 
   public func activate() {
-    let endpoint = self.endpoint
+    let makeEndpoint = self.makeEndpoint
     xpc_connection_set_event_handler(listener.value) { event in
       guard xpc_get_type(event) == XPC_TYPE_CONNECTION else { return }
       let peer = ArkDeckRawXPCObject(event)
@@ -38,6 +43,7 @@ package final class AgentXPCListener: @unchecked Sendable {
         xpc_connection_cancel(peer.value)
         return
       }
+      let endpoint = makeEndpoint()
       let busy = OSAllocatedUnfairLock(initialState: false)
       xpc_connection_set_event_handler(peer.value) { event in
         guard xpc_get_type(event) == XPC_TYPE_DICTIONARY,
@@ -142,8 +148,13 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
 
   private let handler: RuntimeControlPlaneHandler
   private let appJobs: AgentXPCAppJobGate
+  private let connectionID: UUID?
 
-  init(handler: RuntimeControlPlaneHandler, appJobs: AgentXPCAppJobGate) {
+  init(
+    handler: RuntimeControlPlaneHandler, appJobs: AgentXPCAppJobGate,
+    connectionID: UUID? = nil
+  ) {
+    self.connectionID = connectionID
     self.handler = handler
     self.appJobs = appJobs
   }
@@ -158,6 +169,7 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     }
     let handler = self.handler
     let appJobs = self.appJobs
+    let connectionID = self.connectionID
     Task {
       var releasesJobOnFinish: String?
       switch admission {
@@ -209,7 +221,9 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
       // This is the same request path the Unix socket uses: same decode, same
       // Runtime admission and same audit record. The XPC boundary adds only a
       // narrower operation/job ownership check.
-      let response = await handler.handleLine(frame, context: .appXPC)
+      let context = RuntimeControlRequestContext(
+        transport: .appXPC, hasForegroundConsole: false, appConnectionID: connectionID)
+      let response = await handler.handleLine(frame, context: context)
       if case .appSubmit(let requestID, let kind) = admission,
         let jobID = Self.successfulSubmittedJobID(in: response, requestID: requestID)
       {

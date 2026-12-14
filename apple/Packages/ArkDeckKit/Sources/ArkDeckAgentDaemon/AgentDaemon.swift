@@ -18,6 +18,7 @@ package struct RuntimeControlRequestContext: Sendable, Equatable {
   package enum Transport: String, Sendable { case direct, unixSocket, appXPC }
   package let transport: Transport
   package let hasForegroundConsole: Bool
+  package var appConnectionID: UUID? = nil
 
   package static let direct = Self(transport: .direct, hasForegroundConsole: false)
   package static let appXPC = Self(transport: .appXPC, hasForegroundConsole: false)
@@ -390,7 +391,7 @@ public struct RuntimeControlPlaneHandler: Sendable {
     methodObserver?(request.method)
     if ["job.plan", "job.submit", "job.run"].contains(request.method)
     {
-      return await jobLifecycleRequest(request)
+      return await jobLifecycleRequest(request, context: context)
     }
     switch request.method {
     case "runtime.tool.remove":
@@ -2302,7 +2303,7 @@ public struct RuntimeControlPlaneHandler: Sendable {
   /// required to distinguish a proven refusal from an unknown mutation
   /// outcome.
   private func jobLifecycleRequest(
-    _ request: AgentWireProtocol.Request
+    _ request: AgentWireProtocol.Request, context: RuntimeControlRequestContext
   ) async -> AgentWireProtocol.Response {
     let fields = request.params ?? [:]
     func structuredFailure(
@@ -2341,7 +2342,8 @@ public struct RuntimeControlPlaneHandler: Sendable {
         return success(id: request.id, result: Self.targetJobPlanProjection(preview))
       case "job.submit":
         let acceptance = try await engine.submitForTargetControl(
-          Data(try requestJSON().utf8))
+          Data(try requestJSON().utf8),
+          appConnectionID: context.transport == .appXPC ? context.appConnectionID : nil)
         return success(
           id: request.id,
           result: .object([

@@ -1702,9 +1702,9 @@ public actor RuntimeJobEngine {
   /// `reviewedPlanMismatch` control reason instead of the frozen 1.x
   /// `rejected(.conflict)` shape.
   package func submitForTargetControl(
-    _ requestData: Data
+    _ requestData: Data, appConnectionID: UUID? = nil
   ) async throws -> RuntimeJobAcceptance {
-    try await submitOwned(requestData, beforeAdmission: {})
+    try await submitOwned(requestData, beforeAdmission: {}, appConnectionID: appConnectionID)
   }
 
   /// The Runtime orchestration owner may impose an additional deadline on
@@ -1746,7 +1746,8 @@ public actor RuntimeJobEngine {
   }
 
   private func submitOwned(
-    _ requestData: Data, beforeAdmission: (@Sendable () throws -> Void)?
+    _ requestData: Data, beforeAdmission: (@Sendable () throws -> Void)?,
+    appConnectionID: UUID? = nil
   ) async throws -> RuntimeJobAcceptance {
     let request: RuntimeOperationRequest
     do {
@@ -1849,7 +1850,7 @@ public actor RuntimeJobEngine {
       }
       let preparedAuthorization = try await preauthorize(
         request: request, descriptor: descriptor, effect: effectiveEffect,
-        materialized: materialized)
+        materialized: materialized, appConnectionID: appConnectionID)
       let persistedRequest: RuntimeOperationRequest
       if preparedAuthorization.reference == request.authorization {
         persistedRequest = request
@@ -8691,7 +8692,7 @@ public actor RuntimeJobEngine {
     request: RuntimeOperationRequest,
     descriptor: CatalogOperationDescriptor,
     effect: WorkflowEffect,
-    materialized: MaterializedAdmission
+    materialized: MaterializedAdmission, appConnectionID: UUID?
   ) async throws -> PreparedAuthorization {
     if effect >= .deviceMutation { try validateMutationState() }
     let admittedAt = nowUTC()
@@ -8701,7 +8702,7 @@ public actor RuntimeJobEngine {
     // session cannot survive.
     try admitAgainstDeviceHold(
       request: request, descriptor: descriptor, effect: effect,
-      deviceIdentity: materialized.stableTargetIdentitySHA256)
+      deviceIdentity: materialized.stableTargetIdentitySHA256, appConnectionID: appConnectionID)
 
     if effect <= .readOnly {
       guard descriptor.authorization[effect] == .defaultReadOnly else {
@@ -10104,6 +10105,8 @@ public actor RuntimeJobEngine {
   /// cannot survive.
   struct DeviceSessionHold: Sendable, Equatable {
     let clientName: String
+    let appConnectionID: UUID?
+    let target: DurableTargetReference
     let heldSinceUTC: String
     var lastActedUTC: String
   }
@@ -10125,7 +10128,7 @@ public actor RuntimeJobEngine {
     request: RuntimeOperationRequest,
     descriptor: CatalogOperationDescriptor,
     effect: WorkflowEffect,
-    deviceIdentity: String?
+    deviceIdentity: String?, appConnectionID: UUID? = nil
   ) throws {
     guard let deviceIdentity, effect >= .deviceMutation else { return }
     let client = request.clientContext?.clientName ?? "anonymous"
@@ -10139,7 +10142,23 @@ public actor RuntimeJobEngine {
         } ?? true
       if expired {
         deviceSessionHolds[deviceIdentity] = nil
-      } else if held.clientName != client {
+      } else if held.clientName != client || held.appConnectionID != appConnectionID {
+        // A single signed App can move from Device to Trace immediately.
+        // Keep the hold against other clients. A matching client name alone
+        // proves nothing, and an unfinished device action still blocks Trace.
+        if let appConnectionID, held.appConnectionID == appConnectionID,
+          held.clientName == ArkDeckAgentClientName.deviceControl,
+          client == ArkDeckAgentClientName.traceWorkspace,
+          held.target == request.target, held.target.expectedBindingRevision != nil,
+          descriptor.reference == DiagnosticCapturePreset.operationReference,
+          Self.isAppTracePreset(request.inputs),
+          !jobs.values.contains(where: {
+            $0.record.materializedStableTargetIdentitySHA256 == deviceIdentity
+              && ($0.record.outcomeUnknown || JobState(rawValue: $0.record.state)?.isTerminal != true)
+          })
+        {
+          return
+        }
         throw RuntimeJobEngineError.rejected(
           .deviceBusyBySession,
           "a control session opened by \(held.clientName) holds this device since "
@@ -10147,13 +10166,26 @@ public actor RuntimeJobEngine {
       }
     }
     guard Self.isSessionScoped(descriptor: descriptor, inputs: request.inputs) else { return }
-    if var held = deviceSessionHolds[deviceIdentity], held.clientName == client {
+    if var held = deviceSessionHolds[deviceIdentity],
+      held.clientName == client, held.appConnectionID == appConnectionID
+    {
       held.lastActedUTC = now
       deviceSessionHolds[deviceIdentity] = held
     } else {
       deviceSessionHolds[deviceIdentity] = DeviceSessionHold(
-        clientName: client, heldSinceUTC: now, lastActedUTC: now)
+        clientName: client, appConnectionID: appConnectionID, target: request.target,
+        heldSinceUTC: now, lastActedUTC: now)
     }
+  }
+
+  private static func isAppTracePreset(_ inputs: [String: JSONValue]) -> Bool {
+    guard case .integer(let seconds) = inputs["durationSeconds"],
+      case .integer(let buffer) = inputs["traceBufferKB"],
+      case .array(let values) = inputs["traceCategories"]
+    else { return false }
+    let tags = values.compactMap { if case .string(let tag) = $0 { tag } else { nil as String? } }
+    return (try? DiagnosticCapturePreset.trace(
+      durationSeconds: Int(seconds), categories: tags, bufferKB: Int(buffer))) == inputs
   }
 
   /// The window that matters for a received product belongs to the step that
@@ -10223,7 +10255,8 @@ public actor RuntimeJobEngine {
     inputs: [String: JSONValue],
     outcomeAtUTC: String
   ) {
-    guard Self.isSessionScoped(descriptor: descriptor, inputs: inputs),
+    guard accumulator.transport != "tcp",
+      Self.isSessionScoped(descriptor: descriptor, inputs: inputs),
       !accumulator.steps.contains(where: { $0.carriedFromUTC != nil }),
       let model = accumulator.model, let firmware = accumulator.firmware
     else { return }
