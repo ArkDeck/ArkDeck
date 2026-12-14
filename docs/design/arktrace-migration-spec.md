@@ -102,7 +102,7 @@ App 只通过 Agent XPC 的 `artifact.list` / `artifact.read` 读取，不访问
 
 - parser 只从 ArkDeck App bundle 或 ArkTrace-owned reviewed CLI distribution 的固定位置解析，
   不搜索 `PATH`，不接受请求传入 executable/manifest；
-- App 只原位执行 `Contents/MacOS/trace_streamer` 的已签名嵌套代码；CLI 使用私有 immutable
+- App 只原位执行 `Contents/Helpers/trace_streamer` 的已签名嵌套代码；CLI 使用私有 immutable
   helper snapshot。两者都在执行前后验证 exact identity，且输入/输出仍在私有 staging；
 - parser executable 与 manifest 必须匹配，进程 stdout/stderr 与 deadline 有硬上限；
 - raw Artifact 与本地验证副本保持不变，SQLite 是 content-addressed derived data；
@@ -323,12 +323,12 @@ Trace range 时 MAY 标记完成。
 
 | 产物 | 仓库 / App 位置 |
 |---|---|
-| Shared Swift targets | ArkTrace commit `9172c9525f954ec397e0555d7d03cd4367f3efcf` |
+| Shared Swift targets | ArkTrace commit `1d0e02fbe571fe5af6a99b6fe2b3c764fc488400` |
 | ArkDeck adapter | `apple/Packages/ArkDeckKit/Sources/ArkDeckTraceAdapter` |
 | CLI product | ArkTrace-owned `arktrace` distribution，ArkDeck 只消费 descriptor |
 | parser source lock / build scripts | pinned ArkTrace revision |
 | ArkDeck packaging snapshot | `apple/Packages/ArkDeckKit/ThirdParty/TraceStreamer/macx/` |
-| App parser | `ArkDeck.app/Contents/MacOS/trace_streamer` |
+| App parser | `ArkDeck.app/Contents/Helpers/trace_streamer` |
 | App manifest | `ArkDeck.app/Contents/Resources/TraceStreamer/manifest.json` |
 | App licenses | `ArkDeck.app/Contents/Resources/ArkTrace/` |
 | Trace cache | `~/Library/Caches/ArkDeck/Trace/traces/` |

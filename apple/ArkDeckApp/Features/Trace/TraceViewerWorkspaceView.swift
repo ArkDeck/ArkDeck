@@ -1378,6 +1378,8 @@ private struct TraceReloadButton: View {
             Label(traceViewerText("Reload"), systemImage: "arrow.clockwise")
         }
         .disabled(controller.sourceURL == nil)
+        .accessibilityIdentifier("trace.viewer.reload")
+        .accessibilityValue(Text(verbatim: controller.sourceURL?.lastPathComponent ?? ""))
         .primaryToolbarTarget()
     }
 }

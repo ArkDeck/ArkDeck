@@ -475,7 +475,10 @@ class TraceResourcePhaseTests(unittest.TestCase):
 
     def test_sandbox_inputs_cover_manifest_binary_and_licenses(self) -> None:
         inputs = self.phase["inputPaths"]
-        self.assertIn("$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/trace_streamer", inputs)
+        embed = self.objects["C20000000000000000000031"]
+        self.assertEqual(str(embed["dstSubfolderSpec"]), "1")
+        self.assertEqual(embed["dstPath"], "Contents/Helpers")
+        self.assertIn("$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/trace_streamer", inputs)
         self.assertIn("$(SRCROOT)/Packages/ArkDeckKit/ThirdParty/TraceStreamer/macx/manifest.json", inputs)
         self.assertIn("$(SRCROOT)/Packages/ArkDeckKit/Resources/ArkTraceCLIResources/LICENSE", inputs)
         self.assertIn("$(SRCROOT)/Packages/ArkDeckKit/THIRD_PARTY_NOTICES.md", inputs)
@@ -501,7 +504,7 @@ class TraceResourcePhaseTests(unittest.TestCase):
         shutil.copytree(self.repo_root / "apple/Packages/ArkDeckKit/ThirdParty/TraceStreamer/LICENSES", licenses_src)
         products = temporary / "products"
         bundle = products / "ArkDeck.app"
-        executable_dir = bundle / "Contents/MacOS"
+        executable_dir = bundle / "Contents/Helpers"
         executable_dir.mkdir(parents=True)
         embedded = executable_dir / "trace_streamer"
         embedded.write_bytes(b"fixture trace_streamer binary\n")
@@ -512,7 +515,7 @@ class TraceResourcePhaseTests(unittest.TestCase):
         environment = os.environ | {
             "SRCROOT": str(source_root),
             "TARGET_BUILD_DIR": str(products),
-            "EXECUTABLE_FOLDER_PATH": "ArkDeck.app/Contents/MacOS",
+            "CONTENTS_FOLDER_PATH": "ArkDeck.app/Contents",
             "UNLOCALIZED_RESOURCES_FOLDER_PATH": "ArkDeck.app/Contents/Resources",
         }
         subprocess.run(["/bin/sh", "-c", self.phase["shellScript"]], env=environment,
