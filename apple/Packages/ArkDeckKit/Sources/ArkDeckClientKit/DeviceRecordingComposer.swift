@@ -63,7 +63,10 @@ public enum DeviceRecordingComposer {
     for frame in frames {
       guard
         let source = CGImageSourceCreateWithData(frame.bytes as CFData, nil),
-        let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        CGImageSourceGetStatus(source) == .statusComplete,
+        let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+        CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+        !frame.name.hasSuffix(".jpeg") || frame.bytes.suffix(2).elementsEqual([0xff, 0xd9])
       else { throw CompositionFailure.frameNotDecodable(name: frame.name) }
       images.append(image)
     }

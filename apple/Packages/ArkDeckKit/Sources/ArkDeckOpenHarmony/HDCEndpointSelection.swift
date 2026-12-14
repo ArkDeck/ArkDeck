@@ -95,6 +95,9 @@ package enum HDCServerEndpointSelector {
   package static func inheritedPortChildEnvironment(
     inheritedEnvironment: [String: String] = ProcessInfo.processInfo.environment
   ) -> [String: String] {
+    #if DEBUG && ARKDECK_ARKSIM
+    if let lab = ArkSimHDCSelection.current { return lab.server.childEnvironment }
+    #endif
     guard let inherited = inheritedEnvironment["OHOS_HDC_SERVER_PORT"],
       let port = validPort(inherited)
     else { return [:] }
@@ -122,3 +125,39 @@ package enum HDCServerEndpointSelector {
 /// only by the confirmed executor. Legacy `checkserver`/`-v` entry points stay
 /// internal for package compatibility contracts.
 /// It intentionally has no fallback to PATH or a settings object.
+
+#if DEBUG && ARKDECK_ARKSIM
+/// Local headless integration build only. The Lab marker selects a mode,
+/// never a device identity. Authentication may not have happened yet.
+package struct ArkSimHDCSelection: Sendable {
+  package static let current = Self(environment: ProcessInfo.processInfo.environment)
+  package let server: HDCServerEndpointSelection
+  private let registryRoot: URL
+
+  init?(environment: [String: String]) {
+    guard let home = environment["HOME"], home.hasPrefix("/"), home != "/",
+      environment["CFFIXED_USER_HOME"] == home, environment["TMPDIR"] == home,
+      environment["ARKSIM_HOME"] == home + "/sim",
+      environment["ARKDECK_ARKSIM_SESSION"] == home + "/sim/instances/dayu200/hdc-session.json",
+      let path = environment["ARKDECK_HDC_PATH"], path.hasPrefix("/"),
+      path == URL(filePath: path).resolvingSymlinksInPath().standardizedFileURL.path,
+      let raw = environment["OHOS_HDC_SERVER_PORT"], let port = UInt16(raw),
+      port >= 1024, port != HDCServerEndpointSelection.defaultPort, String(port) == raw,
+      let selection = try? HDCServerEndpointSelector.select(inheritedEnvironment: environment)
+    else { return nil }
+    server = selection
+    registryRoot = URL(filePath: home).resolvingSymlinksInPath().standardizedFileURL
+      .appending(path: "Library/Application Support/ArkDeck/Bootstrap/v1")
+  }
+
+  package func permits(endpoint: HDCServerEndpoint, path: String, sha256: String) -> Bool {
+    // Bootstrap verifies and relocates the SDK into its content-addressed
+    // directory. The retained launch and both scans bind that exact copy.
+    let file = URL(filePath: path)
+    return endpoint == server.endpoint && file.lastPathComponent == "hdc"
+      && file.resolvingSymlinksInPath().standardizedFileURL.path == path
+      && file.deletingLastPathComponent().deletingLastPathComponent().path == registryRoot.path
+      && sha256 == HDCSupervisorObservationProbeCatalog.openAtomTargetExecutableSHA256
+  }
+}
+#endif

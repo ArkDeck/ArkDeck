@@ -145,7 +145,13 @@ package final class HeadlessHDCServerHost: @unchecked Sendable {
     executable: ResolvedExecutable,
     onUnexpectedExit: @escaping @Sendable () -> Void = {}
   ) async throws -> HeadlessHDCServerHost {
+    #if DEBUG && ARKDECK_ARKSIM
+    guard let selection = ArkSimHDCSelection.current?.server else {
+      throw HeadlessHDCServerHostError.serverDidNotBecomeReady("isolated HDC Lab configuration required")
+    }
+    #else
     let selection = try HDCServerEndpointSelector.select()
+    #endif
     return try await start(
       executable: executable, endpoint: selection, onUnexpectedExit: onUnexpectedExit)
   }
@@ -155,7 +161,15 @@ package final class HeadlessHDCServerHost: @unchecked Sendable {
     endpoint selection: HDCServerEndpointSelection,
     onUnexpectedExit: @escaping @Sendable () -> Void = {}
   ) async throws -> HeadlessHDCServerHost {
-    try await startInternal(
+    #if DEBUG && ARKDECK_ARKSIM
+    guard let lab = ArkSimHDCSelection.current, selection == lab.server,
+      lab.permits(endpoint: selection.endpoint, path: executable.path, sha256: executable.sha256),
+      !loopbackListenerIsReachable(endpoint: selection.endpoint)
+    else {
+      throw HeadlessHDCServerHostError.serverDidNotBecomeReady("isolated HDC launch refused")
+    }
+    #endif
+    return try await startInternal(
       executable: executable, endpoint: selection,
       permitsUnregisteredTestFixture: false, onUnexpectedExit: onUnexpectedExit)
   }
@@ -434,6 +448,19 @@ package final class HeadlessHDCServerHost: @unchecked Sendable {
       if let reason = lifecycle.recordedExitReason() {
         throw HeadlessHDCServerHostError.serverDidNotBecomeReady(reason)
       }
+      #if DEBUG && ARKDECK_ARKSIM
+      if let lab = ArkSimHDCSelection.current {
+        let tool = HDCCandidate(path: URL(filePath: executable.path), source: .userConfigured,
+          sha256: executable.sha256)
+        let before = await HDCCommandlessServerIdentity.observe(toolchain: tool, endpoint: lab.server.endpoint)
+        guard let launch = lifecycle.retainedLaunch(), let identity = before.identity,
+          launch.matches(identity),
+          HDCCommandlessServerIdentity.verifiesManagedProcess(identity, arguments: launch.arguments)
+        else {
+          throw HeadlessHDCServerHostError.serverDidNotBecomeReady("isolated HDC listener identity unavailable")
+        }
+      }
+      #endif
       do {
         let receipt = try await dispatcher.dispatch(plan)
         if receipt.exitStatus == 0, receipt.stderr.isEmpty,

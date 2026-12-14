@@ -227,6 +227,13 @@ package actor HDCSupervisorObservationApplicationSession {
 /// registered IPv4 loopback spelling or the macOS IPv4-mapped IPv6 equivalent;
 /// wildcard and port-only matches never establish a receipt.
 struct HDCExact320FSystemIdentityObserver: HDCServerProcessIdentityObserving {
+  #if DEBUG && ARKDECK_ARKSIM
+  static func isolated(_ selection: ArkSimHDCSelection) -> Self {
+    Self(exactEndpoint: selection.server.endpoint.rawValue,
+      targetExecutableSHA256s: [HDCSupervisorObservationProbeCatalog.openAtomTargetExecutableSHA256])
+  }
+  #endif
+
   static let supervisorObservationProduction =
     HDCExact320FSystemIdentityObserver(
       exactEndpoint: HDCSupervisorObservationProbeCatalog.exactEndpoint,

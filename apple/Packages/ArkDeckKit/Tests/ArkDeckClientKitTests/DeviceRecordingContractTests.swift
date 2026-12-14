@@ -125,6 +125,19 @@ final class DeviceRecordingContractTests {
     }
   }
 
+  @Test func truncatedJPEGDoesNotBecomeAPlayableRecording() async throws {
+    let archive = TarFixture.archive(entries: [
+      ("0001.jpeg", jpeg(1)), ("0002.jpeg", Data(jpeg(2).dropLast(16))),
+    ])
+    let frames = try DeviceFrameArchive.frames(in: archive)
+    let output = scratch.appending(path: "corrupt.mov")
+    await #expect(throws: DeviceRecordingComposer.CompositionFailure.frameNotDecodable(name: "0002.jpeg")) {
+      _ = try await DeviceRecordingComposer.compose(
+        frames: frames, frameDurationsSeconds: [0.5, 0.5], into: output)
+    }
+    #expect(!FileManager.default.fileExists(atPath: output.path))
+  }
+
   @Test func anEmptyRunComposesNothing() async {
     await #expect(
       throws: DeviceRecordingComposer.CompositionFailure.noFrames,

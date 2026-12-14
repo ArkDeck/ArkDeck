@@ -152,6 +152,7 @@ package struct DescriptorBoundProcessDispatcher: RuntimeProcessDispatching {
   private let childEnvironment: [String: String]
   private let childEnvironmentByExecutablePath: [String: [String: String]]
   private let processExecutor: FoundationProcessExecutor
+  private var targetStore: RuntimeTargetStore?
 
   package init(
     resolver: any RuntimeExecutableResolving,
@@ -172,11 +173,13 @@ package struct DescriptorBoundProcessDispatcher: RuntimeProcessDispatching {
   /// `OHOS_HDC_SERVER_PORT` reaches hdc children only by being named here;
   /// otherwise hdc would silently address the default server.
   package static func hdc(
-    resolver: any RuntimeExecutableResolving
+    resolver: any RuntimeExecutableResolving, targetStore: RuntimeTargetStore? = nil
   ) -> DescriptorBoundProcessDispatcher {
-    DescriptorBoundProcessDispatcher(
+    var dispatcher = DescriptorBoundProcessDispatcher(
       resolver: resolver,
       childEnvironment: HDCServerEndpointSelector.inheritedPortChildEnvironment())
+    dispatcher.targetStore = targetStore
+    return dispatcher
   }
 
   package func unavailableReason(providerID: String) -> String? {
@@ -228,6 +231,16 @@ package struct DescriptorBoundProcessDispatcher: RuntimeProcessDispatching {
     var aggregateStderr = Data()
     var anyTruncated = false
     for invocation in invocations {
+      if let targetID = plan.recordingTargetID, let targetStore {
+        guard let route = try? targetStore.hdcExecutionRoute(targetID: targetID),
+          invocation.arguments.dropFirst().first == route.connectKey
+        else {
+          if subprocesses.isEmpty {
+            throw RuntimeDispatchFailure.confirmedNotExecuted("recording connection expired before dispatch")
+          }
+          throw RuntimeDispatchFailure.outcomeUnknown("recording connection changed during sequence")
+        }
+      }
       let subreceipt: ProviderSubprocessReceipt
       do {
         subreceipt = try await execute(

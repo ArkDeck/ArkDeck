@@ -765,7 +765,8 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
       var arguments = pathArguments(path)
       arguments["imageType"] = .string(imageType.rawValue)
       self.init(kind: "hdc.captureScreenshot", arguments: arguments)
-    case .hdc(.captureScreenSequence(let request, let frames, let path)):
+    case .hdc(.captureScreenSequence(let request, let frames, let path)),
+      .hdc(.cleanupScreenSequence(let request, let frames, let path)):
       var arguments = pathArguments(path)
       arguments["framesDirectory"] = .string(frames.remotePath)
       arguments["frameCount"] = .integer(Int64(request.frameCount))
@@ -777,12 +778,11 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
       if let displayID = request.displayID {
         arguments["displayId"] = .integer(Int64(displayID))
       }
-      self.init(kind: "hdc.captureScreenSequence", arguments: arguments)
-    case .hdc(.cleanupScreenSequence(let request, let frames, let archive)):
-      var arguments = pathArguments(archive)
-      arguments["framesDirectory"] = .string(frames.remotePath)
-      arguments["frameCount"] = .integer(Int64(request.frameCount))
-      self.init(kind: "hdc.cleanupScreenSequence", arguments: arguments)
+      if case .hdc(.captureScreenSequence) = action {
+        self.init(kind: "hdc.captureScreenSequence", arguments: arguments)
+      } else {
+        self.init(kind: "hdc.cleanupScreenSequence", arguments: arguments)
+      }
     case .hdc(.receiveOwnedArtifact(let artifact)):
       var arguments = pathArguments(artifact.path)
       arguments["maximumBytes"] = .integer(Int64(artifact.maximumBytes))
@@ -1357,6 +1357,21 @@ struct PersistedTypedProviderAction: Sendable, Equatable, Codable {
       let imageType =
         HDCScreenSequenceRequest.ImageType(rawValue: (try? string("imageType")) ?? "png") ?? .png
       return .hdc(.captureScreenshot(imageType, into: try path(imageType: imageType)))
+    case "hdc.captureScreenSequence", "hdc.cleanupScreenSequence":
+      let archive = try path()
+      let frames = try HDCOwnedRemoteDirectory(
+        jobID: archive.jobID, stepID: archive.stepID, nonce: archive.nonce, purpose: .frames)
+      guard archive.stepID == "capture-screen-sequence", archive.nonce == "owned",
+        frames.remotePath == (try string("framesDirectory")),
+        let type = HDCScreenSequenceRequest.ImageType(rawValue: try string("imageType"))
+      else { throw DeviceProviderError.unsupportedAction("invalid persisted recording paths or encoding") }
+      let request = try HDCScreenSequenceRequest(
+        frameCount: integer("frameCount"), imageType: type, width: optionalInteger("width"),
+        height: optionalInteger("height"), displayID: optionalInteger("displayId"))
+      if kind == "hdc.captureScreenSequence" {
+        return .hdc(.captureScreenSequence(request, frames: frames, into: archive))
+      }
+      return .hdc(.cleanupScreenSequence(request, frames: frames, archive: archive))
     case "hdc.receiveOwnedArtifact":
       return .hdc(
         .receiveOwnedArtifact(
@@ -1843,6 +1858,8 @@ public struct TypedProcessPlan: Sendable, Equatable {
 
   public let action: TypedProviderAction
   public let kind: Kind
+  /// Sequence subprocesses must still refer to the original TCP selection.
+  package var recordingTargetID: String?
   /// Optional semantic `argv[0]` for a descriptor-bound multi-call binary.
   /// It is included in the materialized plan digest and never selects the
   /// executable descriptor.
