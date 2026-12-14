@@ -241,7 +241,8 @@ package enum HDCObservationSemanticParser {
 
   /// Parses `hdc list targets -v` output. Each target line is
   /// `<connectKey>\t\t<transport>\t<state>\tlocalhost`; the exact `[Empty]`
-  /// sentinel parses to an empty list. Line order is irrelevant to
+  /// sentinel parses to an empty list. The macOS 3.2.0d/f client can append
+  /// a sixth provider field to a loopback TCP row. Line order is irrelevant to
   /// equality of the parsed value's set semantics; the parser preserves
   /// input order for display but callers compare normalized sets.
   package static func parseTargetList(
@@ -269,7 +270,17 @@ package enum HDCObservationSemanticParser {
     for line in lines {
       let columns = line.normalized.split(separator: "\t", omittingEmptySubsequences: false)
         .map(String.init)
-      guard columns.count == 5, columns[1].isEmpty, columns[4] == "localhost" else {
+      // HdcClient::ListTargetsAll appends a provider to verbose rows on macOS.
+      // Only register the literal SDK suffix for a canonical loopback TCP endpoint.
+      let localSDKRow: Bool = {
+        guard ["3.2.0d", "3.2.0f"].contains(toolVersion), columns.count == 6,
+          columns[2] == "TCP", columns[5] == "hdc",
+          columns[0].hasPrefix("127.0.0.1:"),
+          let port = UInt16(columns[0].dropFirst("127.0.0.1:".count)), port > 0
+        else { return false }
+        return columns[0] == "127.0.0.1:\(port)"
+      }()
+      guard columns.count == 5 || localSDKRow, columns[1].isEmpty, columns[4] == "localhost" else {
         return invalidTargetOutput(
           "target line is not the registered 5-column family", line: line,
           columnCount: columns.count)

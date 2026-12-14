@@ -6,8 +6,8 @@
 //
 // Narrower in one specific way: every frame is checked against an exact App
 // allowlist before it reaches `RuntimeControlPlaneHandler`. Besides reads,
-// effectful entries are limited to closed App-owned Artifact uploads and
-// typed Job requests. A refused frame is never handled.
+// effectful entries are limited to closed App-owned Artifact uploads,
+// typed Job requests and confirmation of a current device choice. A refused frame is never handled.
 
 import ArkDeckCore
 import ArkDeckWorkflows
@@ -26,7 +26,8 @@ package final class AgentXPCListener: @unchecked Sendable {
     // persistent channel. Its identity is minted here, never read off the wire.
     let jobs = AgentXPCAppJobGate()
     makeEndpoint = {
-      AgentXPCEndpoint(handler: handler, appJobs: jobs, connectionID: UUID())
+      AgentXPCEndpoint(
+        handler: handler, appJobs: jobs, connectionID: UUID(), enableSelection: true)
     }
     listener = ArkDeckRawXPCObject(xpc_connection_create_mach_service(
       ArkDeckAgentXPC.machServiceName, nil, UInt64(XPC_CONNECTION_MACH_SERVICE_LISTENER)))
@@ -137,6 +138,7 @@ actor AgentXPCAppJobGate {
 final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Sendable {
   enum Admission: Equatable {
     case direct(method: String)
+    case appSelect(TargetObservationReference)
     case appSubmit(requestID: String, kind: AgentXPCAppJobKind)
     case appRun(jobID: String)
     case appCancel(jobID: String)
@@ -149,11 +151,14 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
   private let handler: RuntimeControlPlaneHandler
   private let appJobs: AgentXPCAppJobGate
   private let connectionID: UUID?
+  private let enableSelection: Bool
+  private let choices = OSAllocatedUnfairLock(initialState: Set<TargetObservationReference>())
 
   init(
     handler: RuntimeControlPlaneHandler, appJobs: AgentXPCAppJobGate,
-    connectionID: UUID? = nil
+    connectionID: UUID? = nil, enableSelection: Bool = false
   ) {
+    self.enableSelection = enableSelection
     self.connectionID = connectionID
     self.handler = handler
     self.appJobs = appJobs
@@ -163,7 +168,7 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     _ frame: Data,
     with reply: @escaping @Sendable (Data?, String?) -> Void
   ) {
-    guard let admission = Self.admission(of: frame) else {
+    guard let admission = Self.admission(of: frame, choices: choices.withLock { $0 }) else {
       reply(nil, Self.refusal(for: frame).rawValue)
       return
     }
@@ -215,6 +220,11 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
           return
         }
         releasesJobOnFinish = jobID
+      case .appSelect(let selected):
+        guard self.choices.withLock({ $0.remove(selected) != nil }) else {
+          reply(nil, ArkDeckAgentXPC.RefusalReason.methodNotAllowlisted.rawValue)
+          return
+        }
       case .direct, .appSubmit:
         break
       }
@@ -224,6 +234,10 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
       let context = RuntimeControlRequestContext(
         transport: .appXPC, hasForegroundConsole: false, appConnectionID: connectionID)
       let response = await handler.handleLine(frame, context: context)
+      if self.enableSelection, case .direct("device.observations") = admission {
+        let offered = Self.offeredChoices(response)
+        self.choices.withLock { $0 = offered }
+      }
       if case .appSubmit(let requestID, let kind) = admission,
         let jobID = Self.successfulSubmittedJobID(in: response, requestID: requestID)
       {
@@ -236,14 +250,44 @@ final class AgentXPCEndpoint: NSObject, ArkDeckAgentXPCProtocol, @unchecked Send
     }
   }
 
+  /// Scope the next confirmation to one authenticated connection and the
+  /// latest successful list returned on it. Runtime still re-proves identity.
+  static func offeredChoices(_ response: Data) -> Set<TargetObservationReference> {
+    guard let object = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
+      object["ok"] as? Bool == true, let result = object["result"] as? [String: Any],
+      result["schemaVersion"] as? String == "arkdeck.device-observations/1",
+      result["health"] as? String == "current",
+      let generation = result["snapshotGeneration"] as? String,
+      let rows = result["observations"] as? [[String: Any]], rows.count <= 1000 else { return [] }
+    let grouped = Dictionary(grouping: rows) { $0["candidateKey"] as? String }
+    return Set(rows.compactMap { row in
+      guard let key = row["candidateKey"] as? String, grouped[key]?.count == 1,
+        row["authorizationState"] as? String == "Connected", row["adoptedTargetId"] is NSNull,
+        let id = row["observationId"] as? String, id.hasPrefix("obs-"),
+        UUID(uuidString: String(id.dropFirst(4))) != nil else { return nil }
+      return try? RuntimeControlPlaneHandler.targetObservationReference([
+        "candidate": .string(key), "observationId": .string(id),
+        "observationGeneration": .string(generation),
+      ])
+    })
+  }
+
   /// Parses the exact wire envelope and classifies the request before the
   /// daemon handler sees it. `job.submit` is admitted only for the typed UI
   /// request families; `job.run` still requires the shared one-shot Job gate.
-  static func admission(of frame: Data) -> Admission? {
+  static func admission(
+    of frame: Data, choices: Set<TargetObservationReference> = []
+  ) -> Admission? {
     guard (try? ControlProtocolContract.requestFields(frame)) != nil,
       let request = try? JSONDecoder().decode(AgentWireProtocol.Request.self, from: frame),
       ArkDeckControlProtocol.methods.contains(request.method)
     else { return nil }
+
+    if request.method == "target.adopt" {
+      guard let selected = try? RuntimeControlPlaneHandler.targetObservationReference(request.params),
+        choices.contains(selected) else { return nil }
+      return .appSelect(selected)
+    }
 
     if request.method == "runtime.storage.status" {
       guard request.params == nil || request.params?.isEmpty == true else { return nil }

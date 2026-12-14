@@ -334,6 +334,12 @@ package final class HeadlessHDCServerHost: @unchecked Sendable {
       requestDaemonRecomposition: requestDaemonRecomposition)
   }
 
+  func networkAttachments() -> [String: NetworkTargetAttachment] {
+    guard let launch = lifecycle.activeLaunch() else { return [:] }
+    let result = NetworkTargetAttachment.observe(launch)
+    return lifecycle.activeLaunch() == launch ? result : [:]
+  }
+
   package func statusObserver(daemonVersion: String?) -> any HDCStatusObserving {
     HeadlessHDCStatusObserver(executable: executable, startup: diagnostics, daemonVersion: daemonVersion,
       managedLaunch: { [lifecycle] in lifecycle.activeLaunch() }, supervisor: supervisor)

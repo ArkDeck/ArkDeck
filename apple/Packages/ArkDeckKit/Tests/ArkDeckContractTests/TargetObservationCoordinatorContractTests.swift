@@ -81,6 +81,95 @@ final class TargetObservationCoordinatorContractTests: XCTestCase {
       generation: snapshot.generation)
   }
 
+  private struct NetworkPort: BootstrapObservationPort, NetworkBootObserving {
+    let boot: String
+    let key = "127.0.0.1:55555"
+    var state = "Connected"
+    var duplicate = false
+    func observeToolVersion() async throws -> String { "3.2.0f" }
+    func listCandidates() async throws -> [BootstrapCandidate] {
+      let item = BootstrapCandidate(connectKey: key, state: state)
+      return duplicate ? [item, item] : [item]
+    }
+    func observeDeviceIdentity(connectKey: String) async throws -> [String: String] {
+      XCTFail("network target must never claim a USB serial")
+      return [:]
+    }
+    func observeNetworkBoot(connectKey: String) async throws -> String {
+      XCTAssertEqual(connectKey, key)
+      return boot
+    }
+  }
+
+  private final class NetworkProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flow = "first"
+    func rotate() { lock.withLock { flow = "replacement" } }
+    func read(_ key: String) -> [String: NetworkTargetAttachment] {
+      lock.withLock { [key: NetworkTargetAttachment(connection: flow)] }
+    }
+  }
+
+  func testOrdinaryConnectionRequiresSelectionAndExpiresOnSameEndpointReplacement() async throws {
+    let port = NetworkPort(boot: UUID().uuidString.lowercased())
+    let store = try RuntimeTargetStore(directoryURL: directory)
+    let probe = NetworkProbe()
+    store.installConnectionProbe { probe.read(port.key) }
+    let owner = TargetObservationCoordinator(
+      observation: port, targetStore: store,
+      usbRelations: { [] }, nowUTC: { "2026-12-11T00:00:00Z" })
+    let initial = try await owner.snapshot()
+    let ref = try reference(initial)
+    XCTAssertTrue(try store.list().isEmpty)
+    let target = try await owner.adopt(ref)
+    let repeated = try await owner.adopt(ref)
+    XCTAssertEqual(repeated, target)
+    XCTAssertEqual(try store.hdcExecutionRoute(targetID: target.targetID)?.connectKey, port.key)
+    probe.rotate()
+    XCTAssertThrowsError(try store.hdcExecutionRoute(targetID: target.targetID))
+    XCTAssertNil(try store.candidateTarget(connectKey: port.key))
+    XCTAssertEqual(try store.find(targetID: target.targetID), target)
+    let fresh = try await owner.snapshot()
+    XCTAssertNotEqual(fresh.observations.first?.observationID, ref.observationID)
+    do {
+      _ = try await owner.adopt(ref)
+      XCTFail("a stale choice cannot select a new connection at the same address")
+    } catch let error as TargetObservationFailure {
+      XCTAssertEqual(error.code, "resourceConflict")
+    }
+    let replacement = try await owner.adopt(reference(fresh))
+    XCTAssertNotEqual(replacement.targetID, target.targetID)
+    XCTAssertEqual(try store.listActive(), [replacement])
+    XCTAssertEqual(try store.list().count, 2)
+    let restarted = try RuntimeTargetStore(directoryURL: directory)
+    restarted.installConnectionProbe { probe.read(port.key) }
+    XCTAssertTrue(try restarted.listActive().isEmpty)
+    XCTAssertEqual(try restarted.list().count, 2)
+  }
+
+  func testNetworkConfirmationRejectsInvalidBootAndConnectionDriftBeforeCommit() async throws {
+    let store = try RuntimeTargetStore(directoryURL: directory)
+    for boot in ["", "00000000-0000-0000-0000-000000000000", UUID().uuidString.lowercased()] {
+      let port = NetworkPort(boot: boot)
+      let probe = NetworkProbe()
+      store.installConnectionProbe { probe.read(port.key) }
+      let owner = TargetObservationCoordinator(
+        observation: port, targetStore: store,
+        usbRelations: { [] }, nowUTC: { "2026-12-11T00:00:00Z" })
+      let initial = try await owner.snapshot()
+      let ref = try reference(initial)
+      do {
+        _ = try await owner.adopt(ref) {
+          if boot != "" && !boot.hasPrefix("00000000-0000") { probe.rotate() }
+        }
+        XCTFail("confirmation should fail closed")
+      } catch let e as TargetObservationFailure {
+        XCTAssertTrue(["factsDrifted", "resourceConflict"].contains(e.code))
+      }
+      XCTAssertTrue(try store.list().isEmpty)
+    }
+  }
+
   func testOnlyExactIndependentlyProvedObservationCanCreateATarget() async throws {
     let (owner, store) = try stack(Port())
     let snapshot = try await owner.snapshot()

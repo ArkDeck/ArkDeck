@@ -6,9 +6,8 @@ import SwiftUI
 /// Sidebar device rows and the authorization guidance detail.
 ///
 /// Everything here reads the `device.observations` discovery projection. The
-/// App can list candidates and re-read their state; it cannot adopt or
-/// restart anything from this surface, and adoption is named as the CLI act
-/// it is. ClientKit owns the bounded authorization polling and terminal
+/// App lists candidates and re-reads their state. Selecting a device requires a separate explicit action.
+/// ClientKit owns the bounded authorization polling and terminal
 /// classification; the App renders its published window and result.
 @Observable
 final class DeviceListViewModel {
@@ -292,6 +291,8 @@ final class DeviceListViewModel {
 /// adoption facts. It is a detail navigation destination, never an implicit
 /// target scope for the workflow workspaces.
 struct DeviceDetailView: View {
+  @State private var confirming = false
+  @State private var failedChoice: DeviceConnectionChoice?
   let candidate: DeviceCandidatePresentation
   let displayName: String
   let isRefreshing: Bool
@@ -331,18 +332,42 @@ struct DeviceDetailView: View {
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
       if !candidate.isAdopted, candidate.isAuthorized {
-        // Adoption is deliberately not an App action: the transport refuses
-        // target.adopt. Say who performs it instead of hiding the step.
-        Text(deviceString("device.detail.adoptViaCLI"))
-          .font(WorkspaceFont.secondary)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("device.detail.adoptViaCLI")
+        adoptionGuidance
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("device.detail.statusSection")
+  }
+
+  @ViewBuilder private var adoptionGuidance: some View {
+    if let choice = candidate.connectionChoice {
+      Button(deviceString("device.action.use")) {
+        guard !confirming else { return }
+        confirming = true
+        failedChoice = nil
+        Task { @MainActor in
+          let confirmed = await choice.confirm()
+          confirming = false
+          if !confirmed { failedChoice = choice }
+          onRecheck()
+        }
+      }
+      .buttonStyle(.borderedProminent)
+      .disabled(confirming || isRefreshing || isPolling)
+      .accessibilityIdentifier("device.action.use")
+      if failedChoice == choice {
+        Text(deviceString("device.detail.confirmFailed"))
+          .foregroundStyle(.secondary)
+          .accessibilityIdentifier("device.detail.confirmFailed")
+      }
+    } else {
+      Text(deviceString("device.detail.adoptViaCLI"))
+        .font(WorkspaceFont.secondary)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("device.detail.adoptViaCLI")
+    }
   }
 
   private var factsSection: some View {
@@ -527,7 +552,7 @@ struct DeviceDetailView: View {
         deviceFact("device.fact.stateObservedAt", stateObservedAtUTC)
       }
       if let targetID = candidate.adoptedTargetID {
-        deviceFact("device.fact.target", targetID, isSelectable: true)
+        deviceFact("device.fact.target", targetID, isSelectable: true, identifier: "device.fact.target")
       }
       if let revision = candidate.bindingRevision {
         deviceFact("device.fact.bindingRevision", String(revision))
