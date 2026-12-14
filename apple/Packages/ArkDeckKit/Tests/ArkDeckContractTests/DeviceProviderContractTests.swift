@@ -1322,6 +1322,42 @@ final class DeviceProviderContractTests: XCTestCase {
         "\(action) did not survive exact-action persistence")
     }
   }
+
+  func testQueryPropertyRejectsNonZeroExitAndZeroExitErrorProse() throws {
+    let action: TypedProviderAction = .hdc(.queryProperty(.productName))
+    let valid = ProviderProcessReceipt(
+      exitStatus: 0, stdout: Data("DAYU200\n".utf8), stderr: Data(),
+      stdoutTruncated: false, durationSeconds: 0.01)
+    guard case .verified(let facts) = try hdc.verify(receipt: valid, action: action, context: context)
+    else {
+      return XCTFail("expected clean property readback to verify")
+    }
+    XCTAssertEqual(facts["value"], "DAYU200")
+
+    let missingExit = ProviderProcessReceipt(
+      exitStatus: nil, stdout: Data("DAYU200\n".utf8), stderr: Data(),
+      stdoutTruncated: false, durationSeconds: 0.01)
+    guard case .unknown = try hdc.verify(receipt: missingExit, action: action, context: context)
+    else {
+      return XCTFail("missing exit status must stay unknown")
+    }
+
+    for (exit, stdout, stderr, expectedCode) in [
+      (Int32(1), "DAYU200\n", "", "propertyExitStatus"),
+      (0, "Get parameter \"const.product.name\" fail! errNum is:106!\n", "", "propertyReadFailed"),
+      (0, "[Fail] Offline\n", "", "propertyReadFailed"),
+      (0, "DAYU200\n", "[Fail] Unauthorized device\n", "propertyReadFailed"),
+    ] {
+      let receipt = ProviderProcessReceipt(
+        exitStatus: exit, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8),
+        stdoutTruncated: false, durationSeconds: 0.01)
+      guard case .failed(let code, _) = try hdc.verify(receipt: receipt, action: action, context: context)
+      else {
+        return XCTFail("expected \(expectedCode) for exit=\(exit) stdout=\(stdout) stderr=\(stderr)")
+      }
+      XCTAssertEqual(code, expectedCode)
+    }
+  }
 }
 
 final class HDCCompatibilityProfileTests: XCTestCase {

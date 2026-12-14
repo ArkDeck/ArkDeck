@@ -1,3 +1,4 @@
+import ArkDeckClientKit
 import Foundation
 import XCTest
 
@@ -96,6 +97,54 @@ final class DeviceSessionHoldContractTests: XCTestCase {
         message.contains("not queued"),
         "the refusal has to say it was refused rather than delayed: \(message)")
     }
+  }
+
+  func testTraceCanFollowDeviceControlOnlyOnItsExactAppConnectionAndBinding() async throws {
+    let engine = try engine(now: { "2026-08-26T10:00:00Z" })
+    let descriptor = try XCTUnwrap(
+      RuntimeOperationCatalog.descriptor(reference: "capture.diagnostics@1"))
+    let channel = UUID()
+    let screen = try request(client: ArkDeckAgentClientName.deviceControl, screenshotOnly: true)
+    try await engine.admitAgainstDeviceHold(
+      request: screen, descriptor: descriptor, effect: .deviceMutation,
+      deviceIdentity: identity, appConnectionID: channel)
+    let traceInputs = try DiagnosticCapturePreset.trace(
+      durationSeconds: 10, categories: ["sched", "ace"], bufferKB: 8192)
+    func capture(
+      _ client: String = ArkDeckAgentClientName.traceWorkspace,
+      revision: Int = 1, extra: Bool = false
+    ) throws -> RuntimeOperationRequest {
+      var inputs = traceInputs
+      if extra { inputs["uiScreenshot"] = .bool(true) }
+      return try RuntimeOperationRequest(
+        requestID: "trace", idempotencyKey: "trace-same-device",
+        target: DurableTargetReference(targetID: "TGT-1", expectedBindingRevision: revision),
+        operation: screen.operation, inputs: inputs,
+        clientContext: RuntimeClientContext(clientName: client))
+    }
+    let trace = try capture()
+    try await engine.admitAgainstDeviceHold(
+      request: trace, descriptor: descriptor, effect: .deviceMutation,
+      deviceIdentity: identity, appConnectionID: channel)
+    // Trace neither steals the Device hold nor opens it up to other clients.
+    let invalid: [(RuntimeOperationRequest, UUID?)] = [
+      (trace, nil), (trace, UUID()), (screen, nil), (screen, UUID()),
+      (try capture(revision: 2), channel), (try capture(extra: true), channel),
+      (try capture(ArkDeckAgentClientName.debugLogsWorkspace), channel),
+    ]
+    for (candidate, peer) in invalid {
+      do {
+        try await engine.admitAgainstDeviceHold(
+          request: candidate, descriptor: descriptor, effect: .deviceMutation,
+          deviceIdentity: identity, appConnectionID: peer)
+        XCTFail("must not share the hold with a different connection, binding, or request")
+      } catch let error as RuntimeJobEngineError {
+        guard case .rejected(.deviceBusyBySession, _) = error else { throw error }
+      }
+    }
+    try await engine.admitAgainstDeviceHold(
+      request: screen, descriptor: descriptor, effect: .deviceMutation,
+      deviceIdentity: identity, appConnectionID: channel)
   }
 
   /// A hold is interactive, and two minutes without an act is somebody having

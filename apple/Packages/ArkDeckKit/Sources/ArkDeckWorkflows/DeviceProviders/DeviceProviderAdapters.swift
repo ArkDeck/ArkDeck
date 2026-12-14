@@ -2205,6 +2205,19 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       guard !receipt.stdoutTruncated else {
         return .failed(code: "truncated", detail: "property output exceeded budget")
       }
+      guard let exitStatus = receipt.exitStatus else {
+        return .unknown(reason: "property read produced no process result")
+      }
+      guard exitStatus == 0 else {
+        return .failed(code: "propertyExitStatus", detail: "property read exited \(exitStatus)")
+      }
+      // A missing parameter can return exit zero and a nonempty "fail!"
+      // diagnostic. Never seal that diagnostic as a model or firmware value.
+      if let reason = HDCReadOnlyProbeReceiptValidation.semanticFailureReason(
+        stdout: receipt.stdout, stderr: receipt.stderr)
+      {
+        return .failed(code: "propertyReadFailed", detail: reason)
+      }
       guard let text = String(data: receipt.stdout, encoding: .utf8) else {
         return .failed(code: "invalidEncoding", detail: "property output is not UTF-8")
       }

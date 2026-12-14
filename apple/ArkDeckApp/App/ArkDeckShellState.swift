@@ -677,6 +677,11 @@ final class ArkDeckShellController {
         ApplicationIconChoice.applyStoredSelection()
         self.publishDeviceObservation(self.models.deviceList.presentation)
         self.refreshVisibleProjection(for: self.selection)
+        // The toolbar is visible even when the last workspace was not Overview.
+        if !self.models.hasInitializedHDCDiagnostics {
+          self.models.applyHDCDiagnosticsDeviceObservation(self.models.deviceList.presentation)
+          self.models.refreshHDCDiagnostics()
+        }
         self.models.deviceList.startLiveObservation()
       }
     })

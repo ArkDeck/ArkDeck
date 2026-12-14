@@ -320,7 +320,15 @@ final class DeviceStatusCapsuleControl: NSControl {
     case .healthy:
       return (String(localized: "app.toolbar.deviceCapsule.hdcHealthy"), .systemGreen)
     case .unknown:
-      return (String(localized: "app.toolbar.deviceCapsule.hdcChecking"), .tertiaryLabelColor)
+      // The commandless identity check establishes ownership only. It does
+      // not start a health probe, so "Checking" must not stay up forever.
+      if shell.models.isHDCDiagnosticsRefreshing {
+        return (String(localized: "app.toolbar.deviceCapsule.hdcChecking"), .tertiaryLabelColor)
+      }
+      if diagnostics.ownership == .arkDeckManaged {
+        return (String(localized: "app.toolbar.deviceCapsule.hdcManaged"), .secondaryLabelColor)
+      }
+      return (String(localized: "app.toolbar.deviceCapsule.hdcUnverified"), .secondaryLabelColor)
     case .unavailable:
       return (String(localized: "app.toolbar.deviceCapsule.hdcAttention"), .systemOrange)
     }
