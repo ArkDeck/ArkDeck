@@ -468,6 +468,36 @@ enum RuntimeArtifactService {
     return try encoder.encode(JSONValue.object(document))
   }
 
+  static func sequenceBudget(
+    descriptor: CatalogOperationDescriptor, inputs: [String: JSONValue]
+  ) -> Int {
+    guard case .integer(let bytes)? = CatalogOperationEffectResolver.resolvedInputValue(
+      "totalArtifactByteBudget", descriptor: descriptor, inputs: inputs)
+    else { return 0 }
+    return Int(bytes)
+  }
+
+  /// Count the two immutable names once, including when replay sees a
+  /// published member. The store independently verifies digests on retries.
+  static func sequenceRefusal(
+    archiveBytes: Int, indexBytes: Int, budget: Int, recorded: [RuntimeArtifactMetadata]
+  ) -> String? {
+    var names = Set<String>()
+    for entry in recorded where entry.status.isPublished {
+      guard names.insert(entry.name).inserted,
+        (entry.name == "frames.tar" && entry.byteCount == archiveBytes)
+          || (entry.name == "sequence.json" && entry.byteCount == indexBytes)
+      else { return "inconsistent recording Artifact inventory" }
+    }
+    guard archiveBytes > 0, indexBytes > 0, archiveBytes <= budget,
+      indexBytes <= budget - archiveBytes
+    else {
+      let product = archiveBytes > budget ? "frames.tar" : "sequence.json"
+      return "recording budget \(budget) exceeded at \(product): frames.tar \(archiveBytes), sequence.json \(indexBytes)"
+    }
+    return nil
+  }
+
   /// What the run achieved, published so the frames can be laid out on the
   /// spacing they were actually taken at.
   ///

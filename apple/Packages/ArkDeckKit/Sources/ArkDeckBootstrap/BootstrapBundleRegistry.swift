@@ -51,6 +51,17 @@ package final class BootstrapBundleRegistry {
   package convenience init(
     validateBundle: ((URL) throws -> Void)? = nil
   ) throws {
+    #if DEBUG && ARKDECK_ARKSIM
+    // A Lab must never read or adopt the login user's active tool.
+    let environment = ProcessInfo.processInfo.environment
+    guard let home = environment["HOME"], environment["CFFIXED_USER_HOME"] == home,
+      environment["TMPDIR"] == home, environment["ARKSIM_HOME"] == home + "/sim",
+      environment["ARKDECK_ARKSIM_SESSION"] == home + "/sim/instances/dayu200/hdc-session.json"
+    else { throw Files.failure("runtimeUnavailable", "isolated bootstrap home required") }
+    let path = URL(filePath: home).resolvingSymlinksInPath().standardizedFileURL.path
+    guard path.range(of: #"^/(private/)?tmp/ad-[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil
+    else { throw Files.failure("runtimeUnavailable", "isolated bootstrap home required") }
+    #else
     // getpwuid_r deliberately ignores HOME and App Sandbox's container home.
     // A sandboxed caller without the shared bridge fails, rather than creating
     // a second registry that disagrees with the CLI/service owner.
@@ -61,6 +72,7 @@ package final class BootstrapBundleRegistry {
       let path = String(validatingCString: home), path.hasPrefix("/") else {
       throw Files.failure("runtimeUnavailable", "current-user bootstrap home is unavailable")
     }
+    #endif
     self.init(
       root: URL(filePath: path).appending(
         path: "Library/Application Support/ArkDeck/Bootstrap/v1"),

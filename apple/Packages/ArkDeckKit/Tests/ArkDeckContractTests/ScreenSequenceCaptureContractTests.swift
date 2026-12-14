@@ -276,7 +276,7 @@ final class ScreenSequenceCaptureContractTests: XCTestCase {
       }
       return ProviderProcessReceipt(
         exitStatus: 0, stdout: Data(), stderr: Data(), stdoutTruncated: false,
-        durationSeconds: 0.04, subprocesses: [sub(""), sub(""), sub(""), sub(stdout)])
+        durationSeconds: 0.04, subprocesses: [sub(""), sub(""), sub(""), sub(stdout), sub("ls: archive: No such file or directory\n")])
     }
     let directory = "/data/local/tmp/arkdeck-job-seq-capture-screen-sequence-owned-frames"
     guard
@@ -296,6 +296,32 @@ final class ScreenSequenceCaptureContractTests: XCTestCase {
       case .unknown = try hdc.verify(
         receipt: listing("something else entirely\n"), action: action, context: context)
     else { return XCTFail("an unparseable listing cannot decide a cleanup") }
+  }
+
+  func testRecordingRecoveryReconstructsOnlyOwnedPathsAndReadsBothBeforeRetry() throws {
+    let cleanupStep = try XCTUnwrap(
+      descriptor.steps.first { $0.stepID == "cleanup-screen-sequence-temp" })
+    for type in ["jpeg", "png"] {
+      let input = inputs(frames: 40, type: type)
+      let capture = try hdc.action(
+        for: captureStep(), operation: descriptor, inputs: input, context: context)
+      let cleanup = try hdc.action(
+        for: cleanupStep, operation: descriptor, inputs: input, context: context)
+      for action in [capture, cleanup] {
+        let encoded = try JSONEncoder().encode(PersistedTypedProviderAction(action))
+        let stored = try JSONDecoder().decode(PersistedTypedProviderAction.self, from: encoded)
+        XCTAssertEqual(try stored.materialize(), action)
+      }
+      let intent = ProviderDurableIntentReference(
+        jobID: context.jobID, stepID: cleanupStep.stepID, intentEventID: "cleanup", action: cleanup)
+      let plan = try XCTUnwrap(hdc.reconciliationReadback(intent: intent, context: context))
+      XCTAssertEqual(plan.action.effect, .readOnly)
+      let reads = try invocations(of: plan)
+      XCTAssertEqual(reads.count, 2)
+      XCTAssertTrue(reads.allSatisfy { $0.contains("ls") && !$0.contains("rm") })
+      XCTAssertTrue(reads[0].last?.hasSuffix("-frames") == true)
+      XCTAssertTrue(reads[1].last?.hasSuffix(".tar") == true)
+    }
   }
 
   /// The capture and its cleanup derive their paths from the same inputs, so

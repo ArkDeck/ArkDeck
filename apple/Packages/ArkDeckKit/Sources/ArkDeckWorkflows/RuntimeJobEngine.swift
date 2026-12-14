@@ -2443,6 +2443,26 @@ public actor RuntimeJobEngine {
     current.record.finishedAtUTC = nowUTC()
     try persistRuntimeRecord(current.record)
     jobs[jobID] = current
+    if current.record.state == JobState.cancelled.rawValue,
+      descriptor.reference == "capture.screen-sequence@1", (current.record.outstandingResidueCount ?? 0) > 0
+    {
+      // The Job is durably cancelled. Only the separately journalled,
+      // binding-checked cleanup continuation may touch the owned paths.
+      do {
+        if let debt = try await artifactStore?.cleanupDebtRecord(
+          jobID: jobID, stepID: "cleanup-screen-sequence-temp"), debt.settledAtUTC == nil
+        {
+          let result = try await mutationLane.withMutationLane(deviceID: targetID, requestID: jobID) {
+            try await self.continueCleanupDebt(jobID: jobID, identity: debt.identity)
+          }
+          appendTimeline(jobID: jobID, entry: "recording cleanup: \(result.state.rawValue)")
+        }
+      } catch {
+        appendTimeline(jobID: jobID, entry: "recording cleanup remains outstanding")
+      }
+      current = jobs[jobID] ?? current
+      try persistRuntimeRecord(current.record)
+    }
     updateLatestSucceededDeviceObservationCache(from: current.record)
     try await recordCapabilityOutcome(
       for: current.record, outcome: .confirmed, state: current.record.state)
@@ -2488,7 +2508,11 @@ public actor RuntimeJobEngine {
         _ = try? await arkForgeArtifactPrewarm.value
       }
       await configuration.arkForgeLane?.finishArtifactPrewarm(jobID: jobID)
+      try await retainRecordingCleanupIfNeeded(jobID: jobID, descriptor: descriptor, provider: provider)
       throw error
+    }
+    if cancellationRequests.contains(jobID) {
+      try await retainRecordingCleanupIfNeeded(jobID: jobID, descriptor: descriptor, provider: provider)
     }
     arkForgeArtifactPrewarm?.cancel()
     if let arkForgeArtifactPrewarm {
@@ -2737,7 +2761,10 @@ public actor RuntimeJobEngine {
             detail: "host storage preflight requires the Artifact store")
         }
         let requestedBytes: Int
-        if case .integer(let requested)? =
+        if descriptor.reference == "capture.screen-sequence@1" {
+          requestedBytes = RuntimeArtifactService.sequenceBudget(
+            descriptor: descriptor, inputs: runtime.record.request.inputs)
+        } else if case .integer(let requested)? =
           runtime.record.request.inputs["totalArtifactByteBudget"]
         {
           requestedBytes = Int(requested)
@@ -2868,6 +2895,9 @@ public actor RuntimeJobEngine {
           {
             throw RuntimeDispatchFailure.failed(
               "evidenceIncomplete: descriptor-bound target facts unavailable: \(error)")
+          }
+          if descriptor.reference == "capture.screen-sequence@1" {
+            throw RuntimeDispatchFailure.failed("recording connection no longer confirmed before \(step.stepID)")
           }
           appendTimeline(jobID: jobID, entry: "target facts unavailable: \(error)")
         }
@@ -3394,6 +3424,34 @@ public actor RuntimeJobEngine {
     }
   }
 
+  /// A cancelled Job cannot dispatch another mutation. Preserve both owned
+  /// paths in the exact cleanup action for explicit, binding-checked recovery.
+  private func retainRecordingCleanupIfNeeded(
+    jobID: String, descriptor: CatalogOperationDescriptor, provider: any DeviceProvider
+  ) async throws {
+    guard descriptor.reference == "capture.screen-sequence@1",
+      let runtime = jobs[jobID], let artifactStore,
+      let cleanup = descriptor.steps.first(where: { $0.stepID == "cleanup-screen-sequence-temp" }),
+      !runtime.completedStepIDs.contains(cleanup.stepID),
+      runtime.completedStepIDs.contains("capture-screen-sequence")
+        || runtime.record.recoveryStepID == "capture-screen-sequence"
+    else { return }
+    let request = runtime.record.request
+    let context = ProviderExecutionContext(
+      jobID: jobID, stepID: cleanup.stepID, targetID: request.target.targetID,
+      bindingRevision: request.target.expectedBindingRevision, nowUTC: nowUTC())
+    let action = try provider.action(
+      for: cleanup, operation: descriptor, inputs: request.inputs, context: context)
+    guard let residue = Self.cleanupResidue(for: action) else {
+      throw RuntimeJobEngineError.internalFailure("recording cleanup lacks owned paths")
+    }
+    let reason = "recording cleanup unconfirmed after " + (runtime.record.recoveryStepID ?? "capture-screen-sequence")
+    try await artifactStore.recordCompensationCleanupDebt(
+      jobID: jobID, stepID: cleanup.stepID, residue: residue, reason: reason, action: action)
+    appendTimeline(jobID: jobID, entry: reason)
+    await refreshResidueCount(jobID: jobID)
+  }
+
   /// Recomputes this job's outstanding residue from the ledger, which is
   /// the authority. Deliberately not incremented in place: the count must
   /// agree with what `cleanup-debt list` shows, not with the engine's idea
@@ -3419,6 +3477,8 @@ public actor RuntimeJobEngine {
     for action: TypedProviderAction
   ) -> CleanupResidue? {
     switch action {
+    case .hdc(.cleanupScreenSequence(_, let frames, _)):
+      return .remotePath(frames.remotePath)
     case .hdc(.cleanupOwnedRemotePath(let path)):
       return .remotePath(path.remotePath)
     case .hdc(.cleanupStagedPackageSet(let set)):
@@ -3833,7 +3893,8 @@ public actor RuntimeJobEngine {
   static func requiresEvidencePreflight(_ descriptor: CatalogOperationDescriptor) -> Bool {
     // Device-bound read-only HDC Jobs must seal their own observation, even
     // when they do not participate in hardware acceptance.
-    evidenceEligibleOperations.contains(descriptor.reference)
+    descriptor.reference == "capture.screen-sequence@1"
+      || evidenceEligibleOperations.contains(descriptor.reference)
       || (descriptor.provider == .hdc && descriptor.binding == .confirmedDevice
         && descriptor.permittedEffects == [.readOnly])
   }
@@ -4592,6 +4653,13 @@ public actor RuntimeJobEngine {
       }
       return try await dispatcher.dispatch(plan, progress: progressHandler)
     }
+    defer {
+      // A failed verification, cancellation or refused publication must
+      // release the same sensitive staging file as a successful handoff.
+      if step.stepID == "receive-screen-sequence", let landing = plan.hostLanding {
+        try? FileManager.default.removeItem(at: landing.destination)
+      }
+    }
     let activeDispatchID = UUID()
     activeDispatches[jobID] = ActiveRuntimeDispatch(
       id: activeDispatchID,
@@ -5195,6 +5263,34 @@ public actor RuntimeJobEngine {
           record: runtime.record, observationWindow: stepWindow)
         : Data()
       let payloadByteCount = landed?.byteCount ?? contents.count
+      if descriptor.reference == "capture.screen-sequence@1" {
+        guard runtime.record.screenSequence != nil else {
+          throw RuntimeArtifactPublicationFailure(detail: "recording timings are unavailable")
+        }
+        let refusal: String?
+        do {
+          let index = try RuntimeArtifactService.sequenceDocument(record: runtime.record)
+          refusal = RuntimeArtifactService.sequenceRefusal(
+            archiveBytes: payloadByteCount, indexBytes: index.count,
+            budget: RuntimeArtifactService.sequenceBudget(
+              descriptor: descriptor, inputs: runtime.record.request.inputs),
+            recorded: try await artifactStore.list(jobID: jobID))
+          if let refusal {
+            // Persist the refusal before draining the ordinary typed cleanup.
+            // Finalization cannot turn a missing archive into a recording.
+            appendTimeline(jobID: jobID, entry: "receive-screen-sequence: \(refusal)")
+            _ = try await artifactStore.recordMissing(
+              jobID: jobID, sessionID: runtime.record.sessionID, stepID: step.stepID,
+              name: name, mediaType: declaration.mediaType, privacy: declaration.privacy,
+              retentionClass: declaration.retentionClass, sourceOperation: descriptor.reference,
+              providerID: descriptor.provider.rawValue, bindingSnapshot: binding, reason: refusal)
+            return
+          }
+        } catch {
+          throw RuntimeArtifactPublicationFailure(detail: "cannot validate recording pair: \(error)")
+        }
+        if cancellationRequests.contains(jobID) { return }
+      }
       if descriptor.reference == "capture.diagnostics@1"
         || descriptor.reference == RuntimeDiagnosticSessionDocument.operationReference
       {
@@ -5379,6 +5475,24 @@ public actor RuntimeJobEngine {
       } catch {
         throw RuntimeArtifactPublicationFailure(
           detail: "cannot encode final Artifact \(name): \(error)")
+      }
+      if descriptor.reference == "capture.screen-sequence@1" {
+        guard runtime.record.screenSequence != nil,
+          let archive = recorded.first(where: { $0.name == "frames.tar" }), archive.status.isPublished
+        else {
+          if case .missing(let reason)? = recorded.first(where: { $0.name == "frames.tar" })?.status {
+            throw RuntimeArtifactPublicationFailure(detail: reason)
+          }
+          throw RuntimeArtifactPublicationFailure(detail: "recording archive or timings unavailable")
+        }
+        if let refusal = RuntimeArtifactService.sequenceRefusal(
+          archiveBytes: archive.byteCount, indexBytes: contents.count,
+          budget: RuntimeArtifactService.sequenceBudget(
+            descriptor: descriptor, inputs: runtime.record.request.inputs),
+          recorded: recorded)
+        {
+          throw RuntimeArtifactPublicationFailure(detail: refusal)
+        }
       }
       if descriptor.reference == "capture.diagnostics@1"
         || descriptor.reference == RuntimeDiagnosticSessionDocument.operationReference

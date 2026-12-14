@@ -20,6 +20,10 @@ let swiftSettings: [SwiftSetting] = [
   .enableUpcomingFeature("MemberImportVisibility"),
 ]
 
+// Dedicated local Lab build. Never add the private selector to Release.
+let hdcSettings = swiftSettings + (Context.environment["ARKDECK_ARKSIM_BUILD"] == "1"
+  ? [SwiftSetting.define("ARKDECK_ARKSIM", .when(configuration: .debug))] : [])
+
 let package = Package(
   name: "ArkDeckKit",
   platforms: [.macOS(.v27)],
@@ -96,7 +100,7 @@ let package = Package(
     .target(
       name: "ArkDeckOpenHarmony",
       dependencies: ["ArkDeckCore", "ArkDeckProcess"],
-      swiftSettings: swiftSettings),
+      swiftSettings: hdcSettings),
     // The runtime control plane and providers. The harness plane was removed
     // by CHG-2026-064: decisions come from external agents through the
     // published caller surface, so no target may reintroduce an in-process
@@ -114,7 +118,7 @@ let package = Package(
       resources: [
         .copy("../../Resources/OpenHarmonyNativeCodeSign")
       ],
-      swiftSettings: swiftSettings,
+      swiftSettings: hdcSettings,
       linkerSettings: [
         .linkedFramework("Security"),
         .linkedFramework("LocalAuthentication"),
@@ -169,7 +173,7 @@ let package = Package(
     .target(
       name: "ArkDeckBootstrap",
       dependencies: ["ArkDeckCore"],
-      swiftSettings: swiftSettings,
+      swiftSettings: hdcSettings,
       linkerSettings: [.linkedFramework("Security")]),
     .target(
       name: "ArkDeckLaunchAgent",
@@ -275,6 +279,6 @@ let package = Package(
         .copy("Fixtures/HDC/Golden"),
         .copy("Fixtures/HDC/Probes"),
       ],
-      swiftSettings: swiftSettings),
+      swiftSettings: hdcSettings),
   ]
 )

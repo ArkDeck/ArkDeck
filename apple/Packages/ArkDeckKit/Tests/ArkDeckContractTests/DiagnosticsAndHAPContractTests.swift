@@ -661,17 +661,12 @@ final class DiagnosticsAndHAPContractTests: XCTestCase {
           durationSeconds: 0.6, subprocesses: subs)
       case .cleanupScreenSequence(_, let frames, _):
         note("cleanupScreenSequence")
-        func gone(_ exit: Int32) -> ProviderSubprocessReceipt {
-          ProviderSubprocessReceipt(
-            exitStatus: exit, stdout: Data(), stderr: Data(), stdoutTruncated: false,
-            durationSeconds: 0.01)
-        }
-        // The last invocation is `ls -d` on the directory; a non-zero exit is
-        // the proof it is gone.
-        _ = frames
+        let gone = ProviderSubprocessReceipt(
+          exitStatus: 0, stdout: Data("ls: \(frames.remotePath): No such file or directory\n".utf8),
+          stderr: Data(), stdoutTruncated: false, durationSeconds: 0.01)
         return ProviderProcessReceipt(
           exitStatus: 0, stdout: Data(), stderr: Data(), stdoutTruncated: false,
-          durationSeconds: 0.04, subprocesses: [gone(0), gone(0), gone(0), gone(1)])
+          durationSeconds: 0.04, subprocesses: [gone, gone, gone, gone, gone])
       case .captureComponentTree:
         note("captureComponentTree")
         // Same shape as the trace leg: a status line plus the `ls -l`
@@ -956,6 +951,69 @@ final class DiagnosticsAndHAPContractTests: XCTestCase {
         "inputs": { \(trace) \(tree) \(shot) \(crash) \(crashName) \(budget) \(redaction) \(bundle) \(ability) \(process) \(digest) "durationSeconds": 5 }
       }
       """.utf8)
+  }
+
+  private func recording(frames: Int, budget: Int?) -> Data {
+    let limit = budget.map { "\"totalArtifactByteBudget\": \($0)," } ?? ""
+    return Data("""
+      {
+        "documentType": "runtime-operation-request", "schemaVersion": "1.0.0",
+        "requestId": "req-record", "idempotencyKey": "record-\(UUID().uuidString)",
+        "target": { "targetId": "TGT-1", "expectedBindingRevision": 7 },
+        "operation": { "id": "capture.screen-sequence", "version": 1 },
+        "inputs": { \(limit) "frameCount": \(frames) }
+      }
+      """.utf8)
+  }
+
+  func testRecordingPublicationCountsTheFinalEncodedIndexExactlyOnce() async throws {
+    // Fixed frame timings in ScriptedDispatcher make the actual Swift index
+    // reproducible. Measure it independently of any assumed JSON layout.
+    let bytes = 1_048_576
+    let dispatcher = ScriptedDispatcher(script: .init(receivedTracePayload: Data(repeating: 1, count: bytes)))
+    let (engine, _, store) = try makeEngine(dispatcher: dispatcher)
+    for frames in [2, 40, 300] {
+      let raw = try await engine.submit(recording(frames: frames, budget: nil))
+      let initial = try await engine.run(jobID: raw.jobID)
+      XCTAssertEqual(initial.state, "succeeded", initial.timeline.description)
+      let entries = try await store.list(jobID: raw.jobID)
+      let index = try XCTUnwrap(entries.first { $0.name == "sequence.json" && $0.status.isPublished })
+      for limit in [bytes, bytes + index.byteCount - 1, bytes + index.byteCount] {
+        let request = recording(frames: frames, budget: limit)
+        let job = try await engine.submit(request)
+        let status = try await engine.run(jobID: job.jobID)
+        let published = try await store.list(jobID: job.jobID).filter { $0.status.isPublished }
+        let accepted = limit == bytes + index.byteCount
+        XCTAssertEqual(status.state, accepted ? "succeeded" : "failed", status.timeline.description)
+        XCTAssertEqual(published.count, accepted ? 2 : 0)
+        XCTAssertEqual(published.reduce(0) { $0 + $1.byteCount }, accepted ? limit : 0)
+        let replay = try await engine.submit(request)
+        XCTAssertEqual(replay.jobID, job.jobID)
+      }
+    }
+    XCTAssertEqual(dispatcher.dispatchedActions.filter { $0 == "cleanupScreenSequence" }.count, 12)
+  }
+
+  func testRecordingRefusesOversizedArchiveBeforePublication() async throws {
+    let dispatcher = ScriptedDispatcher(script: .init(receivedTracePayload: Data(count: 1_048_577)))
+    let (engine, _, store) = try makeEngine(dispatcher: dispatcher)
+    let job = try await engine.submit(recording(frames: 40, budget: 1_048_576))
+    let status = try await engine.run(jobID: job.jobID)
+    XCTAssertEqual(status.state, "failed", status.timeline.description)
+    XCTAssertEqual(dispatcher.dispatchedActions.last, "cleanupScreenSequence")
+    let entries = try await store.list(jobID: job.jobID)
+    XCTAssertFalse(entries.contains { $0.status.isPublished })
+    XCTAssertTrue(status.timeline.contains { $0.contains("1048577") && $0.contains("1048576") })
+  }
+
+  func testRecordingUsesCatalogDefaultAtBothStorageChecks() async throws {
+    let dispatcher = ScriptedDispatcher(script: .init(availableStorageKB: 131_071))
+    let (engine, _, _) = try makeEngine(dispatcher: dispatcher, artifactQuota: .init(totalBytes: 134_217_728))
+    let job = try await engine.submit(recording(frames: 40, budget: nil))
+    let status = try await engine.run(jobID: job.jobID)
+    XCTAssertEqual(status.state, "failed")
+    XCTAssertEqual(dispatcher.dispatchedActions.last, "observeStorage")
+    XCTAssertFalse(dispatcher.dispatchedActions.contains("captureScreenSequence"))
   }
 
   private func tapRequest(key: String) -> Data {

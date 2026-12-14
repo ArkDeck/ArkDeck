@@ -235,7 +235,9 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
         "\(step.kind.rawValue) has no registered action for \(operation.reference)")
     case .preflightDeviceStorage:
       let requiredBytes: Int
-      if case .integer(let requested)? = inputs["totalArtifactByteBudget"] {
+      if operation.reference == "capture.screen-sequence@1" {
+        requiredBytes = RuntimeArtifactService.sequenceBudget(descriptor: operation, inputs: inputs)
+      } else if case .integer(let requested)? = inputs["totalArtifactByteBudget"] {
         requiredBytes = Int(requested)
       } else {
         requiredBytes = 128 * 1024 * 1024
@@ -1245,10 +1247,12 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
           arguments: try deviceArguments(
             ["shell", "ls", "-l", archive.remotePath], context: context),
           timeoutSeconds: 15))
-      return TypedProcessPlan(
+      var plan = TypedProcessPlan(
         action: action,
         kind: .processSequence(
           executableSHA256: "resolved-at-dispatch", invocations: invocations))
+      if context.connectKey?.contains(":") == true { plan.recordingTargetID = context.targetID }
+      return plan
     case .cleanupScreenSequence(let request, let frames, let archive):
       // One `rm -f` naming exactly the frames this provider wrote, then the
       // archive, then `rmdir` — never `rm -rf`. `rmdir` refuses a directory
@@ -1257,7 +1261,7 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       let frameNames = (0..<request.frameCount).map {
         frames.remotePath + "/" + request.frameName(index: $0)
       }
-      return TypedProcessPlan(
+      var plan = TypedProcessPlan(
         action: action,
         kind: .processSequence(
           executableSHA256: "resolved-at-dispatch",
@@ -1282,7 +1286,13 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
                 // remote command's, so the exit code cannot decide this.
                 ["shell", "ls", "-ld", frames.remotePath], context: context),
               timeoutSeconds: 15, continueAfterNonZero: true),
+            TypedProcessInvocation(
+              arguments: try deviceArguments(
+                ["shell", "ls", "-ld", archive.remotePath], context: context),
+              timeoutSeconds: 15, continueAfterNonZero: true),
           ]))
+      if context.connectKey?.contains(":") == true { plan.recordingTargetID = context.targetID }
+      return plan
     case .receiveOwnedArtifact(let artifact):
       // `file recv` takes both paths; with only the remote one hdc has no
       // destination to write (DEVICE-COMMAND-FACTS.md §4). The local name is
@@ -1291,7 +1301,7 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       // landing form differs by version, and naming them alike makes both
       // forms land on the same path instead of on a guess.
       let destination = hostLandingURL(for: artifact.path)
-      return TypedProcessPlan(
+      var plan = TypedProcessPlan(
         action: action,
         kind: .process(
           executableSHA256: "resolved-at-dispatch",
@@ -1303,6 +1313,10 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
           destination: destination,
           maximumBytes: artifact.maximumBytes,
           expectedSHA256: artifact.expectedSHA256))
+      if context.stepID == "receive-screen-sequence", context.connectKey?.contains(":") == true {
+        plan.recordingTargetID = context.targetID
+      }
+      return plan
     case .cleanupOwnedRemotePath(let path):
       return TypedProcessPlan(
         action: action,
@@ -2461,27 +2475,19 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
       }
       return .verified(summary: summary)
 
-    case .cleanupScreenSequence(_, let frames, _):
-      // `rmdir` exiting zero is not the proof, and neither is the readback's
-      // exit code: HDC 3.2 reports the client transport status, not the
-      // remote command's, so an `ls` on a path that is gone still exits 0.
-      // The directory being absent from the listing is the proof.
-      guard let last = receipt.subprocesses.last else {
-        return .unknown(reason: "sequence cleanup produced no readback")
+    case .cleanupScreenSequence(_, let frames, let archive):
+      // HDC reports transport status. Require both remote listings.
+      guard receipt.subprocesses.count == 5 else {
+        return .unknown(reason: "sequence cleanup lacks both readbacks")
       }
-      guard
-        let present = pathPresence(
-          exitStatus: last.exitStatus, stdout: last.stdout, stderr: last.stderr,
-          stdoutTruncated: last.stdoutTruncated)
-      else {
-        return .unknown(
-          reason: "sequence cleanup readback did not answer whether "
-            + "\(frames.remotePath) is still there")
-      }
-      guard !present else {
-        return .failed(
-          code: "sequenceCleanupResidue",
-          detail: "\(frames.remotePath) still exists after cleanup")
+      for (path, read) in zip([frames.remotePath, archive.remotePath], receipt.subprocesses.suffix(2)) {
+        guard let present = pathPresence(
+          exitStatus: read.exitStatus, stdout: read.stdout, stderr: read.stderr,
+          stdoutTruncated: read.stdoutTruncated)
+        else { return .unknown(reason: "sequence cleanup cannot verify \(path)") }
+        if present {
+          return .failed(code: "sequenceCleanupResidue", detail: "\(path) still exists after cleanup")
+        }
       }
       return .verified(summary: ["cleaned": "true"])
 
@@ -3705,6 +3711,16 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
   ) throws -> TypedProcessPlan? {
     let readback: TypedProviderAction
     switch intent.action {
+    case .hdc(.cleanupScreenSequence(_, let frames, let archive)):
+      let reads = try [frames.remotePath, archive.remotePath].map { path in
+        TypedProcessInvocation(
+          arguments: try deviceArguments(["shell", "ls", "-ld", path], context: context),
+          timeoutSeconds: 15, continueAfterNonZero: true)
+      }
+      var plan = TypedProcessPlan(action: .hdc(.readOwnedDirectoryPresence(frames)),
+        kind: .processSequence(executableSHA256: "resolved-at-dispatch", invocations: reads))
+      if context.connectKey?.contains(":") == true { plan.recordingTargetID = context.targetID }
+      return plan
     case .hdc(.captureTrace(_, let path)), .hdc(.cleanupOwnedRemotePath(let path)),
       .hdc(.captureComponentTree(let path)), .hdc(.captureScreenshot(_, let path)):
       readback = .hdc(.readOwnedPathPresence(path))
@@ -3760,6 +3776,17 @@ package struct HDCObservationProviderAdapter: DeviceProvider {
   ) throws -> ProviderReconcileOutcome {
     guard let plan = try reconciliationReadback(intent: intent, context: context) else {
       return .stillUnknown(reason: "original action has no dedicated readback")
+    }
+    if case .hdc(.cleanupScreenSequence) = intent.action {
+      let presence = receipt.subprocesses.compactMap {
+        pathPresence(exitStatus: $0.exitStatus, stdout: $0.stdout, stderr: $0.stderr,
+          stdoutTruncated: $0.stdoutTruncated)
+      }
+      guard receipt.subprocesses.count == 2, presence.count == 2 else {
+        return .stillUnknown(reason: "recording cleanup needs both path observations")
+      }
+      return presence.contains(true) ? .confirmedNotExecuted
+        : .confirmedCompleted(summary: ["cleaned": "true"])
     }
     let semantic = try verify(
       receipt: receipt, action: plan.action, context: context)

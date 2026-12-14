@@ -742,6 +742,23 @@ package actor HDCServerProcessSupervisor {
     HDCSupervisorObservationProbeCatalog.covers(executableSHA256: toolchain.sha256)
   }
 
+  private func managedIdentity(
+    endpoint: HDCServerEndpointSelection, toolchain: HDCCandidate
+  ) async -> HDCSupervisorObservationResult {
+    #if DEBUG && ARKDECK_ARKSIM
+    if let lab = ArkSimHDCSelection.current {
+      guard endpoint == lab.server else {
+        return .init(classification: .unsupported(reason: "isolated HDC endpoint changed"))
+      }
+      return await HDCCommandlessServerIdentity.observe(toolchain: toolchain, endpoint: endpoint.endpoint)
+    }
+    #endif
+    let session = HDCSupervisorObservationApplicationSession.makeContract(
+      supervisor: supervisor, toolchain: toolchain, endpointSelection: endpoint,
+      identityObserver: commandlessIdentityObserver)
+    return await session.observe()
+  }
+
   /// The managed-startup counterpart of `observeRegisteredExistingServer` for
   /// the commandless family.
   ///
@@ -762,10 +779,7 @@ package actor HDCServerProcessSupervisor {
         classification: .unsupported(
           reason: "selected executable is outside OPENHARMONY-TOOLS@0.6.0"))
     }
-    let session = HDCSupervisorObservationApplicationSession.makeContract(
-      supervisor: supervisor, toolchain: toolchain, endpointSelection: endpoint,
-      identityObserver: commandlessIdentityObserver)
-    let observation = await session.observe()
+    let observation = await managedIdentity(endpoint: endpoint, toolchain: toolchain)
     let generation: Int
     switch observation.classification {
     case .observed(let observed):

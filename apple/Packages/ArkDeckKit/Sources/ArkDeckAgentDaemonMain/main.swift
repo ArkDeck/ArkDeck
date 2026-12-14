@@ -563,7 +563,7 @@ let startupTask = Task.detached {
           // spawning path it has, including pointer injection whenever a channel
           // cannot serve it.
           hdcDispatcher = PointerInputChannelDispatcher(
-            fallback: DescriptorBoundProcessDispatcher.hdc(resolver: resolver),
+            fallback: DescriptorBoundProcessDispatcher.hdc(resolver: resolver, targetStore: targetStore),
             resolver: resolver)
           traceRuntimeProbe = FoundationTraceRuntimeProbe(
             targetStore: targetStore, hdcResolver: resolver,

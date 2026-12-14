@@ -28,6 +28,15 @@ package enum HDCCommandlessServerIdentity {
   }
 
   package static func observe(toolchain: HDCCandidate, endpoint: HDCServerEndpoint) async -> HDCSupervisorObservationResult {
+    #if DEBUG && ARKDECK_ARKSIM
+    if let lab = ArkSimHDCSelection.current {
+      guard lab.permits(endpoint: endpoint, path: toolchain.path.path, sha256: toolchain.sha256) else {
+        return .init(classification: .unsupported(reason: "isolated HDC selection changed"))
+      }
+      return await observe(toolchain: toolchain, endpoint: endpoint,
+        observer: HDCExact320FSystemIdentityObserver.isolated(lab))
+    }
+    #endif
     let observer: any HDCServerProcessIdentityObserving
     if HDCSupervisorObservationProbeCatalog.covers(executableSHA256: toolchain.sha256),
       endpoint.rawValue == HDCSupervisorObservationProbeCatalog.exactEndpoint {
@@ -37,6 +46,13 @@ package enum HDCCommandlessServerIdentity {
     } else {
       return .init(classification: .unsupported(reason: "selected executable or endpoint has no published commandless identity family"))
     }
+    return await observe(toolchain: toolchain, endpoint: endpoint, observer: observer)
+  }
+
+  private static func observe(
+    toolchain: HDCCandidate, endpoint: HDCServerEndpoint,
+    observer: any HDCServerProcessIdentityObserving
+  ) async -> HDCSupervisorObservationResult {
     let result = await withTaskGroup(of: HDCServerProcessIdentityRawObservation.self) { group in
       group.addTask { await observer.observe(endpoint: endpoint, selectedToolchain: toolchain) }
       group.addTask {
