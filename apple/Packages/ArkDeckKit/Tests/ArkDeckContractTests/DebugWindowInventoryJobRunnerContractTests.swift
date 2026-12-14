@@ -95,9 +95,16 @@ final class DebugWindowInventoryJobRunnerContractTests: XCTestCase {
         RuntimeWorkspaceThread.identifier(
           clientName: ArkDeckAgentClientName.debugCommandsWorkspace, targetID: Self.targetID)))
     XCTAssertNil(ran["timeline"])
-    // The device path ran: the binding confirmation, then the template.
+    guard case .object(let publication)? = ran["sessionPublication"] else {
+      return XCTFail("the Overview Job must report its own Session publication")
+    }
+    XCTAssertEqual(publication["state"], .string("published"))
+    XCTAssertEqual(publication["reasonCode"], .null)
     let actions = runtime.hdc.actions
-    XCTAssertEqual(actions.count, 2)
+    XCTAssertEqual(actions.count, 4)
+    XCTAssertEqual(Array(actions.dropFirst().prefix(2)), [
+      .hdc(.queryProperty(.productName)), .hdc(.queryProperty(.fullBuildVersion)),
+    ])
     guard case .hdc(.observeDevice)? = actions.first else {
       return XCTFail("the template must not run before the binding identity is confirmed")
     }
@@ -171,7 +178,7 @@ final class DebugWindowInventoryJobRunnerContractTests: XCTestCase {
     }
   }
 
-  /// Answers the binding confirmation and the window-inventory template with
+  /// Answers the three mandatory readbacks and the window-inventory template with
   /// fixed receipts, and records every action it is asked to run.
   private final class ScriptedHDC: RuntimeProcessDispatching, @unchecked Sendable {
     private let lock = NSLock()
@@ -191,6 +198,10 @@ final class DebugWindowInventoryJobRunnerContractTests: XCTestCase {
         return Self.receipt(
           exitStatus: 0,
           "\(DebugWindowInventoryJobRunnerContractTests.connectKey)\t\tUSB\tConnected\tlocalhost\n")
+      case .hdc(.queryProperty(.productName)):
+        return Self.receipt(exitStatus: 0, "DAYU200\n")
+      case .hdc(.queryProperty(.fullBuildVersion)):
+        return Self.receipt(exitStatus: 0, "OpenHarmony-7.0.0.39\n")
       case .hdc(.runDebugTemplate(.windowInventory)):
         return Self.receipt(exitStatus: templateExitStatus, "WindowManagerService fixture\n")
       default:
@@ -265,8 +276,12 @@ final class DebugWindowInventoryJobRunnerContractTests: XCTestCase {
       rootURL: directory.appending(path: "artifacts", directoryHint: .isDirectory),
       nowUTC: { Self.nowUTC })
     let hdc = ScriptedHDC(templateExitStatus: templateExitStatus)
+    let owner = try RuntimeSessionStorageStore(
+      ownerRoot: directory.appending(path: "session-owner"),
+      defaultSessionsRoot: directory.appending(path: "Sessions"))
     let engine = try RuntimeJobEngine(
-      configuration: .init(stateDirectory: directory),
+      configuration: .init(
+        stateDirectory: directory, sessionPublicationWriter: RuntimeSessionPublicationWriter(owner: owner)),
       providers: DeviceProviderRegistry(providers: [
         HDCObservationProviderAdapter(factsPort: FactsPort())
       ]),

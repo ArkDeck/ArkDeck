@@ -44,12 +44,15 @@ final class DebugTemplateOperationContractTests: XCTestCase {
     private let lock = NSLock()
     private var recorded: [TypedProcessPlan] = []
     private let templateReceipt: ProviderProcessReceipt
+    private let propertyOverride: (HDCAllowlistedProperty, ProviderProcessReceipt)?
 
     init(
+      propertyOverride: (HDCAllowlistedProperty, ProviderProcessReceipt)? = nil,
       templateReceipt: ProviderProcessReceipt = ProviderProcessReceipt(
         exitStatus: 0, stdout: Data("up 1 day\n".utf8), stderr: Data(),
         stdoutTruncated: false, durationSeconds: 0.02)
     ) {
+      self.propertyOverride = propertyOverride
       self.templateReceipt = templateReceipt
     }
 
@@ -60,6 +63,15 @@ final class DebugTemplateOperationContractTests: XCTestCase {
       switch plan.action {
       case .hdc(.observeDevice):
         return receipt("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\t\tUSB\tConnected\tlocalhost\n")
+      case .hdc(.queryProperty(let property)):
+        if let (key, override) = propertyOverride, key == property { return override }
+        let value: String
+        switch property {
+        case .productName: value = "DAYU200"
+        case .fullBuildVersion: value = "OpenHarmony-7.0.0.39"
+        default: throw RuntimeDispatchFailure.failed("unexpected property")
+        }
+        return receipt(value)
       case .hdc(.runDebugTemplate):
         return templateReceipt
       default:
@@ -84,7 +96,11 @@ final class DebugTemplateOperationContractTests: XCTestCase {
     XCTAssertEqual(status.actualEffect, "readOnly")
 
     let plans = dispatcher.plans
-    XCTAssertEqual(plans.count, 2, "one binding confirmation and one template, nothing else")
+    XCTAssertEqual(status.sessionPublication.state, .published)
+    XCTAssertEqual(plans.count, 4)
+    XCTAssertEqual(plans.dropFirst().prefix(2).map(\.action), [
+      .hdc(.queryProperty(.productName)), .hdc(.queryProperty(.fullBuildVersion)),
+    ])
     guard case .hdc(.observeDevice)? = plans.first?.action else {
       return XCTFail("the template must not run before the binding identity is confirmed")
     }
@@ -158,6 +174,65 @@ final class DebugTemplateOperationContractTests: XCTestCase {
       "a failed read publishes no device output under the template's name")
   }
 
+  func testInvalidModelOrFirmwareCannotRunTheTemplateOrSealASession() async throws {
+    for property in [HDCAllowlistedProperty.productName, .fullBuildVersion] {
+      let missing = "Get parameter \"\(property.rawValue)\" fail! errNum is:106!\n"
+      let failures: [(Int32, String, String, Bool)] = [
+        (0, "partial", "", true),
+        (0, missing, "", false),
+        (0, "[Fail] Offline\n", "", false),
+        (0, "looks valid", "[Fail] Unauthorized device\n", false),
+        (1, "looks valid", "", false),
+      ]
+      for (exit, stdout, stderr, truncated) in failures {
+        let receipt = ProviderProcessReceipt(
+          exitStatus: exit, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8),
+          stdoutTruncated: truncated, durationSeconds: 0.01)
+        let dispatcher = RecordingDispatcher(propertyOverride: (property, receipt))
+        let engine = try makeEngine(dispatcher: dispatcher)
+        let job = try await engine.submit(try request(templateID: "device.windowInventory"))
+        let status = try await engine.run(jobID: job.jobID)
+        XCTAssertEqual(status.state, "failed", "\(property): \(stdout) \(stderr) exit \(exit)")
+        XCTAssertNotEqual(status.sessionPublication.state, .published)
+        XCTAssertEqual(dispatcher.plans.last?.action, .hdc(.queryProperty(property)))
+        XCTAssertFalse(
+          dispatcher.plans.contains { $0.action == .hdc(.runDebugTemplate(.windowInventory)) })
+      }
+    }
+  }
+
+  func testWindowInventorySealsOnlyItsOwnCompleteObservation() async throws {
+    let dispatcher = RecordingDispatcher()
+    let engine = try makeEngine(dispatcher: dispatcher)
+    let job = try await engine.submit(try request(templateID: "device.windowInventory"))
+    let status = try await engine.run(jobID: job.jobID)
+    XCTAssertEqual(status.sessionPublication.state, .published)
+    let directory = stateDirectory.appending(path: "jobs/\(job.jobID)")
+    guard case .readable(var record) = RuntimeJobRecord.state(in: directory) else {
+      return XCTFail("missing template Job")
+    }
+    let observation = try XCTUnwrap(record.evidenceObservation)
+    XCTAssertEqual(observation.model, "DAYU200")
+    XCTAssertEqual(observation.firmware, "OpenHarmony-7.0.0.39")
+    XCTAssertEqual(observation.confirmationMethod, "machineReadback")
+    XCTAssertEqual(observation.preflightSteps.map(\.stepID), [
+      "confirm-evidence-target", "read-evidence-model", "read-evidence-firmware",
+    ])
+    XCTAssertTrue(observation.preflightSteps.allSatisfy { $0.carriedFromUTC == nil })
+    XCTAssertEqual(record.admissionEvidence?.kind, .defaultReadOnlyPolicy)
+    let replay = try DurableJournalRecovery.inspect(url: directory.appending(path: "journal.jsonl"))
+    let finished = try XCTUnwrap(record.finishedAtUTC)
+    XCTAssertNoThrow(try RuntimeSessionManifestComposer.compose(
+      record: record, replay: replay, completedAtUTC: finished))
+    // An old record without a local observation must still fail composition.
+    record.evidenceObservation = nil
+    XCTAssertThrowsError(try RuntimeSessionManifestComposer.compose(
+      record: record, replay: replay, completedAtUTC: finished)) { error in
+      let refusal = error as? RuntimeSessionManifestComposer.Refusal
+      XCTAssertEqual(refusal?.reason, .sourceIntegrityFailed)
+    }
+  }
+
   func testTemplateActionsPersistExactlyAndStayReadOnly() throws {
     let descriptor = try XCTUnwrap(RuntimeOperationCatalog.descriptor(reference: "debug.template@1"))
     let field = try XCTUnwrap(descriptor.inputs.first { $0.name == "templateId" })
@@ -181,8 +256,13 @@ final class DebugTemplateOperationContractTests: XCTestCase {
       rootURL: stateDirectory.appending(path: "artifacts", directoryHint: .isDirectory),
       nowUTC: { "2026-09-02T00:00:00Z" })
     artifactStore = store
+    let owner = try RuntimeSessionStorageStore(
+      ownerRoot: stateDirectory.appending(path: "session-owner"),
+      defaultSessionsRoot: stateDirectory.appending(path: "Sessions"))
     return try RuntimeJobEngine(
-      configuration: .init(stateDirectory: stateDirectory),
+      configuration: .init(
+        stateDirectory: stateDirectory,
+        sessionPublicationWriter: RuntimeSessionPublicationWriter(owner: owner)),
       providers: DeviceProviderRegistry(providers: [
         HDCObservationProviderAdapter(factsPort: FactsPort())
       ]),

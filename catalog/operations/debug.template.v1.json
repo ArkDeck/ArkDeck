@@ -50,7 +50,31 @@
       "cancellation": "immediate",
       "binding": "confirmedDevice",
       "compensation": "none",
-      "notes": "Confirms the durable binding identity against the currently observed device before the template runs; identity drift fails closed. This operation is not evidence-eligible, so no model/firmware readback is recorded."
+      "notes": "Confirm the live binding before collecting this Job's model and firmware for Session publication."
+    },
+    {
+      "stepID": "read-evidence-model",
+      "kind": "runApprovedRemoteRead",
+      "actionRef": {
+        "catalogId": "arkdeck-remote-operations",
+        "actionId": "deviceModel"
+      },
+      "effect": "readOnly",
+      "cancellation": "immediate",
+      "binding": "confirmedDevice",
+      "compensation": "none"
+    },
+    {
+      "stepID": "read-evidence-firmware",
+      "kind": "runApprovedRemoteRead",
+      "actionRef": {
+        "catalogId": "arkdeck-remote-operations",
+        "actionId": "firmwareBuild"
+      },
+      "effect": "readOnly",
+      "cancellation": "immediate",
+      "binding": "confirmedDevice",
+      "compensation": "none"
     },
     {
       "stepID": "run-debug-template",

@@ -325,6 +325,7 @@ public struct RuntimeHistoryWorkspaceContext: Sendable, Equatable, Identifiable 
   public let parameters: [RuntimeJobParameterPresentation]
   public let typedParameters: [String: JSONValue]?
   public let artifacts: [RuntimeArtifactPresentation]
+  public let debugTemplateArchive: DebugTemplateArchive?
 
   public var id: String { jobID }
 
@@ -354,6 +355,7 @@ public struct RuntimeHistoryWorkspaceContext: Sendable, Equatable, Identifiable 
     parameters = detail.evidence?.parameters ?? []
     typedParameters = detail.evidence?.typedParameters
     artifacts = detail.artifacts
+    debugTemplateArchive = DebugTemplateArchive(job: job, detail: detail)
   }
 }
 

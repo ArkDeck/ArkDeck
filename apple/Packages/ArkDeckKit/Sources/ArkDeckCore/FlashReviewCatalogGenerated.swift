@@ -3,7 +3,7 @@
 public enum FlashReviewCatalogGenerated {
   public static let json = #"""
 {
-  "catalogDigest": "fe0806a5756ae59d55410a976039d2cd1853105f6d7d1f5aa00473026a81ed18",
+  "catalogDigest": "3ea47f589cf169fdd778ebedbb9be8003de276383122d4d604948c779a482853",
   "dispatchDisposition": "notDispatched",
   "jobAdmitted": false,
   "operation": "flash.full-restore@1",

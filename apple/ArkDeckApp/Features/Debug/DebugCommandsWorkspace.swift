@@ -390,3 +390,55 @@ struct DebugCommandTemplateRow: View {
     .accessibilityAddTraits(isSelected ? [.isSelected] : [])
   }
 }
+
+struct DebugArchivedCommandView: View {
+  let archive: DebugTemplateArchive
+  let model: DebugWorkspaceViewModel
+
+  @State private var includeSensitiveOutput = false
+  @State private var preview: DebugTemplateArchive.Preview?
+  @State private var failed = false
+
+  var body: some View {
+    WorkspacePage(maximumWidth: WorkspaceMetrics.pageMaxWidth) {
+      WorkspaceSection(Text(DebugL10n.text("debug.commands.archive.title"))) {
+        Text(verbatim: archive.jobID)
+          .font(WorkspaceFont.monospacedValue)
+          .textSelection(.enabled)
+          .accessibilityIdentifier("debug.commands.archive.job")
+        DebugCodeRow(label: "templateId", value: archive.template.rawValue)
+        if let preview {
+          Text(verbatim: "exitStatus = \(preview.exitStatus)  ·  \(preview.durationMilliseconds) ms")
+            .font(WorkspaceFont.monospacedValue)
+            .accessibilityIdentifier("debug.commands.archive.report")
+          if let output = preview.output {
+            Text(verbatim: output)
+              .font(WorkspaceFont.monospacedValue)
+              .textSelection(.enabled)
+              .fixedSize(horizontal: false, vertical: true)
+              .accessibilityIdentifier("debug.commands.archive.output")
+          } else {
+            Button(DebugL10n.text("debug.commands.archive.reveal")) {
+              includeSensitiveOutput = true
+            }
+            .disabled(includeSensitiveOutput)
+            .accessibilityIdentifier("debug.commands.archive.reveal")
+          }
+        }
+        if failed {
+          Label(DebugL10n.text("debug.commands.archive.unavailable"), systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("debug.commands.archive.failure")
+        } else if preview == nil || (includeSensitiveOutput && preview?.output == nil) {
+          ProgressView().controlSize(.small)
+        }
+      }
+    }
+    .task(id: includeSensitiveOutput) {
+      let result = await model.readArchive(archive, includeSensitiveOutput: includeSensitiveOutput)
+      guard !Task.isCancelled else { return }
+      preview = result
+      failed = result == nil
+    }
+  }
+}

@@ -3831,7 +3831,11 @@ public actor RuntimeJobEngine {
   ]
 
   static func requiresEvidencePreflight(_ descriptor: CatalogOperationDescriptor) -> Bool {
+    // Device-bound read-only HDC Jobs must seal their own observation, even
+    // when they do not participate in hardware acceptance.
     evidenceEligibleOperations.contains(descriptor.reference)
+      || (descriptor.provider == .hdc && descriptor.binding == .confirmedDevice
+        && descriptor.permittedEffects == [.readOnly])
   }
 
   static func isEvidencePreflightStep(_ step: CatalogStepDescriptor) -> Bool {

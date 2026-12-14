@@ -3,7 +3,7 @@
 
 # Operation effect / authorization matrix
 
-Catalog digest: `fe0806a5756ae59d55410a976039d2cd1853105f6d7d1f5aa00473026a81ed18`
+Catalog digest: `3ea47f589cf169fdd778ebedbb9be8003de276383122d4d604948c779a482853`
 
 | Operation | Provider | Effect (min → max) | Authorization | Default issuance | Binding | Concurrency | Timeout (s) | Output budget (bytes) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

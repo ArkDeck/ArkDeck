@@ -2485,6 +2485,54 @@
         }
       }
     },
+    "debug.commands.archive.reveal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show sensitive output"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示敏感输出"
+          }
+        }
+      }
+    },
+    "debug.commands.archive.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived command result"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已归档的命令结果"
+          }
+        }
+      }
+    },
+    "debug.commands.archive.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archived result could not be read or verified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取归档结果，或结果未通过校验。"
+          }
+        }
+      }
+    },
     "debug.commands.artifacts.empty": {
       "localizations": {
         "en": {
