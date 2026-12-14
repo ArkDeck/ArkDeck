@@ -77,14 +77,8 @@ package enum ArkForgeLaneComposition {
       "ARKDECK_ARKFORGED_PATH", "ARKDECK_ARKFORGED_SHA256",
       "ARKDECK_ARKFORGE_PROFILE_PATH",
     ]
-    /// The acceptance campaign this lane is authorized to run, if any.
-    ///
-    /// Deliberately outside the release-identity input above. The bundle
-    /// decides whether a lane exists; this value decides whether the lane may
-    /// execute a combination nobody has verified yet, which is a separate and
-    /// larger decision. Unset is the normal state: `arkforged` then publishes
-    /// `hardwareGated`, materializes assessments only, and no write can reach
-    /// a device.
+    /// Standard DAYU200 installs bind this to the measured bundle manifest.
+    /// Legacy and assessment-only installations omit this key.
     package static let campaign = "ARKDECK_ARKFORGE_CAMPAIGN"
   }
 
@@ -122,7 +116,7 @@ package enum ArkForgeLaneComposition {
     package let daemonPath: String
     package let daemonSHA256: String
     package let deviceProfilePath: String
-    /// Empty when this lane runs no campaign, which is the normal state.
+    /// Empty for assessment-only installations.
     package let campaign: String
 
     /// Native RockUSB is part of `arkforged`, so its backend digest is the
@@ -166,14 +160,18 @@ package enum ArkForgeLaneComposition {
       } catch {
         return .failure(.daemonUnavailable("cannot remeasure arkforged: \(error)"))
       }
+      let campaign = environment[EnvironmentKey.campaign] ?? ""
+      if DAYU200Installation.isStandard(campaign),
+        campaign != DAYU200Installation.campaign(manifestSHA256: bundle.manifestSHA256)
+      {
+        return .failure(.daemonUnavailable("DAYU200 installation does not match ArkForge.bundle"))
+      }
       return .success(
         Inputs(
           daemonPath: bundle.daemonURL.path,
           daemonSHA256: daemonDigest,
           deviceProfilePath: profile.path,
-          // Absent is not missing. The bundle above is a lane; this is an
-          // authorization on top of one, and its absence is the safe state.
-          campaign: environment[EnvironmentKey.campaign] ?? ""))
+          campaign: campaign))
     }
   }
 
@@ -251,11 +249,7 @@ package enum ArkForgeLaneComposition {
       "--profile", inputs.deviceProfilePath,
       "--pair-from-stdin", String(pairingEpoch),
     ]
-    // Appended only when an operator named one. Without it `arkforged`
-    // publishes `hardwareGated` for DAYU200, `materializePlan` answers with an
-    // assessment, and this lane refuses at the step rather than writing —
-    // which is the correct behaviour for every build nobody authorized a
-    // campaign on.
+    // Both the native backend and ArkDeck authority must seal the same ID.
     if !inputs.campaign.isEmpty {
       arguments.append(contentsOf: ["--hardware-campaign", inputs.campaign])
     }

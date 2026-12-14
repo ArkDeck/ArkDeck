@@ -1,3 +1,17 @@
+/// Both sides of a DAYU200 plan seal the same measured release identity.
+/// Standard installations have no recovery budget exception.
+package enum DAYU200Installation {
+  private static let prefix = "arkdeck-dayu200-v1-"
+
+  package static func campaign(manifestSHA256: String) -> String {
+    prefix + manifestSHA256
+  }
+
+  package static func isStandard(_ campaign: String) -> Bool {
+    campaign.hasPrefix(prefix)
+  }
+}
+
 /// The one public identity policy for the ArkForge full-restore operation.
 ///
 /// Durable records retain the submitted reference. Consumers call this type

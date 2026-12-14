@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 
 @testable import ArkDeckCore
+@testable import ArkDeckLaunchAgent
 @testable import ArkDeckProcess
 @testable import ArkDeckRuntime
 @testable import ArkDeckStorage
@@ -266,8 +267,8 @@ final class ArkForgeLaneAssemblyContractTests: XCTestCase {
   }
 
   func testTheDefaultComposesTheNativeBuildIdentityAndArgument() async throws {
-    var nativeEnvironment = environment
-    nativeEnvironment["ARKDECK_ARKFORGE_CAMPAIGN"] = "AFA-AC-7"
+    let installation = try LaunchAgentArkForgeLaneStatus.measuring(bundlePath: fixture.root.path)
+    let nativeEnvironment = installation.environment
     let daemonDigest = fixture.daemonSHA256
     let seen = LaunchRecorder()
     let result = await ArkForgeLaneComposition.compose(
@@ -308,7 +309,8 @@ final class ArkForgeLaneAssemblyContractTests: XCTestCase {
     XCTAssertFalse(arguments.joined(separator: " ").contains("rkdeveloptool"))
     XCTAssertEqual(
       arguments[try XCTUnwrap(arguments.firstIndex(of: "--hardware-campaign")) + 1],
-      "AFA-AC-7")
+      "arkdeck-dayu200-v1-" + fixture.manifestSHA256)
+    XCTAssertNil(composed.lane.hardwareAcceptanceCampaign)
   }
 
   func testTheDefaultRefusesAHandshakeFromAnotherBackend() async {

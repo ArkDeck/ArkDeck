@@ -51,6 +51,9 @@ App 连 daemon 时要求两者都相等，所以**每次升级都必须把 App �
      --output json
    ```
 
+   - 指定 `--arkforge-bundle` 后，默认启用 DAYU200 验收模式刷机，无需手动填写 campaign。
+     旧版只读安装请按本步重新指定 bundle。仅更新服务并省略 bundle 会保留原配置。
+     如需只读评估，在同一命令中加上 `--arkforge-campaign assessment-only`。
    - `--daemon` 省略时取 CLI 所在 `.app` 里的 helper，结果相同；显式写出便于核对。
    - `--hdc` 首装必须给；升级时省略则沿用已安装的值。
    - 装着 ArkTrace 时按原值传 `--arktrace-descriptor <路径>`，没有就传 `none`（省略时只在 descriptor 未漂移时沿用）。
@@ -59,7 +62,9 @@ App 连 daemon 时要求两者都相等，所以**每次升级都必须把 App �
    - `agentd install` 是同一安装路径的兼容拼写；`runtime service install` 是另一条按 bootstrap registry 的
      `--bundle`/`--bundle-generation` 安装的路径，从 DMG 安装不用它。
 
-4. 打开 `/Applications/ArkDeck.app`。
+4. 打开 `/Applications/ArkDeck.app`。如需刷机，连接 DAYU200，在 Flash 中选择匹配的镜像，
+   核对设备、镜像和数据擦除范围后，点击「擦除数据并开始刷机」。安装本身不会写入设备。
+   验收模式下的组合可能尚未通过生产验证，刷写失败可能导致设备无法启动。请提前备份并保持供电。
 
 从 Swift Runtime 首次切换到 Rust Runtime 时，第 3 步之前另有切换预检与回滚副本的步骤，按
 `docs/design/cross-platform/macos-rust-cutover-runbook.md` 执行，由维护者本人完成。

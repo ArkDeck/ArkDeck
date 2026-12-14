@@ -97,10 +97,25 @@ final class LaunchAgentServiceContractTests: XCTestCase {
     let environment = try XCTUnwrap(
       (try plist(at: paths.plist))["EnvironmentVariables"] as? [String: String])
     XCTAssertEqual(environment["ARKDECK_ARKFORGE_BUNDLE_PATH"], bundle.root.path)
+    XCTAssertEqual(
+      environment["ARKDECK_ARKFORGE_CAMPAIGN"], "arkdeck-dayu200-v1-" + bundle.manifestSHA256)
+    XCTAssertEqual(try service.arkForgeLaneForPreservingUpdate(), lane)
     for key in ArkDeckLaunchAgent.retiredArkForgeEnvironmentKeys {
       XCTAssertNil(environment[key])
     }
     XCTAssertEqual(try service.status().arkForgeLane, lane)
+  }
+
+  func testPreservingUpdateDoesNotEnableWritesOnAnAssessmentOnlyInstallation() throws {
+    let bundle = try makeArkForgeBundle(at: root.appending(path: "ArkForge.bundle"))
+    let lane = try LaunchAgentArkForgeLaneStatus.measuring(
+      bundlePath: bundle.root.path, campaign: "")
+    _ = try service.install(
+      daemonBundleSource: daemonBundle, hdcExecutable: hdc,
+      arkTraceDescriptor: nil, arkForgeLane: lane)
+    let preserved = try XCTUnwrap(service.arkForgeLaneForPreservingUpdate())
+    XCTAssertEqual(preserved.campaign, "")
+    XCTAssertNil(preserved.environment[ArkDeckLaunchAgent.arkForgeCampaignEnvironmentKey])
   }
 
   func testPreservingUpdateRefusesARetiredThreeKeyPlistByName() throws {

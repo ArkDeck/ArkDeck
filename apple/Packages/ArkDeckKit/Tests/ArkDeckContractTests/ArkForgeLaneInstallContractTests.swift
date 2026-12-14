@@ -30,11 +30,25 @@ final class ArkForgeLaneInstallContractTests: XCTestCase {
     XCTAssertEqual(status.deviceProfilePath, fixture.profile.path)
     XCTAssertEqual(
       status.environment,
-      [ArkDeckLaunchAgent.arkForgeBundleEnvironmentKey: fixture.root.path])
+      [
+        ArkDeckLaunchAgent.arkForgeBundleEnvironmentKey: fixture.root.path,
+        ArkDeckLaunchAgent.arkForgeCampaignEnvironmentKey:
+          "arkdeck-dayu200-v1-" + fixture.manifestSHA256,
+      ])
   }
 
-  func testWithoutACampaignTheDaemonIsStartedGated() throws {
+  func testStandardInstallationCannotFollowAReplacedBundle() throws {
     let status = try LaunchAgentArkForgeLaneStatus.measuring(bundlePath: fixture.root.path)
+    try makeArkForgeBundle(at: fixture.root, daemonBytes: "replacement")
+    XCTAssertThrowsError(try ArkForgeLaneComposition.Inputs.read(status.environment).get())
+    XCTAssertThrowsError(
+      try LaunchAgentArkForgeLaneStatus.measuring(
+        bundlePath: fixture.root.path, campaign: status.campaign))
+  }
+
+  func testExplicitAssessmentOnlyRemainsGated() throws {
+    let status = try LaunchAgentArkForgeLaneStatus.measuring(
+      bundlePath: fixture.root.path, campaign: "")
     guard case .success(let inputs) = ArkForgeLaneComposition.Inputs.read(status.environment)
     else { return XCTFail("a measured bundle must compose") }
 
@@ -88,12 +102,16 @@ final class ArkForgeLaneInstallContractTests: XCTestCase {
     }
   }
 
-  func testTheInstallerAndLaneShareExactlyOneCurrentKey() throws {
+  func testTheInstallerAndLaneShareTheBundleAndCampaignKeys() throws {
     let installed = try LaunchAgentArkForgeLaneStatus.measuring(bundlePath: fixture.root.path)
     XCTAssertEqual(
       ArkDeckLaunchAgent.arkForgeEnvironmentKeys,
       [ArkForgeLaneComposition.EnvironmentKey.bundlePath])
-    XCTAssertEqual(Set(installed.environment.keys), Set(ArkDeckLaunchAgent.arkForgeEnvironmentKeys))
+    XCTAssertEqual(
+      Set(installed.environment.keys),
+      Set(ArkDeckLaunchAgent.arkForgeEnvironmentKeys + [
+        ArkDeckLaunchAgent.arkForgeCampaignEnvironmentKey
+      ]))
     guard case .success(let inputs) = ArkForgeLaneComposition.Inputs.read(installed.environment)
     else { return XCTFail("what the installer writes must be what the lane accepts") }
     XCTAssertEqual(inputs.daemonPath, fixture.daemon.path)

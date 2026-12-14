@@ -281,8 +281,10 @@ profile 与摘要都从该 bundle 已校验的 manifest 派生,不再由操作�
 arkdeck runtime service update --arkforge-bundle /absolute/ArkForge.bundle --json
 ```
 
-`--arkforge-campaign` 是独立的授权，只能与显式 `--arkforge-bundle` 同时给出；未授权
-campaign 时 `arkforged` 发布 `hardwareGated`，只 materialize assessment,不触达设备。
+显式安装 bundle 时默认启用 DAYU200 刷机。安装器将 `arkdeck-dayu200-v1-<manifest SHA256>`
+写入 campaign，启动时重新核对清单。此模式使用 `hardwareCampaign`，不声明 `productionVerified`，
+也不延长恢复时限。安装不会触发写入，App 仍要求逐次确认。
+仅需只读评估时同时指定 `--arkforge-campaign assessment-only`。独立硬件验收可显式指定其他活动名。
 `--arkforge-bundle none` 清除 lane。未重述这两个参数的 `update` 会保留已安装 lane 并
 重新实测其摘要——陈旧摘要不会被顺延。
 

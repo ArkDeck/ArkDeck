@@ -25,12 +25,8 @@ public enum ArkDeckLaunchAgent {
     "ARKDECK_ARKFORGED_PATH", "ARKDECK_ARKFORGED_SHA256",
     "ARKDECK_ARKFORGE_PROFILE_PATH",
   ]
-  /// The acceptance campaign the lane is authorized to run.
-  ///
-  /// Outside the required set below on purpose. Those three decide whether a
-  /// lane exists; this decides whether it may execute a combination nobody has
-  /// verified, which is the larger decision. Unset means `arkforged` publishes
-  /// `hardwareGated`, materializes assessments only, and reaches no device.
+  /// Standard DAYU200 installation or an operator-named hardware campaign.
+  /// Legacy and assessment-only plists omit this key.
   public static let arkForgeCampaignEnvironmentKey = "ARKDECK_ARKFORGE_CAMPAIGN"
 
   /// Every current release-identity key the lane requires. The campaign is an
@@ -185,7 +181,7 @@ public struct LaunchAgentArkForgeLaneStatus: Codable, Sendable, Equatable {
   public let daemonPath: String
   public let daemonSHA256: String
   public let deviceProfilePath: String
-  /// Empty when no campaign is authorized, which is the normal state.
+  /// Empty for assessment-only installations.
   public let campaign: String
 
   public init(
@@ -225,10 +221,11 @@ public struct LaunchAgentArkForgeLaneStatus: Codable, Sendable, Equatable {
     }
   }
 
-  /// Resolves and independently verifies every manifest-declared member.
+  /// A fresh bundle selection enables DAYU200. Plist reads always pass the
+  /// stored value, including empty, preserving legacy assessment-only installs.
   public static func measuring(
     bundlePath: String,
-    campaign: String = ""
+    campaign: String? = nil
   ) throws -> LaunchAgentArkForgeLaneStatus {
     guard bundlePath.hasPrefix("/") else { throw Refusal.notAbsolute(bundlePath) }
     let bundle: ArkForgeReleaseBundle
@@ -243,11 +240,16 @@ public struct LaunchAgentArkForgeLaneStatus: Codable, Sendable, Equatable {
     }
     let daemonDigest = SHA256Hex.string(of: try Data(contentsOf: bundle.daemonURL))
 
+    let standard = DAYU200Installation.campaign(manifestSHA256: bundle.manifestSHA256)
+    let selected = campaign?.trimmingCharacters(in: .whitespacesAndNewlines) ?? standard
+    if DAYU200Installation.isStandard(selected), selected != standard {
+      throw Refusal.invalidBundle("DAYU200 installation does not match the bundle manifest")
+    }
     return LaunchAgentArkForgeLaneStatus(
       bundlePath: bundle.rootURL.path, manifestSHA256: bundle.manifestSHA256,
       daemonPath: bundle.daemonURL.path, daemonSHA256: daemonDigest,
       deviceProfilePath: profile.path,
-      campaign: campaign.trimmingCharacters(in: .whitespaces))
+      campaign: selected)
   }
 
   /// The environment the daemon is started with.
