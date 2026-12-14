@@ -12,6 +12,53 @@ import os
 @testable import ArkDeckWorkflows
 
 final class AgentXPCTransportContractTests: XCTestCase {
+  func testOnlyTheConnectedChoiceReturnedToThisAppCanBeConfirmed() throws {
+    let id = "obs-\(UUID().uuidString.lowercased())"
+    let key = "127.0.0.1:55555"
+    func offered(
+      state: String = "Connected", health: String = "current",
+      adopted: Bool = false, duplicate: Bool = false
+    ) throws -> Set<TargetObservationReference> {
+      var row: [String: Any] = [
+        "candidateKey": key, "observationId": id,
+        "authorizationState": state, "adoptedTargetId": NSNull(),
+      ]
+      if adopted { row["adoptedTargetId"] = "TGT-aaaaaaaaaaaa" }
+      let data = try JSONSerialization.data(withJSONObject: [
+        "ok": true,
+        "result": [
+          "schemaVersion": "arkdeck.device-observations/1", "health": health,
+          "snapshotGeneration": "10", "observations": duplicate ? [row, row] : [row],
+        ],
+      ])
+      return AgentXPCEndpoint.offeredChoices(data)
+    }
+    let choices = try offered()
+    let selected = try XCTUnwrap(choices.first)
+    let fields: [String: JSONValue] = [
+      "candidate": .string(key), "observationId": .string(id),
+      "observationGeneration": .string("10"),
+    ]
+    let exact = try ArkDeckAgentXPC.requestFrame(method: "target.adopt", params: fields)
+    XCTAssertNil(AgentXPCEndpoint.admission(of: exact))
+    XCTAssertEqual(AgentXPCEndpoint.admission(of: exact, choices: choices), .appSelect(selected))
+    for (field, value) in [
+      "candidate": "different", "observationId": "obs-\(UUID())",
+      "observationGeneration": "11", "unexpected": "true",
+    ] {
+      var wrong = fields
+      wrong[field] = .string(value)
+      let frame = try ArkDeckAgentXPC.requestFrame(method: "target.adopt", params: wrong)
+      XCTAssertNil(AgentXPCEndpoint.admission(of: frame, choices: choices))
+    }
+    for stale in try [
+      offered(health: "stale"), offered(state: "Offline"),
+      offered(state: "Unauthorized"), offered(adopted: true), offered(duplicate: true),
+    ] {
+      XCTAssertTrue(stale.isEmpty)
+    }
+  }
+
   private func frame(method: String) -> Data {
     try! ArkDeckAgentXPC.requestFrame(method: method, requestID: "contract")
   }

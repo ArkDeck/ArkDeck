@@ -14,6 +14,45 @@ final class DeviceListApplicationContractTests {
     try? FileManager.default.removeItem(at: stateDirectory)
   }
 
+  @Test func deviceSelectionRequiresACurrentChoiceAndMatchingReceipt() throws {
+    let id = "obs-\(UUID().uuidString.lowercased())"
+    func choice(
+      _ key: String, state: String = "Connected", health: String = "current",
+      generation: String = "27"
+    ) throws -> DeviceConnectionChoice? {
+      let row: [String: Any] = [
+        "candidateKey": key, "authorizationState": state,
+        "observationId": id, "adoptedTargetId": NSNull(),
+      ]
+      let data = try JSONSerialization.data(withJSONObject: [
+        "ok": true,
+        "result": [
+          "schemaVersion": "arkdeck.device-observations/1", "snapshotGeneration": generation,
+          "observedAtUtc": "2026-12-11T00:00:00Z", "health": health, "observations": [row],
+        ],
+      ])
+      return DeviceCandidatesResponseDecoding.presentation(data).candidates.first?.connectionChoice
+    }
+    let use = try #require(try choice("127.0.0.1:55555"))
+    #expect(try choice("usb-board") != nil)
+    #expect(try choice("usb-board", state: "Unauthorized") == nil)
+    #expect(try choice("usb-board", state: "Offline") == nil)
+    #expect(try choice("usb-board", health: "stale") == nil)
+    #expect(try choice("usb-board", generation: "027") == nil)
+    func receipt(_ obs: String, generation: String = "27") throws -> Data {
+      try JSONSerialization.data(withJSONObject: [
+        "ok": true,
+        "result": [
+          "outcome": "adopted", "targetId": "TGT-0123456789ab", "bindingRevision": 1,
+          "observationId": obs, "snapshotGeneration": generation,
+        ],
+      ])
+    }
+    #expect(use.matchesReceipt(try receipt(id)))
+    #expect(!use.matchesReceipt(try receipt(id, generation: "28")))
+    #expect(!use.matchesReceipt(try receipt("obs-\(UUID())")))
+  }
+
   // MARK: - App-facing decode
 
   @Test func decodeReportsIncompleteFactsInsteadOfAnEmptyList() throws {

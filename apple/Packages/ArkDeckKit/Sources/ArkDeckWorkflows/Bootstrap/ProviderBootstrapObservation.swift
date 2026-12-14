@@ -3,7 +3,7 @@ import Foundation
 /// Bootstrap observations use the same typed dispatcher and semantic parser as
 /// Jobs. Only verified summaries become candidates or identity facts. Target
 /// refusals retain bounded parser diagnostics; unrelated tool text stays private.
-package struct ProviderBootstrapObservation: BootstrapObservationPort {
+package struct ProviderBootstrapObservation: BootstrapObservationPort, NetworkBootObserving {
   let provider: HDCObservationProviderAdapter
   let dispatcher: any RuntimeProcessDispatching
   let nowUTC: @Sendable () -> String
@@ -96,6 +96,17 @@ package struct ProviderBootstrapObservation: BootstrapObservationPort {
       !normalized.hasPrefix("[fail]")
     else { return nil }
     return value
+  }
+
+  func observeNetworkBoot(connectKey: String) async throws -> String {
+    let target = try await targetSummary(
+      .observeDevice(connectKey: connectKey), failureMessage: "network device unavailable")
+    guard target["transport"] == "tcp",
+      case .verified(let facts) = try await run(.observeBootContext, connectKey: connectKey),
+      let id = facts["bootId"] else {
+      throw BootstrapError.observationFailed("could not verify network device boot")
+    }
+    return id
   }
 
   package func observeDeviceIdentity(connectKey: String) async throws -> [String: String] {

@@ -1521,6 +1521,44 @@ final class HDCCompatibilityProfileTests: XCTestCase {
       .unsupportedVersion("9.9.9z"))
   }
 
+  func testVerboseSDKLoopbackRowsPreserveTransportStateAndOrder() throws {
+    let key = "127.0.0.1:55555"
+    for version in ["3.2.0d", "3.2.0f"] {
+      for state in ["Connected", "Offline", "Unauthorized"] {
+        let text = "usb-device\t\tUSB\tConnected\tlocalhost\r\n"
+          + "\(key)\t\tTCP\t\(state)\tlocalhost\thdc\n"
+        XCTAssertEqual(
+          HDCObservationSemanticParser.parseTargetList(
+            stdout: Data(text.utf8), profile: profile, toolVersion: version, truncated: false),
+          .parsed(HDCParsedTargetList(targets: [
+            .init(connectKey: "usb-device", transport: "usb", state: "Connected"),
+            .init(connectKey: key, transport: "tcp", state: state),
+          ])))
+      }
+    }
+  }
+
+  func testVerboseSDKLoopbackDoesNotWidenOtherFamilies() throws {
+    let valid = "127.0.0.1:55555\t\tTCP\tConnected\tlocalhost\thdc"
+    for value in [
+      "192.0.2.1:55555", "127.0.0.1:0", "127.0.0.1:65536", "127.0.0.1:01",
+      "localhost:55555", "127.0.0.1:+1", "127.0.0.1:abc",
+    ] {
+      _ = try targetFailure(valid.replacingOccurrences(of: "127.0.0.1:55555", with: value))
+    }
+    for (old, new) in [
+      ("TCP", "USB"), ("TCP", "UART"), ("Connected", "ConnectedX"),
+      ("localhost", "remote"), ("\t\t", "\tx\t"), ("hdc", "other"), ("hdc", "hdc\tmore"),
+    ] {
+      _ = try targetFailure(valid.replacingOccurrences(of: old, with: new))
+    }
+    XCTAssertEqual(HDCObservationSemanticParser.parseTargetList(
+      stdout: Data(valid.utf8), profile: profile, toolVersion: "3.2.0g", truncated: false),
+      .unsupportedVersion("3.2.0g"))
+    XCTAssertEqual(HDCObservationSemanticParser.parseTargetList(
+      stdout: Data(valid.utf8), profile: profile, toolVersion: "3.2.0f", truncated: true), .truncated)
+  }
+
   func testTargetListConsumesRegisteredCRLFMarkerAndOrdinaryRows() throws {
     let probes = try XCTUnwrap(Bundle.module.url(forResource: "Probes", withExtension: nil))
     let vectors = probes.appending(path: "DeviceObservation/1.0.0/vectors")

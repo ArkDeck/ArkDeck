@@ -56,6 +56,8 @@ package struct TargetDeviceObservation: Equatable, Sendable {
   package let observationID: String
   let firstGeneration: UInt64
   package let relation: TargetUSBRelation?
+  var network: NetworkTargetAttachment? = nil
+  package var hasNetworkAttachment: Bool { network != nil }
 
   package var continuity: String { relation == nil ? "generationScoped" : "relationProven" }
 }
@@ -76,6 +78,7 @@ public actor TargetObservationCoordinator {
     let candidates: [BootstrapCandidate]
     let before: [TargetUSBRelation]
     let after: [TargetUSBRelation]
+    let network: [String: NetworkTargetAttachment]
   }
 
   private let observation: any BootstrapObservationPort
@@ -109,10 +112,15 @@ public actor TargetObservationCoordinator {
     } else {
       let observation = observation
       let usbRelations = usbRelations
+      let targetStore = targetStore
       let task = Task {
+        let network = targetStore.networkAttachments()
         let before = try usbRelations()
         let candidates = try await observation.listCandidates()
-        return Reading(candidates: candidates, before: before, after: try usbRelations())
+        let after = targetStore.networkAttachments()
+        return Reading(
+          candidates: candidates, before: before, after: try usbRelations(),
+          network: network.filter { after[$0.key] == $0.value })
       }
       flight = (UUID(), task)
       inFlight = flight
@@ -132,6 +140,7 @@ public actor TargetObservationCoordinator {
     } catch {
       if inFlight?.id == flight.id {
         inFlight = nil
+        targetStore.invalidateConnections()
         // A failed observation breaks proof of continuity. The next refresh
         // must mint new identities; it cannot silently bridge this gap.
         latest = nil
@@ -153,6 +162,33 @@ public actor TargetObservationCoordinator {
     }
     try beforeCommit?()
     let initial = try current(reference, allowNewer: false)
+    if let network = initial.network {
+      guard initial.candidate.isAuthorized, let probe = observation as? any NetworkBootObserving else {
+        throw TargetObservationFailure("admissionDenied", "no authorized network connection")
+      }
+      let key = reference.candidate
+      let version = try await observation.observeToolVersion()
+      let boot = try await probe.observeNetworkBoot(connectKey: key)
+      guard let uuid = UUID(uuidString: boot), uuid.uuidString.lowercased() == boot,
+        boot != "00000000-0000-0000-0000-000000000000" else {
+        throw TargetObservationFailure("factsDrifted", "invalid network boot identity")
+      }
+      _ = try await snapshot()
+      let checked = try current(reference, allowNewer: false)
+      guard checked.network == network, checked.candidate.isAuthorized,
+        try await probe.observeNetworkBoot(connectKey: key) == boot else {
+        throw TargetObservationFailure("factsDrifted", "network device changed during confirmation")
+      }
+      let final = try current(reference, allowNewer: false)
+      guard final.network == network, final.candidate.isAuthorized,
+        targetStore.networkAttachments()[key] == network else {
+        throw TargetObservationFailure("factsDrifted", "network connection expired")
+      }
+      try beforeCommit?()
+      let material = "hdc-network/v1/\(network.connection)/\(boot)/\(reference.observationID)"
+      return try commit(reference, identity: SHA256Hex.string(of: Data(material.utf8)),
+        toolVersion: version, network: network)
+    }
     guard initial.relation != nil else {
       throw TargetObservationFailure(
         initial.candidate.state == "Unauthorized" ? "targetTrustPending" : "admissionDenied",
@@ -192,6 +228,15 @@ public actor TargetObservationCoordinator {
         "factsDrifted", "physical identity changed during adoption readback", reference: reference)
     }
     try beforeCommit?()
+    return try commit(reference,
+      identity: DeviceBootstrapMachine.stableIdentitySHA256(serial: relation.serial),
+      toolVersion: toolVersion)
+  }
+
+  private func commit(
+    _ reference: TargetObservationReference, identity: String, toolVersion: String,
+    network: NetworkTargetAttachment? = nil
+  ) throws -> RuntimeTargetRecord {
     guard let latest else {
       throw TargetObservationFailure(
         "resourceConflict", "the exact observation no longer has a current snapshot",
@@ -200,10 +245,10 @@ public actor TargetObservationCoordinator {
     let activeReferences = references(for: latest)
     let nextGeneration = try generation(after: latest.generation, reference: reference)
     let adopted = try targetStore.adoptObservedCandidate(
-      stableIdentitySHA256: DeviceBootstrapMachine.stableIdentitySHA256(serial: relation.serial),
+      stableIdentitySHA256: identity,
       connectKey: reference.candidate, toolVersion: toolVersion, nowUTC: nowUTC(),
       reference: reference, activeReferences: activeReferences,
-      nextObservationGeneration: nextGeneration)
+      nextObservationGeneration: nextGeneration, network: network)
     let nextReferences = activeReferences.map {
       TargetObservationReference(
         candidate: $0.candidate, observationID: $0.observationID,
@@ -291,7 +336,7 @@ public actor TargetObservationCoordinator {
         $0.observationID == reference.observationID
           && $0.candidate.connectKey == reference.candidate
       }), row.firstGeneration <= reference.generation,
-      !allowNewer || row.relation != nil || latest.generation == reference.generation
+      !allowNewer || row.relation != nil || row.network != nil || latest.generation == reference.generation
     else {
       throw TargetObservationFailure(
         "resourceConflict", "the exact observation no longer belongs to the current snapshot",
@@ -323,14 +368,18 @@ public actor TargetObservationCoordinator {
       let relation =
         counts[candidate.connectKey]?.count == 1 && before.count == 1 && before == after
         ? before.first : nil
+      let network = counts[candidate.connectKey]?.count == 1 && candidate.isAuthorized
+        && candidate.connectKey.contains(":") ? reading.network[candidate.connectKey] : nil
       let previous = latest?.observations.first {
-        relation != nil && $0.relation == relation
-          && $0.candidate.connectKey == candidate.connectKey
+        $0.candidate.connectKey == candidate.connectKey
+          && ((relation != nil && $0.relation == relation)
+            || (network != nil && $0.network == network))
       }
       return TargetDeviceObservation(
         candidate: candidate,
         observationID: previous?.observationID ?? "obs-\(UUID().uuidString.lowercased())",
-        firstGeneration: previous?.firstGeneration ?? next.partialValue, relation: relation)
+        firstGeneration: previous?.firstGeneration ?? next.partialValue, relation: relation,
+        network: network)
     }
     // Unchanged, independently verified facts do not create a new fact
     // generation. A state transition does, while preserving a proved ID.

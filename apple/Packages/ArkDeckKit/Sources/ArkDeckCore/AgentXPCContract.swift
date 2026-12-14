@@ -98,8 +98,8 @@ package enum ArkDeckAgentXPC {
   /// explicit re-check may wait for a new observation, but both paths call
   /// bootstrap reads only — never `advance`, whose single-candidate path
   /// adopts — so listing candidates over this transport cannot create,
-  /// select or change a binding. Adoption itself stays on `target.adopt`,
-  /// which remains refused here.
+  /// select or change a binding. A separate one-shot choice on the same
+  /// connection requires the exact observation and fresh Runtime proof.
   package static let forwardableReadOnlyMethods: Set<String> = [
     "artifact.inspect",
     "artifact.list",

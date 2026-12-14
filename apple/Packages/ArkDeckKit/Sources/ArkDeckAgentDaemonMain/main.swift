@@ -1256,6 +1256,9 @@ let startupTask = Task.detached {
       stateDirectory: resolvedStateDirectory,
       driver: RuntimeJobEngineDebugAttemptDriver(engine: engine),
       nowUTC: utcNow)
+    if resolvedStateDirectory.standardizedFileURL == defaultStateDirectory.standardizedFileURL {
+      targetStore.trackConnections(of: startedHDCServerHost)
+    }
     let bootstrapObservation = ProviderBootstrapObservation(
       provider: hdcProvider, dispatcher: hdcDispatcher, nowUTC: utcNow)
     let bootstrap = DeviceBootstrapMachine(

@@ -3467,7 +3467,7 @@ public struct RuntimeControlPlaneHandler: Sendable {
           throw TargetObservationFailure(
             "recordUnreadable", "candidate display-name projection is incomplete")
         }
-        let target = row.relation == nil ? nil
+        let target = row.relation == nil && !row.hasNetworkAttachment ? nil
           : try targetStore?.candidateTarget(connectKey: row.candidate.connectKey)
         return .object([
           "observationId": .string(row.observationID),
@@ -3524,7 +3524,7 @@ public struct RuntimeControlPlaneHandler: Sendable {
     }
   }
 
-  private static func targetObservationReference(_ fields: [String: JSONValue]?) throws
+  static func targetObservationReference(_ fields: [String: JSONValue]?) throws
     -> TargetObservationReference
   {
     guard let fields,

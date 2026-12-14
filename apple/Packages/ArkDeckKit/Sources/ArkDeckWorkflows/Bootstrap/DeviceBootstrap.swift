@@ -298,6 +298,41 @@ public final class RuntimeTargetStore: @unchecked Sendable {
   private let queue = DispatchQueue(label: "arkdeck.target-store")
   private let routeObservationNow: @Sendable () -> Date
   private let routeObservationFreshnessSeconds: TimeInterval = 5
+  // A TCP selection expires with the observed connection. Its immutable
+  // target and all earlier Jobs stay in the store for historical reads.
+  private var connectionProbe: (@Sendable () -> [String: NetworkTargetAttachment])?
+  private var selectedConnections: [String: (attachment: NetworkTargetAttachment, identity: String)] = [:]
+
+  package func trackConnections(of host: HeadlessHDCServerHost?) {
+    installConnectionProbe { [weak host] in host?.networkAttachments() ?? [:] }
+  }
+
+  func installConnectionProbe(_ probe: @escaping @Sendable () -> [String: NetworkTargetAttachment]) {
+    queue.sync {
+      selectedConnections.removeAll()
+      connectionProbe = probe
+    }
+  }
+
+  func networkAttachments() -> [String: NetworkTargetAttachment] {
+    queue.sync { connectionProbe?() ?? [:] }
+  }
+
+  func invalidateConnections() {
+    queue.sync { selectedConnections.removeAll() }
+  }
+
+  private func isCurrentNetworkTarget(_ target: RuntimeTargetRecord) -> Bool {
+    guard connectionProbe != nil, target.connectKey.contains(":") else { return true }
+    guard let selected = selectedConnections[target.connectKey],
+      selected.identity == target.stablePhysicalIdentitySHA256 else { return false }
+    guard connectionProbe?()[target.connectKey] == selected.attachment else {
+      selectedConnections.removeValue(forKey: target.connectKey)
+      return false
+    }
+    return true
+  }
+
   private var liveHDCCandidateObservation: LiveHDCCandidateObservation?
 
   public init(
@@ -336,6 +371,13 @@ public final class RuntimeTargetStore: @unchecked Sendable {
   /// stops producing fresh observations.
   package func recordLiveHDCCandidates(_ candidates: [BootstrapCandidate]) {
     queue.sync {
+      if !selectedConnections.isEmpty {
+        let live = connectionProbe?() ?? [:]
+        selectedConnections = selectedConnections.filter { key, selection in
+          let matches = candidates.filter { $0.connectKey == key }
+          return matches.count == 1 && matches[0].isAuthorized && live[key] == selection.attachment
+        }
+      }
       liveHDCCandidateObservation = LiveHDCCandidateObservation(
         candidates: candidates, observedAt: routeObservationNow())
     }
@@ -445,7 +487,7 @@ public final class RuntimeTargetStore: @unchecked Sendable {
   private func activeTargets() throws -> [RuntimeTargetRecord] {
     let document = try load()
     let aliases = Set((document.aliasResolutions ?? []).map(\.aliasTargetID))
-    return document.targets.filter { !aliases.contains($0.targetID) }
+    return document.targets.filter { !aliases.contains($0.targetID) && isCurrentNetworkTarget($0) }
   }
 
   /// Resolves one currently observed address only through a durable alias
@@ -460,7 +502,11 @@ public final class RuntimeTargetStore: @unchecked Sendable {
   private func candidateTarget(
     connectKey: String, document: TargetStoreDocument
   ) throws -> RuntimeTargetRecord? {
-    let matches = document.targets.filter { $0.connectKey == connectKey }
+    // Keep historical records for old jobs. A reused TCP port names a new
+    // target only after explicit adoption of the current connection.
+    let matches = document.targets.filter {
+      $0.connectKey == connectKey && isCurrentNetworkTarget($0)
+    }
     guard matches.count <= 1 else {
       throw BootstrapError.storeFailure("candidate connect key has ambiguous target owners")
     }
@@ -540,6 +586,9 @@ public final class RuntimeTargetStore: @unchecked Sendable {
         }
       } else {
         connectKey = target.connectKey
+      }
+      guard isCurrentNetworkTarget(target) else {
+        throw BootstrapError.storeFailure("Network connection changed. Confirm the current device again.")
       }
       return RuntimeTargetHDCRoute(
         targetID: target.targetID, bindingRevision: target.bindingRevision,
@@ -747,13 +796,20 @@ public final class RuntimeTargetStore: @unchecked Sendable {
     nowUTC: String,
     reference: TargetObservationReference,
     activeReferences: [TargetObservationReference],
-    nextObservationGeneration: UInt64
+    nextObservationGeneration: UInt64,
+    network: NetworkTargetAttachment? = nil
   ) throws -> (record: RuntimeTargetRecord, created: Bool) {
     try queue.sync {
       var document = try load()
       let result = try materializeAdoption(
         stableIdentitySHA256: stableIdentitySHA256, connectKey: connectKey,
         toolVersion: toolVersion, nowUTC: nowUTC, document: &document)
+      if let network {
+        guard result.record.stablePhysicalIdentitySHA256 == stableIdentitySHA256,
+          result.record.connectKey == connectKey, connectionProbe?()[connectKey] == network else {
+          throw TargetObservationFailure("factsDrifted", "TCP connection changed before commit")
+        }
+      }
       // The target display record is staged while it is still invisible for a
       // newly created binding. This queue also guards target reads, so no
       // in-process observer can see a target without its migrated name.
@@ -762,6 +818,9 @@ public final class RuntimeTargetStore: @unchecked Sendable {
       try displayNames.finishCandidateAdoption(
         reference, activeReferences: activeReferences,
         nextGeneration: nextObservationGeneration)
+      if let network {
+        selectedConnections[connectKey] = (network, stableIdentitySHA256)
+      }
       return result
     }
   }

@@ -599,7 +599,7 @@ final class DeviceCandidatesContractTests: XCTestCase {
         path: "apple/Packages/ArkDeckKit/Sources/ArkDeckAgentDaemon/AgentDaemon.swift"),
       encoding: .utf8)
     let start = try XCTUnwrap(daemon.range(of: "private func targetObservationRequest("))
-    let end = try XCTUnwrap(daemon.range(of: "private static func targetObservationReference", range: start.lowerBound..<daemon.endIndex))
+    let end = try XCTUnwrap(daemon.range(of: "static func targetObservationReference(", range: start.lowerBound..<daemon.endIndex))
     let projection = String(daemon[start.lowerBound..<end.lowerBound])
     XCTAssertTrue(projection.contains("async let observationRead"))
     XCTAssertTrue(projection.contains("async let informationRead"))

@@ -5,8 +5,8 @@
 // adopted targets. The projection is fed by the daemon's `device.observations`
 // method, which reads via the bootstrap's observation path and never
 // touches `advance` — so nothing reachable from this facade can create,
-// select or change a binding. Adoption stays a CLI act (`target.adopt` is
-// refused by the App transport's allowlist).
+// select or change a binding during discovery. An explicit confirmation
+// uses the separate DeviceConnectionChoice action.
 
 import ArkDeckCore
 import Foundation
@@ -67,6 +67,7 @@ public struct DeviceCandidatePresentation: Sendable, Equatable, Identifiable {
   public let stateObservedAtUTC: String?
   public let stateObservationHealth: StateObservationHealth
   public let adoptedTargetID: String?
+  public internal(set) var connectionChoice: DeviceConnectionChoice?
   public let bindingRevision: Int?
   public let deviceInformation: DeviceInformationPresentation?
   public let observedFacts: DeviceObservedFactsPresentation?
@@ -319,17 +320,21 @@ enum DeviceCandidatesResponseDecoding {
       } else {
         observedFacts = nil
       }
-      candidates.append(
-        DeviceCandidatePresentation(
-          connectKey: connectKey,
-          state: state,
-          adoptedTargetID: targetID,
-          bindingRevision: (row["bindingRevision"] as? NSNumber)?.intValue,
-          deviceInformation: deviceInformation,
-          observedFacts: observedFacts,
-          stateObservedAtUTC: observedAt,
-          stateObservationHealth: DeviceCandidatePresentation.StateObservationHealth(
-            rawValue: health) ?? .stale))
+      var candidate = DeviceCandidatePresentation(
+        connectKey: connectKey,
+        state: state,
+        adoptedTargetID: targetID,
+        bindingRevision: (row["bindingRevision"] as? NSNumber)?.intValue,
+        deviceInformation: deviceInformation,
+        observedFacts: observedFacts,
+        stateObservedAtUTC: observedAt,
+        stateObservationHealth: DeviceCandidatePresentation.StateObservationHealth(
+          rawValue: health) ?? .stale)
+      if row["adoptedTargetId"] is NSNull {
+        candidate.connectionChoice = DeviceConnectionChoice(candidate: candidate,
+          observationID: row["observationId"] as? String, generation: generation)
+      }
+      candidates.append(candidate)
     }
     // Multiple live transport faces may name one adopted target. Keep its
     // strongest observed state, without using this display choice for adoption.

@@ -989,6 +989,22 @@
         }
       }
     },
+    "device.action.use": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This Device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此设备"
+          }
+        }
+      }
+    },
     "device.action.recheck": {
       "localizations": {
         "en": {
@@ -1042,13 +1058,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adoption (durable binding) is performed from the CLI: arkdeck device adopt. This App does not submit adoption."
+            "value": "Re-check the device to obtain a current connection."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "接管（建立持久绑定）由 CLI 执行：arkdeck device adopt。本 App 不提交接管操作。"
+            "value": "请重新检测设备以获取当前连接。"
+          }
+        }
+      }
+    },
+    "device.detail.confirmFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not verify this connection. Check the device and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能核实当前连接，请检查设备后重试。"
           }
         }
       }
