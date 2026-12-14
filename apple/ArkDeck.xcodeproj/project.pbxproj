@@ -203,8 +203,8 @@
 		C20000000000000000000031 /* Embed Trace Streamer Helper */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 6;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
 			files = (
 				C20000000000000000000007 /* trace_streamer in Embed Trace Streamer Helper */,
 			);
@@ -639,7 +639,7 @@
 			files = ();
 			inputFileListPaths = ();
 			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/trace_streamer",
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/trace_streamer",
 				"$(SRCROOT)/Packages/ArkDeckKit/ThirdParty/TraceStreamer/macx/manifest.json",
 				"$(SRCROOT)/Packages/ArkDeckKit/Resources/ArkTraceCLIResources/LICENSE",
 				"$(SRCROOT)/Packages/ArkDeckKit/THIRD_PARTY_NOTICES.md",
@@ -670,7 +670,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\nsource_manifest=\"${SRCROOT}/Packages/ArkDeckKit/ThirdParty/TraceStreamer/macx/manifest.json\"\nsource_license=\"${SRCROOT}/Packages/ArkDeckKit/Resources/ArkTraceCLIResources/LICENSE\"\nsource_notices=\"${SRCROOT}/Packages/ArkDeckKit/THIRD_PARTY_NOTICES.md\"\nsource_licenses=\"${SRCROOT}/Packages/ArkDeckKit/ThirdParty/TraceStreamer/LICENSES\"\nembedded_binary=\"${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/trace_streamer\"\nif [ ! -x \"${embedded_binary}\" ]; then\n  echo \"error: signed trace_streamer was not embedded by the Copy Files phase\" >&2\n  exit 1\nfi\nresources=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nmanifest_dir=\"${resources}/TraceStreamer\"\nlicense_root=\"${resources}/ArkTrace\"\nlicense_destination=\"${license_root}/Licenses\"\n/bin/rm -rf \"${license_destination}\"\n/bin/mkdir -p \"${manifest_dir}\" \"${license_destination}\"\n/bin/cp -f \"${source_manifest}\" \"${manifest_dir}/manifest.json\"\n/bin/cp -f \"${source_license}\" \"${license_root}/LICENSE\"\n/bin/cp -f \"${source_notices}\" \"${license_root}/THIRD_PARTY_NOTICES.md\"\nfor source_path in \"${source_licenses}\"/*.txt; do\n  filename=\"${source_path##*/}\"\n  /bin/cp -f \"${source_path}\" \"${license_destination}/${filename}\"\ndone\nembedded_sha=$(/usr/bin/shasum -a 256 \"${embedded_binary}\" | /usr/bin/awk '{print $1}')\n/usr/bin/plutil -replace binarySHA256 -string \"${embedded_sha}\" \"${manifest_dir}/manifest.json\"\n/bin/chmod 644 \"${manifest_dir}/manifest.json\" \"${license_root}/LICENSE\" \"${license_root}/THIRD_PARTY_NOTICES.md\" \"${license_destination}\"/*.txt\n";
+			shellScript = "set -eu\nsource_manifest=\"${SRCROOT}/Packages/ArkDeckKit/ThirdParty/TraceStreamer/macx/manifest.json\"\nsource_license=\"${SRCROOT}/Packages/ArkDeckKit/Resources/ArkTraceCLIResources/LICENSE\"\nsource_notices=\"${SRCROOT}/Packages/ArkDeckKit/THIRD_PARTY_NOTICES.md\"\nsource_licenses=\"${SRCROOT}/Packages/ArkDeckKit/ThirdParty/TraceStreamer/LICENSES\"\nembedded_binary=\"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/trace_streamer\"\nif [ ! -x \"${embedded_binary}\" ]; then\n  echo \"error: signed trace_streamer was not embedded by the Copy Files phase\" >&2\n  exit 1\nfi\nresources=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nmanifest_dir=\"${resources}/TraceStreamer\"\nlicense_root=\"${resources}/ArkTrace\"\nlicense_destination=\"${license_root}/Licenses\"\n/bin/rm -rf \"${license_destination}\"\n/bin/mkdir -p \"${manifest_dir}\" \"${license_destination}\"\n/bin/cp -f \"${source_manifest}\" \"${manifest_dir}/manifest.json\"\n/bin/cp -f \"${source_license}\" \"${license_root}/LICENSE\"\n/bin/cp -f \"${source_notices}\" \"${license_root}/THIRD_PARTY_NOTICES.md\"\nfor source_path in \"${source_licenses}\"/*.txt; do\n  filename=\"${source_path##*/}\"\n  /bin/cp -f \"${source_path}\" \"${license_destination}/${filename}\"\ndone\nembedded_sha=$(/usr/bin/shasum -a 256 \"${embedded_binary}\" | /usr/bin/awk '{print $1}')\n/usr/bin/plutil -replace binarySHA256 -string \"${embedded_sha}\" \"${manifest_dir}/manifest.json\"\n/bin/chmod 644 \"${manifest_dir}/manifest.json\" \"${license_root}/LICENSE\" \"${license_root}/THIRD_PARTY_NOTICES.md\" \"${license_destination}\"/*.txt\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

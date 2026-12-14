@@ -63,7 +63,7 @@ public enum ArkDeckTraceConfiguration {
         recentDocumentsKey: recentDocumentsKey,
         signpostSubsystem: signpostSubsystem,
         bundledParser: TraceBundledParserLocation(
-          executableRelativePath: "Contents/MacOS/trace_streamer",
+          executableRelativePath: "Contents/Helpers/trace_streamer",
           manifestRelativePath: "Contents/Resources/TraceStreamer/manifest.json"
         ),
         bundledParserExecutionPolicy: .signedBundleInPlace

@@ -87,7 +87,7 @@ private final class ControllerProbe {
       recentDocumentsKey: "ArkDeck.BootstrapTests." + UUID().uuidString,
       signpostSubsystem: "com.arkdeck.bootstrap-tests",
       bundledParser: TraceBundledParserLocation(
-        executableRelativePath: "Contents/MacOS/trace_streamer",
+        executableRelativePath: "Contents/Helpers/trace_streamer",
         manifestRelativePath: "Contents/Resources/TraceStreamer/manifest.json"))
     return TraceDocumentController(configuration: configuration)
   }

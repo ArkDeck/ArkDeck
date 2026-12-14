@@ -57,8 +57,9 @@ def write_app(app: Path, version: str, build: str) -> None:
         "CFBundleShortVersionString": version,
         "CFBundleVersion": build,
     }))
-    for name in ("ArkDeck", "trace_streamer"):
-        executable = app / "Contents/MacOS" / name
+    (app / "Contents/Helpers").mkdir()
+    for folder, name in (("MacOS", "ArkDeck"), ("Helpers", "trace_streamer")):
+        executable = app / "Contents" / folder / name
         executable.write_bytes(MACH_O + f"fixture App {name}\n".encode())
         executable.chmod(0o755)
 
@@ -487,7 +488,7 @@ class Release(Fixture):
             self.assertLess(self.calls.index(["codesign", "--display", "--verbose=4", path]), app_upload)
         mounted = sorted(path.split("/mount/", 1)[1] for path in displayed if "/mount/" in path)
         self.assertEqual(mounted, sorted([
-            "ArkDeck.app/Contents/MacOS/ArkDeck", "ArkDeck.app/Contents/MacOS/trace_streamer",
+            "ArkDeck.app/Contents/MacOS/ArkDeck", "ArkDeck.app/Contents/Helpers/trace_streamer",
             "ArkDeckCLI.app/Contents/MacOS/arkdeck",
             "ArkDeckCLI.app/Contents/Helpers/ArkDeckAgent.app/Contents/MacOS/arkdeck-agentd",
             "ArkForge.bundle/Contents/MacOS/arkforge", "ArkForge.bundle/Contents/MacOS/arkforged",
@@ -503,7 +504,7 @@ class Release(Fixture):
                 self.env["FIXTURE_FAIL"] = failure
                 result = self.run_script(self.arguments, 1)
                 self.assertIn("ArkDeck.app failed: nested code notarization would reject: "
-                              "ArkDeck.app/Contents/MacOS/trace_streamer " + message, result.stderr)
+                              "ArkDeck.app/Contents/Helpers/trace_streamer " + message, result.stderr)
                 self.assertNotIn("ArkDeck.app/Contents/MacOS/ArkDeck ", result.stderr)
                 # The helper pair, built beside the App, may or may not have
                 # been submitted before the failure stopped it; the App never is.

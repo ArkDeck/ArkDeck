@@ -13,7 +13,7 @@
 | TraceStreamer version | `4.3.7` |
 | Binary architecture | Mach-O `arm64` |
 | Unsigned binary SHA-256 | `0665e04e4abf2c2b60e173f6c666cb91844557c85d45386a03962e56804fa55a` |
-| Source lock | ArkTrace `9172c9525f954ec397e0555d7d03cd4367f3efcf` 的 `ThirdParty/TraceStreamer/source-lock.json` |
+| Source lock | ArkTrace `1d0e02fbe571fe5af6a99b6fe2b3c764fc488400` 的 `third_party/trace-streamer/source-lock.json` |
 | ArkDeck packaging manifest | `apple/Packages/ArkDeckKit/ThirdParty/TraceStreamer/macx/manifest.json` |
 
 ArkTrace 的 `source-lock.json` 同时锁定 13 个源依赖和 GN/Ninja 两个构建工具的 URL、
@@ -39,7 +39,7 @@ trace_streamer <immutable-trace> -e <private-partial-database> -nm
 Parser adapter 始终把 source Trace 拷贝到 session-owned staging。CLI / reviewed helper
 分发使用 `immutableSnapshot` 模式：helper 也复制到私有 staging，并对真正执行的快照计算
 identity。App 使用 `signedBundleInPlace` 模式：只允许
-`ArkDeck.app/Contents/MacOS/trace_streamer` 与同一 App 中固定的 manifest 布局，直接执行
+`ArkDeck.app/Contents/Helpers/trace_streamer` 与同一 App 中固定的 manifest 布局，直接执行
 已签名 helper，避免复制破坏嵌套代码身份；working directory、`TMPDIR`、输入与输出仍全部
 位于 session-owned staging。两种模式都在执行前后复核 helper/manifest identity。
 stdout、stderr 和 sidecar 均有 64 KiB 上限；取消使用 TERM → 500 ms grace → 已知同一
@@ -77,9 +77,9 @@ ArkDeck 不保留 TraceStreamer 构建脚本、source lock 或 patch 副本。�
 固定 ArkTrace revision 中执行：
 
 ```bash
-git -C <ArkTrace-checkout> checkout 9172c9525f954ec397e0555d7d03cd4367f3efcf
-<ArkTrace-checkout>/scripts/verify_trace_streamer_lock.sh
-<ArkTrace-checkout>/scripts/build_trace_streamer.sh
+git -C <ArkTrace-checkout> checkout 1d0e02fbe571fe5af6a99b6fe2b3c764fc488400
+<ArkTrace-checkout>/hack/verify_trace_streamer_lock.sh
+<ArkTrace-checkout>/hack/build_trace_streamer.sh
 ```
 
 ArkDeck `macx/` 目录只是 App 构建输入，不是第二个构建信任根。只有在升级 pinned ArkTrace
@@ -102,8 +102,8 @@ Xcode 使用三段明确 phase 构造嵌套 helper：
    使用 identifier `com.arkdeck.desktop.trace-streamer`、hardened runtime 与
    `apple/ArkDeckApp/TraceStreamerHelper.entitlements` 预签名；entitlements 只能包含
    `com.apple.security.app-sandbox=true` 与 `com.apple.security.inherit=true`；
-2. `Embed Trace Streamer Helper` 是 Executables destination 的 Copy Files phase，并启用
-   `CodeSignOnCopy`，把嵌套代码放入 `Contents/MacOS`；
+2. `Embed Trace Streamer Helper` 使用 Wrapper destination 的 Copy Files phase，并启用
+   `CodeSignOnCopy`，把嵌套代码放入 `Contents/Helpers`；
 3. `Copy Pinned Trace Runtime Resources` 只复制 manifest、MIT license、third-party notices
    与 exact license inventory，最后把 bundle manifest 的 `binarySHA256` 更新为最终已签名
    helper 的 SHA-256。
@@ -111,7 +111,7 @@ Xcode 使用三段明确 phase 构造嵌套 helper：
 最终布局为：
 
 ```text
-ArkDeck.app/Contents/MacOS/trace_streamer
+ArkDeck.app/Contents/Helpers/trace_streamer
 ArkDeck.app/Contents/Resources/TraceStreamer/manifest.json
 ArkDeck.app/Contents/Resources/ArkTrace/LICENSE
 ArkDeck.app/Contents/Resources/ArkTrace/THIRD_PARTY_NOTICES.md

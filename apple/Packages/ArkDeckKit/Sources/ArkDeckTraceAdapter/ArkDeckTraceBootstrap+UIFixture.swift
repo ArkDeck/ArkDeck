@@ -17,7 +17,7 @@ extension ArkDeckTraceBootstrap {
         recentDocumentsKey: "ArkDeck.Trace.UIFixture." + identifier,
         signpostSubsystem: "com.arkdeck.desktop.trace.fixture",
         bundledParser: TraceBundledParserLocation(
-          executableRelativePath: "Contents/MacOS/trace_streamer",
+          executableRelativePath: "Contents/Helpers/trace_streamer",
           manifestRelativePath: "Contents/Resources/TraceStreamer/manifest.json"))
     } catch {
       preconditionFailure("invalid empty Trace fixture configuration")
