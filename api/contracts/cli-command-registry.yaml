@@ -627,7 +627,7 @@
         "published": true
         "required": false
         "stability": "standard"
-        "summary": "campaign identity the bundle is bound to"
+        "summary": "override the default DAYU200 campaign or use assessment-only to disable writes"
       - "form": "value"
         "grammar":
           "kind": "opaque"
@@ -16504,7 +16504,7 @@
         "published": true
         "required": false
         "stability": "standard"
-        "summary": "campaign identity the bundle is bound to"
+        "summary": "override the default DAYU200 campaign or use assessment-only to disable writes"
       - "form": "value"
         "grammar":
           "kind": "opaque"
@@ -16677,7 +16677,7 @@
         "published": true
         "required": false
         "stability": "standard"
-        "summary": "campaign identity the bundle is bound to"
+        "summary": "override the default DAYU200 campaign or use assessment-only to disable writes"
       - "form": "value"
         "grammar":
           "kind": "opaque"

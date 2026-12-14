@@ -2714,7 +2714,7 @@ enum CLICommandRegistry {
     CLIOptionSpec(
       name: "--arkforge-campaign",
       form: .value(placeholder: "campaign-id", grammar: .opaque),
-      summary: "campaign identity the bundle is bound to"),
+      summary: "override the default DAYU200 campaign or use assessment-only to disable writes"),
     CLIOptionSpec(
       name: "--sensitive-evidence",
       form: .value(placeholder: "retired", grammar: .opaque),

@@ -163,11 +163,10 @@ package actor ArkForgeLaneHost: RuntimeJobEngine.ArkForgeLane {
   private let makeAssessmentSource: @Sendable (String) throws -> any ArkForgeAssessmentSource
   private let authoritySupport: ArkForgeAuthoritySupport.Configuration
 
-  /// The campaign the lane was composed with, or `nil` while hardware-gated.
-  /// Read from the immutable configuration, so it is nonisolated like
-  /// `toolchainSHA256` and the engine's admission can read it without a hop.
+  /// Only an operator-named campaign can extend the runtime recovery budget.
   package nonisolated var hardwareAcceptanceCampaign: String? {
-    authoritySupport.hardwareCampaign.isEmpty ? nil : authoritySupport.hardwareCampaign
+    let campaign = authoritySupport.hardwareCampaign
+    return campaign.isEmpty || DAYU200Installation.isStandard(campaign) ? nil : campaign
   }
   /// Built from the plan that was actually materialized, not from the job alone.
   ///

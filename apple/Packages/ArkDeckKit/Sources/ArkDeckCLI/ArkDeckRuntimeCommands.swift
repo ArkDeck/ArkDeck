@@ -448,9 +448,9 @@ enum RuntimeCLI {
           do {
             arkForgeLane = try LaunchAgentArkForgeLaneStatus.measuring(
               bundlePath: bundle,
-              // Optional and separate: the bundle installs a lane; this
-              // authorizes one named hardware combination.
-              campaign: options.value("--arkforge-campaign") ?? "")
+              campaign: options.value("--arkforge-campaign").map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines) == "assessment-only" ? "" : $0
+              })
           } catch let refusal as LaunchAgentArkForgeLaneStatus.Refusal {
             throw CLIError(exitCode: EX_USAGE, message: "\(refusal)")
           }

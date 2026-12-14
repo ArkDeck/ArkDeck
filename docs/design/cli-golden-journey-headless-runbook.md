@@ -324,8 +324,8 @@ arkdeck job wait --job <job-id> --output jsonl
 arkdeck job evidence --job <job-id> --output json
 ```
 
-结束 staging 时重跑相同 update，保留显式 `--arkforge-bundle` 并省略
-`--arkforge-campaign`，读回 `campaign: ""`；两项都省略会保留旧值，字符串 `none` 也不是清除值。
+结束 staging 时重跑相同 update，保留显式 `--arkforge-bundle`。恢复只读配置时指定
+`--arkforge-campaign assessment-only`，读回 `campaign: ""`。省略 campaign 会启用默认 DAYU200 刷机；两项都省略会保留旧值，字符串 `none` 也不是清除值。
 
 判据：当前 Job evidence 的 `actualStepKinds` 含 `waitForReconnect`/`probeDevice`/`flashPartition`/`verifyRemoteState`/
 `rebootDevice`/`captureRemoteStdout`；machine readback、`post-flash-facts.json` 与独立
