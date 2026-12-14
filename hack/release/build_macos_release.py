@@ -715,6 +715,21 @@ def source_packages(environment: Mapping[str, str]) -> list[str]:
     return ["-clonedSourcePackagesDirPath", directory]
 
 
+def verify_trace_streamer(app: Path) -> None:
+    """An outer signature can be valid even if export re-signed the parser."""
+    helper = app / "Contents/Helpers/trace_streamer"
+    manifest = app / "Contents/Resources/TraceStreamer/manifest.json"
+    require(helper.is_file() and not helper.is_symlink() and os.access(helper, os.X_OK),
+            f"missing executable TraceStreamer helper in {app}")
+    require(manifest.is_file() and not manifest.is_symlink(), f"missing TraceStreamer manifest in {app}")
+    try:
+        data = json.loads(manifest.read_bytes())
+    except (OSError, ValueError) as error:
+        raise ReleaseError(f"invalid TraceStreamer manifest in {app}: {error}") from error
+    require(isinstance(data, dict) and data.get("binarySHA256") == sha256_file(helper),
+            f"TraceStreamer binarySHA256 mismatch in {app}: verify helper signing order")
+
+
 def build_app(work: Path, environment: Mapping[str, str]) -> Path:
     work = work.resolve()
     archive = work / "ArkDeck.xcarchive"
@@ -815,6 +830,7 @@ def build_release_components(work: Path, checkout: Path, environment: Mapping[st
         # fails here, not at Apple.
         verify_arm64_only(bundle, environment)
         verify_nested_code(bundle, environment)
+        verify_trace_streamer(bundle)
         return bundle, notarize_app(work, bundle, environment, publish)
 
     built = build_components({CLI: helpers, ARKFORGE: arkforge, APP: app})
@@ -933,6 +949,7 @@ def build(mode: str, arguments: argparse.Namespace, environment: Mapping[str, st
             app, cli, arkforge = arguments.app, arguments.helpers / CLI, arguments.arkforge_bundle
             for path, flag in ((app, "--app"), (arguments.helpers, "--helpers"), (arkforge, "--arkforge-bundle")):
                 require(path.is_absolute(), f"{flag} must be an absolute path")
+            verify_trace_streamer(app)
         else:
             app, cli, arkforge, notarization = build_release_components(
                 work, arguments.arkforge_checkout, environment, identity, publish)

@@ -62,6 +62,10 @@ def write_app(app: Path, version: str, build: str) -> None:
         executable = app / "Contents" / folder / name
         executable.write_bytes(MACH_O + f"fixture App {name}\n".encode())
         executable.chmod(0o755)
+    manifest = app / "Contents/Resources/TraceStreamer/manifest.json"
+    manifest.parent.mkdir(parents=True)
+    helper = app / "Contents/Helpers/trace_streamer"
+    manifest.write_text(json.dumps({"binarySHA256": hashlib.sha256(helper.read_bytes()).hexdigest()}))
 
 
 def make_arkforge_bundle(bundle: Path, extra: bool = False) -> None:
@@ -208,6 +212,10 @@ def tool(name: str, arguments: list[str]) -> int:
         if "-exportArchive" in arguments:
             source = Path(option(arguments, "-archivePath")) / "Products/Applications/ArkDeck.app"
             shutil.copytree(source, Path(option(arguments, "-exportPath")) / "ArkDeck.app", symlinks=True)
+            if failure == "parser-resigned":
+                helper = Path(option(arguments, "-exportPath")) / "ArkDeck.app/Contents/Helpers/trace_streamer"
+                with helper.open("ab") as stream:
+                    stream.write(b"re-signed")
             return 0
     elif name == "xcrun":
         if arguments[0] == "notarytool":
@@ -496,6 +504,14 @@ class Release(Fixture):
         # ArkForge was packaged by its own script, with the release identity.
         forged = self.root / "arkforge-package.json"
         self.assertEqual(json.loads(forged.read_text())["identity"], IDENTITY)
+
+    def test_resigned_trace_streamer_with_stale_manifest_stops_before_upload(self):
+        self.env["FIXTURE_FAIL"] = "parser-resigned"
+        result = self.run_script(self.arguments, 1)
+        self.assertIn("TraceStreamer binarySHA256 mismatch", result.stderr)
+        submitted = [Path(call[3]).name for call in self.called("xcrun", "notarytool", "submit")]
+        self.assertNotIn("ArkDeck-notarization.zip", submitted)
+        self.assertEqual(self.called("hdiutil", "create"), [])
 
     def test_nested_code_notarization_would_reject_stops_before_the_app_upload(self):
         for failure, message in NESTED_FAILURES.items():
