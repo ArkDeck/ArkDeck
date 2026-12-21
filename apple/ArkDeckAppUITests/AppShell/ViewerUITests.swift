@@ -130,6 +130,7 @@ final class ViewerUITests: XCTestCase {
       XCTAssertEqual(root.value as? String, unselectedValue, "disclosure must not select its row")
       clickVisibleControl(rootDisclosure, in: app)
       XCTAssertTrue(child.waitForExistenceFast(timeout: 5))
+      XCTAssertEqual(child.value as? String, selectedValue, "expanding must restore the inspected child")
       freshCapture(in: app)
     }
 
