@@ -82,7 +82,6 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
       backing: .buffered,
       defer: false)
-    window.minSize = NSSize(width: 900, height: 600)
     window.toolbarStyle = .unifiedCompact
     window.titleVisibility = .visible
     window.titlebarAppearsTransparent = false
@@ -101,6 +100,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     toolbar.displayMode = .iconOnly
     toolbar.allowsUserCustomization = false
     window.toolbar = toolbar
+    // Installing the compact toolbar changes the frame-to-content insets.
+    // Apply the minimum to the finished window so it remains a frame size.
+    window.minSize = NSSize(width: 900, height: 600)
 
     establishInitialFrame(for: window, requestedSize: Self.requestedFrameSize)
     installObservers()
@@ -194,6 +196,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
       let title = self.shell.currentRefreshTitle
       let identifier = self.shell.currentRefreshAccessibilityIdentifier
       let busy = self.shell.isCurrentWorkspaceRefreshing
+      self.window?.toolbar?.items.first { $0.itemIdentifier == .workspaceRefresh }?.label = title
       self.refreshButton.toolTip = title
       self.refreshButton.setAccessibilityLabel(title)
       self.refreshButton.setAccessibilityIdentifier(identifier)
@@ -280,7 +283,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     case .workspaceRefresh:
       let item = NSToolbarItem(itemIdentifier: itemIdentifier)
       item.view = refreshButton
-      item.label = String(localized: "app.menu.refresh")
+      item.label = shell.currentRefreshTitle
       return item
 
     case .toggleRightInspector:

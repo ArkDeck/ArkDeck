@@ -761,6 +761,13 @@ private final class UIDumpOutlineView: NSOutlineView {
   var onExpandOrFirstChild: (() -> Void)?
   var onMoveToEdge: ((Bool) -> Void)?
 
+  override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
+    let cell = super.frameOfCell(atColumn: column, row: row)
+    guard column == 0, row >= 0, !cell.isEmpty else { return cell }
+    let disclosure = frameOfOutlineCell(atRow: row)
+    return cell.divided(atDistance: max(0, disclosure.maxX - cell.minX), from: .minXEdge).remainder
+  }
+
   override func frameOfOutlineCell(atRow row: Int) -> NSRect {
     let base = super.frameOfOutlineCell(atRow: row)
     guard !base.isEmpty else { return base }

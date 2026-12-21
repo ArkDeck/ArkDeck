@@ -85,7 +85,7 @@ extension AppShellUITests {
         inspectorShow: "Show job inspector",
         inspectorRuntimeFacts: "Runtime facts",
         debugPanels: [
-          "Build Artifact", "Bounded HiLog capture", "HAP package", "Forward / reverse rules",
+          "Build Artifact", "Live viewport", "HAP package", "Forward / reverse rules",
           "Typed Runtime request",
         ],
         viewerEmptyTitle: "No verified capture",
@@ -135,7 +135,7 @@ extension AppShellUITests {
         inspectorShow: "展开 Job 检查器",
         inspectorRuntimeFacts: "Runtime 事实",
         debugPanels: [
-          "编译产物", "有界 HiLog 采集", "HAP 安装包", "Forward / reverse 规则",
+          "编译产物", "实时视图", "HAP 安装包", "Forward / reverse 规则",
           "Typed Runtime 请求",
         ],
         viewerEmptyTitle: "没有已验证的 capture",

@@ -330,17 +330,12 @@ extension AppShellUITests {
     XCTAssertTrue(pauseViewport.exists, file: file, line: line)
     XCTAssertFalse(pauseViewport.isEnabled, file: file, line: line)
 
-    // Viewer keeps its capture scope, its search field and its explicit
-    // "no verified capture" state visible when Runtime has published nothing.
-    // Both pane titles come from the Viewer's strings catalog, so this also
-    // proves the page is localized rather than rendering hardcoded English.
+    // Search belongs to the outline and appears only after a verified capture.
     select("app.navigation.uiDump", in: app)
     XCTAssertTrue(
       element("viewer.target", in: app).waitForExistenceFast(timeout: 10),
       "Viewer must expose its exact-target picker", file: file, line: line)
-    XCTAssertTrue(
-      element("viewer.search", in: app).exists,
-      "Viewer must expose its component search field", file: file, line: line)
+    XCTAssertFalse(element("viewer.search", in: app).exists, file: file, line: line)
     XCTAssertTrue(
       element("viewer.recapture", in: app).exists,
       "Viewer must expose its Recapture action", file: file, line: line)
@@ -423,7 +418,7 @@ extension AppShellUITests {
     assertDisplayed(
       app.staticTexts["history.row.state.job-fixture-0002"],
       equals: history.interruptedRowState)
-    interruptedRow.click()
+    clickHistoryState("job-fixture-0002", in: app)
     XCTAssertTrue(
       app.staticTexts["history.detail.select"].waitForNonExistenceFast(timeout: 5),
       "a selected job replaces the prompt", file: file, line: line)
@@ -471,7 +466,7 @@ extension AppShellUITests {
     let succeededRow = app.cells
       .containing(.staticText, identifier: "history.row.state.job-fixture-0001").firstMatch
     XCTAssertTrue(succeededRow.waitForExistenceFast(timeout: 10), file: file, line: line)
-    succeededRow.click()
+    clickHistoryState("job-fixture-0001", in: app)
     assertDisplayed(app.staticTexts["history.detail.job"], equals: "job-fixture-0001")
     assertTimeline(["queued", "running", "succeeded"], in: app)
     for absent in [
@@ -840,9 +835,7 @@ extension AppShellUITests {
     assertDisplayed(
       app.staticTexts["history.row.state.job-fixture-0002"],
       equals: history.interruptedRowState)
-    let interruptedRow = app.cells
-      .containing(.staticText, identifier: "history.row.state.job-fixture-0002").firstMatch
-    interruptedRow.click()
+    clickHistoryState("job-fixture-0002", in: app)
     assertDisplayed(
       app.staticTexts["history.detail.outcomeUnknown"], equals: history.outcomeUnknown)
     assertDisplayed(

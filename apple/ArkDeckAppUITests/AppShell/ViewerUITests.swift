@@ -108,11 +108,13 @@ final class ViewerUITests: XCTestCase {
       XCTAssertGreaterThanOrEqual(childDisclosure.frame.height, 24)
       let tree = app.descendants(matching: .any)["viewer.tree.scroll"]
       let rootRow = app.descendants(matching: .any)["viewer.tree.row.1"]
-      XCTAssertLessThanOrEqual(rootRow.frame.width, tree.frame.width + 1)
+      XCTAssertTrue(rootRow.frame.contains(root.frame))
+      XCTAssertTrue(tree.frame.contains(rootDisclosure.frame))
+      XCTAssertTrue(tree.frame.contains(childDisclosure.frame))
 
       // Click well beyond the short Stage label. Its padded selection region
       // must be interactive, not just the glyphs inside a plain Button.
-      child.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
+      clickTreeNode("3", in: app, fraction: 0.9)
       let selected = NSPredicate { _, _ in child.value as? String == selectedValue }
       XCTAssertEqual(XCTWaiter.wait(
         for: [XCTNSPredicateExpectation(predicate: selected, object: nil)], timeout: 5), .completed)
@@ -152,7 +154,7 @@ final class ViewerUITests: XCTestCase {
 
     runViewerPhase("Image selection keeps the screenshot range", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("32", in: app).click()
+      clickTreeNode("32", in: app)
       clearSearch(in: app)
 
       let screenshot = app.descendants(matching: .any)["viewer.screenshot.hitTest"]
@@ -178,7 +180,7 @@ final class ViewerUITests: XCTestCase {
     // Linked selection.
     runViewerPhase("Tree selection drives properties and breadcrumb", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("42", in: app).click()
+      clickTreeNode("42", in: app)
 
       // Viewer-04: one node identity behind the row, the header, and the fields.
       XCTAssertTrue(app.staticTexts["Toggle"].waitForExistenceFast(timeout: 5))
@@ -193,7 +195,7 @@ final class ViewerUITests: XCTestCase {
       freshCapture(in: app)
       let root = app.buttons["viewer.tree.node.1"]
       XCTAssertTrue(root.waitForExistenceFast(timeout: 10))
-      root.click()
+      clickTreeNode("1", in: app)
 
       app.typeKey(XCUIKeyboardKey.downArrow.rawValue, modifierFlags: [])
       XCTAssertTrue(
@@ -212,7 +214,7 @@ final class ViewerUITests: XCTestCase {
     // Search (Viewer-06).
     runViewerPhase("Search filters and an empty result keeps the selection", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("42", in: app).click()
+      clickTreeNode("42", in: app)
       clearSearch(in: app)
 
       let search = searchField(in: app)
@@ -260,7 +262,7 @@ final class ViewerUITests: XCTestCase {
 
     runViewerPhase("Properties omit unavailable fields", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("32", in: app).click()
+      clickTreeNode("32", in: app)
       clearSearch(in: app)
 
       XCTAssertFalse(
@@ -274,7 +276,7 @@ final class ViewerUITests: XCTestCase {
     // deliberately keeps the person's inspector tab choice.
     runViewerPhase("Inspector vocabulary stays English", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("42", in: app).click()
+      clickTreeNode("42", in: app)
 
       let tabs = [
         ("properties", "Show Properties"),
@@ -306,7 +308,7 @@ final class ViewerUITests: XCTestCase {
     // has already run.
     runViewerPhase("Raw dump keeps fields the parser does not model", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("40", in: app).click()
+      clickTreeNode("40", in: app)
 
       for tab in ["properties", "layout", "accessibility", "rawDump", "advancedDump"] {
         let button = app.buttons["viewer.inspector.tab.\(tab)"]
@@ -336,7 +338,7 @@ final class ViewerUITests: XCTestCase {
 
     runViewerPhase("Advanced dump uses key colon value rows", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("40", in: app).click()
+      clickTreeNode("40", in: app)
 
       let tab = app.buttons["viewer.inspector.tab.advancedDump"]
       XCTAssertTrue(tab.waitForExistenceFast(timeout: 5), "Advanced Dump tab must be reachable")
@@ -354,7 +356,7 @@ final class ViewerUITests: XCTestCase {
 
     runViewerPhase("Advanced dump search matches fields and values", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("40", in: app).click()
+      clickTreeNode("40", in: app)
 
       let tab = app.buttons["viewer.inspector.tab.advancedDump"]
       XCTAssertTrue(tab.waitForExistenceFast(timeout: 5))
@@ -430,7 +432,7 @@ final class ViewerUITests: XCTestCase {
     // the split divider is the one workspace change Recapture does not undo.
     runViewerPhase("Separator resize keeps the selection", in: app, processID: processID) {
       freshCapture(in: app)
-      revealNode("42", in: app).click()
+      clickTreeNode("42", in: app)
       // The proof of an unmoved selection is its inspectorId on the
       // Properties tab; the dump phases left another tab selected.
       app.buttons["viewer.inspector.tab.properties"].click()
@@ -460,7 +462,7 @@ final class ViewerUITests: XCTestCase {
     let app = launchViewer()
     defer { app.terminate() }
     freshCapture(in: app)
-    revealNode("40", in: app).click()
+    clickTreeNode("40", in: app)
     app.buttons["viewer.inspector.tab.advancedDump"].click()
     let search = app.textFields["viewer.advancedDump.search"]
     XCTAssertTrue(search.waitForExistenceFast(timeout: 5))
@@ -738,9 +740,23 @@ final class ViewerUITests: XCTestCase {
     }
   }
 
-  /// Brings a deep node into the row set through the product's own search,
-  /// then clears the query. Scrolling a LazyVStack is not a reliable way to
-  /// reach a node that has never been realised into the accessibility tree.
+  // The native outline's column spans the widest node. Its center can be
+  // outside the scroll view even when the node's label is fully visible.
+  private func clickTreeNode(_ id: String, in app: XCUIApplication, fraction: CGFloat = 0.5) {
+    let node = revealNode(id, in: app)
+    let tree = app.scrollViews["viewer.tree.scroll"]
+    let visible = node.frame.intersection(tree.frame)
+    guard !visible.isEmpty else {
+      XCTFail("Node #\(id) is outside the outline: \(node.frame), viewport \(tree.frame)")
+      return
+    }
+    let window = app.windows.firstMatch
+    window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+      dx: visible.minX + visible.width * fraction - window.frame.minX,
+      dy: visible.midY - window.frame.minY)).click()
+  }
+
+  /// Search expands ancestors and scrolls matching nodes into view.
   @discardableResult
   private func revealNode(_ id: String, in app: XCUIApplication) -> XCUIElement {
     let row = app.buttons["viewer.tree.node.\(id)"]
