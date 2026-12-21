@@ -29,6 +29,9 @@ final class ViewerUITests: XCTestCase {
   /// phase runs last because moving the separator is the one thing Recapture
   /// does not undo.
   func testViewerContinuousFixtureSession() throws {
+    // Each phase starts from a fresh capture or an explicit selection.
+    // Report independent regressions together in the same test result.
+    continueAfterFailure = true
     let app = launchViewer()
     let processes = NSRunningApplication.runningApplications(
       withBundleIdentifier: "com.arkdeck.desktop")

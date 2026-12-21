@@ -765,7 +765,10 @@ private final class UIDumpOutlineView: NSOutlineView {
     let cell = super.frameOfCell(atColumn: column, row: row)
     guard column == 0, row >= 0, !cell.isEmpty else { return cell }
     let disclosure = frameOfOutlineCell(atRow: row)
-    return cell.divided(atDistance: max(0, disclosure.maxX - cell.minX), from: .minXEdge).remainder
+    guard !disclosure.isEmpty else { return cell }
+    // Keep the button bezel and focus ring clear of the disclosure.
+    let inset = max(0, disclosure.maxX + 4 - cell.minX)
+    return cell.divided(atDistance: inset, from: .minXEdge).remainder
   }
 
   override func frameOfOutlineCell(atRow row: Int) -> NSRect {

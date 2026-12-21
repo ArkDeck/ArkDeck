@@ -246,6 +246,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
       updateOrSettingsButton.setAccessibilityLabel(label)
       updateOrSettingsButton.setAccessibilityIdentifier("app.toolbar.openSettings")
     }
+    window?.toolbar?.items.first { $0.itemIdentifier == .updateOrSettings }?.label =
+      updateOrSettingsButton.toolTip ?? ""
     updateOrSettingsButton.sizeToFit()
   }
 
@@ -301,7 +303,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     case .updateOrSettings:
       let item = NSToolbarItem(itemIdentifier: itemIdentifier)
       item.view = updateOrSettingsButton
-      item.label = String(localized: "app.toolbar.openSettings")
+      item.label = updateOrSettingsButton.toolTip ?? String(localized: "app.toolbar.openSettings")
       return item
 
     default:
