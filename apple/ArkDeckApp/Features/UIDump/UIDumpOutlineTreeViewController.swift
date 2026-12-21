@@ -123,7 +123,7 @@ final class UIDumpOutlineTreeViewController: NSViewController,
 
   override func viewDidLayout() {
     super.viewDidLayout()
-    updateScrollInsetsAndColumnWidth()
+    updateColumnWidth()
   }
 
   func focusSearchField() {
@@ -284,6 +284,7 @@ final class UIDumpOutlineTreeViewController: NSViewController,
     outlineView.setAccessibilityLabel(viewerText("viewer.tree.label"))
 
     scrollView.translatesAutoresizingMaskIntoConstraints = false
+    scrollView.contentView = UIDumpOutlineClipView()
     scrollView.documentView = outlineView
     scrollView.hasVerticalScroller = true
     scrollView.hasHorizontalScroller = true
@@ -371,7 +372,7 @@ final class UIDumpOutlineTreeViewController: NSViewController,
       lastSyncedExpanded = expanded
       lastSyncedHasQuery = hasQuery
       syncExpandedState(expanded: expanded, forceExpandAllForQuery: hasQuery)
-      updateScrollInsetsAndColumnWidth()
+      updateColumnWidth()
     }
 
     // Synchronize selection & deterministic two-axis reveal
@@ -496,25 +497,12 @@ final class UIDumpOutlineTreeViewController: NSViewController,
     let clipSize = scrollView.contentView.bounds.size
     guard clipSize != lastClipSize else { return }
     lastClipSize = clipSize
-    updateScrollInsetsAndColumnWidth()
+    updateColumnWidth()
   }
 
-  private func updateScrollInsetsAndColumnWidth() {
+  private func updateColumnWidth() {
     let clipSize = scrollView.contentView.bounds.size
     guard clipSize.width > 0, clipSize.height > 0 else { return }
-
-    // Allow deterministic centering of even the deepest/bottom-most row (#367)
-    // and widest horizontally-indented row without any SwiftUI spacer hack.
-    let desiredInsets = NSEdgeInsets(
-      top: 0,
-      left: 0,
-      bottom: floor(clipSize.height / 2),
-      right: floor(clipSize.width / 2))
-    if scrollView.contentInsets.bottom != desiredInsets.bottom
-      || scrollView.contentInsets.right != desiredInsets.right
-    {
-      scrollView.contentInsets = desiredInsets
-    }
 
     var widest: CGFloat = clipSize.width
     let rowCount = outlineView.numberOfRows
@@ -718,7 +706,7 @@ final class UIDumpOutlineTreeViewController: NSViewController,
     isSyncingFromModel = true
     model.setNodeExpanded(item.identity, expanded: true, recursive: recursive)
     isSyncingFromModel = false
-    updateScrollInsetsAndColumnWidth()
+    updateColumnWidth()
     refreshRowDisclosureAccessibility(for: item, expanded: true)
   }
 
@@ -730,7 +718,7 @@ final class UIDumpOutlineTreeViewController: NSViewController,
     isSyncingFromModel = true
     model.setNodeExpanded(item.identity, expanded: false, recursive: recursive)
     isSyncingFromModel = false
-    updateScrollInsetsAndColumnWidth()
+    updateColumnWidth()
     refreshRowDisclosureAccessibility(for: item, expanded: false)
   }
 
@@ -752,6 +740,19 @@ private final class UIDumpOutlineItem {
   init(node: ViewerNode) {
     self.identity = node.identity
     self.node = node
+  }
+}
+
+// Extend the scroll range past the final row and column for centered reveals.
+// NSScrollView.contentInsets would mark half the visible outline as obscured
+// to accessibility clients and move the scroll bars over interactive rows.
+private final class UIDumpOutlineClipView: NSClipView {
+  override var documentRect: NSRect {
+    var rect = super.documentRect
+    guard let documentView else { return rect }
+    rect.size.width = max(rect.width, documentView.frame.width + floor(bounds.width / 2))
+    rect.size.height = max(rect.height, documentView.frame.height + floor(bounds.height / 2))
+    return rect
   }
 }
 
@@ -957,8 +958,12 @@ private final class UIDumpOutlineCellView: NSTableCellView {
     let selectedCopy = isSelected
       ? viewerText("viewer.tree.selected")
       : viewerText("viewer.tree.notSelected")
-    selectButton.setAccessibilityValue(selectedCopy)
+    let changed = selectButton.isSelectedRow != isSelected
     selectButton.isSelectedRow = isSelected
+    selectButton.setAccessibilityValue(selectedCopy)
+    if changed {
+      NSAccessibility.post(element: selectButton, notification: .valueChanged)
+    }
 
     iconView.contentTintColor = isSelected ? .white : .secondaryLabelColor
     typeLabel.textColor = isSelected ? .white : .labelColor
