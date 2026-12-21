@@ -135,7 +135,7 @@ final class BootstrapInspectionControlContractTests: XCTestCase {
       }
       return path
     }
-    let temporary = physicalSystemAlias(FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path)
+    let temporary = physicalSystemAlias(TestTemporaryDirectory.url.resolvingSymlinksInPath().path)
     let directory = URL(filePath: path, directoryHint: .isDirectory)
     guard path.hasPrefix("/private/tmp/") || path.hasPrefix(temporary + "/"),
       !path.utf8.contains(0), !path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }),

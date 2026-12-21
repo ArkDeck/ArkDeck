@@ -2768,7 +2768,7 @@ final class RockchipRuntimeCompositionContractTests: XCTestCase {
   }
 
   private func temporaryDirectory() throws -> URL {
-    let url = FileManager.default.temporaryDirectory
+    let url = TestTemporaryDirectory.url
       .appending(
         path:
           "arkdeck-rockchip-runtime-\(UUID().uuidString.lowercased())",

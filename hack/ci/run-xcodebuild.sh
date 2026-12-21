@@ -326,10 +326,61 @@ printf 'ArkDeck Xcode worktree: %s\n' "$repo_root" >&2
 if [ "$configuration" = Release ]; then
   set -- -onlyUsePackageVersionsFromResolvedFile build
 else
-  set -- CODE_SIGNING_ALLOWED=NO \
+  set -- -onlyUsePackageVersionsFromResolvedFile \
+    CODE_SIGNING_ALLOWED=NO \
     SWIFT_OPTIMIZATION_LEVEL=-Onone \
     SWIFT_COMPILATION_MODE=singlefile \
     build-for-testing
+  if [ -f "$source_packages/workspace-state.json" ] && command -v python3 >/dev/null 2>&1; then
+    if python3 - "$source_packages" \
+      "$workspace_path/apple/Packages/ArkDeckKit/Package.resolved" \
+      "$workspace_path/apple/ArkDeck.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" <<'PY'
+import json, os, sys
+
+source_packages, *resolved_paths = sys.argv[1:]
+ws_path = os.path.join(source_packages, "workspace-state.json")
+try:
+    ws = json.load(open(ws_path, encoding="utf-8"))
+except Exception:
+    sys.exit(1)
+
+checked_out = {}
+for dep in ws.get("object", {}).get("dependencies", []):
+    state = dep.get("state") or {}
+    if state.get("name") != "sourceControlCheckout":
+        continue
+    identity = (dep.get("packageRef") or {}).get("identity")
+    rev = (state.get("checkoutState") or {}).get("revision")
+    subpath = dep.get("subpath")
+    if identity and rev and subpath:
+        checked_out[identity.lower()] = (rev, subpath)
+
+found_any_resolved = False
+for path in resolved_paths:
+    if not os.path.isfile(path):
+        continue
+    found_any_resolved = True
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        sys.exit(1)
+    for pin in data.get("pins", []):
+        if pin.get("kind") != "remoteSourceControl":
+            continue
+        identity = (pin.get("identity") or "").lower()
+        rev = (pin.get("state") or {}).get("revision")
+        entry = checked_out.get(identity)
+        if not entry or entry[0] != rev:
+            sys.exit(1)
+        if not os.path.isdir(os.path.join(source_packages, "checkouts", entry[1])):
+            sys.exit(1)
+
+sys.exit(0 if found_any_resolved else 1)
+PY
+    then
+      set -- -skipPackageUpdates "$@"
+    fi
+  fi
 fi
 if [ -n "$build_jobs" ]; then
   set -- -jobs "$build_jobs" "$@"

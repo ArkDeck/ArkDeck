@@ -24,7 +24,7 @@ final class WorkspaceReadOnlyOperationsContractTests: XCTestCase {
   private var provider: WorkspaceOperationsProvider!
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory
+    root = TestTemporaryDirectory.url
       .appending(path: "arkdeck-workspace-readonly", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString.prefix(8).lowercased(), directoryHint: .isDirectory)
     state = root.appending(path: "state", directoryHint: .isDirectory)

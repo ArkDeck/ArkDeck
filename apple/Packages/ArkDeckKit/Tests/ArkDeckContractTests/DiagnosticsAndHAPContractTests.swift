@@ -17,7 +17,7 @@ final class DiagnosticsAndHAPContractTests: XCTestCase {
   private var stateDirectory: URL!
 
   override func setUpWithError() throws {
-    stateDirectory = FileManager.default.temporaryDirectory
+    stateDirectory = TestTemporaryDirectory.url
       .appending(path: "arkdeck-mu4-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
   }
@@ -3426,7 +3426,7 @@ final class DiagnosticsAndHAPContractTests: XCTestCase {
     let handler = RuntimeControlPlaneHandler(
       engine: engine, capabilityStore: capabilities, providerIDs: ["hdc"], nowUTC: { created },
       targetStore: targets, agentExecutions: owner, artifactStore: artifacts)
-    let controlDirectory = FileManager.default.temporaryDirectory
+    let controlDirectory = TestTemporaryDirectory.url
       .appending(path: "hf-\(UUID().uuidString.prefix(8))")
     let server = AgentDaemonServer(stateDirectory: controlDirectory, handler: handler, nowUTC: { created })
     defer { server.stop(); try? FileManager.default.removeItem(at: controlDirectory) }

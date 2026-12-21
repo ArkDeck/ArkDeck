@@ -777,7 +777,7 @@ final class JournalRecoveryContractTests: XCTestCase {
   private let timestamp = "2026-07-16T00:00:00Z"
 
   private func temporaryDirectory() throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(
+    let url = TestTemporaryDirectory.url.appending(
       path: "arkdeck-task-m1-003-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url

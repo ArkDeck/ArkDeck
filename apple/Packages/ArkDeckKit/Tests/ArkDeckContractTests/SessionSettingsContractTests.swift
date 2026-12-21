@@ -1071,7 +1071,7 @@ private func countingController(_ counter: LockedInteger) -> SessionRetentionCon
 }
 
 private func temporaryRoot(_ label: String) throws -> URL {
-  let root = FileManager.default.temporaryDirectory
+  let root = TestTemporaryDirectory.url
     .appending(path: "arkdeck-\(label)-\(UUID().uuidString)", directoryHint: .isDirectory)
   try makeOwnerOnlyDirectory(root)
   return root
@@ -1157,7 +1157,7 @@ private func writeOwnerOnly(
 }
 
 private func makeUnixSocket(at url: URL) throws {
-  let boundURL = FileManager.default.temporaryDirectory
+  let boundURL = TestTemporaryDirectory.url
     .appending(path: "ark-sock-\(UUID().uuidString.prefix(8))")
   defer { _ = Darwin.unlink(boundURL.path) }
   let descriptor = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)

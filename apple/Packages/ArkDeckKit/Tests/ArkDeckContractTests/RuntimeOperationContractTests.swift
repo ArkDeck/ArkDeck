@@ -75,7 +75,7 @@ final class RuntimeOperationContractTests: XCTestCase {
       createdAtUTC: "2026-09-05T00:00:00Z", actualEffect: "readOnly",
       materializedPlanDigest: nil, materializedStableTargetIdentitySHA256: nil,
       materializedBindingRevision: nil)
-    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let directory = TestTemporaryDirectory.url.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     try record.persist(into: directory)

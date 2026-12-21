@@ -28,7 +28,7 @@ final class JobReadResourcesContractTests: XCTestCase {
   private var state: URL { root.appending(path: "engine") }
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory.appending(path: "jr-\(UUID().uuidString.prefix(8))")
+    root = TestTemporaryDirectory.url.appending(path: "jr-\(UUID().uuidString.prefix(8))")
     targets = try RuntimeTargetStore(directoryURL: root.appending(path: "targets"))
     capabilities = try RuntimeCapabilityStore(directoryURL: root.appending(path: "capabilities"))
     artifacts = try RuntimeArtifactStore(rootURL: root.appending(path: "artifacts"), nowUTC: { "2026-08-31T12:00:00Z" })

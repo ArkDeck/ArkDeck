@@ -80,7 +80,7 @@ final class Layer3ConvergenceParityTests: XCTestCase {
   }
 
   func testDiagnosticSessionLiveLifecycleIsIdempotentAndMonotonic() throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-l3-diag-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -254,7 +254,7 @@ final class Layer3ConvergenceParityTests: XCTestCase {
   }
 
   func testRockchipRecommissionLedgerEnforces1800sBudgetAndSingleControlledRetry() throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-l3-recommission-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

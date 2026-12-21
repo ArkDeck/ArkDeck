@@ -13,7 +13,7 @@ final class RuntimeDeviceSessionPublicationContractTests: XCTestCase {
   private var root: URL!
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+    root = TestTemporaryDirectory.url.resolvingSymlinksInPath()
       .appending(path: "device-session-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
   }

@@ -37,7 +37,7 @@ final class ImportLifecycleContractTests: XCTestCase {
   }
 
   override func setUpWithError() throws {
-    guard let temporary = realpath(FileManager.default.temporaryDirectory.path, nil) else {
+    guard let temporary = realpath(TestTemporaryDirectory.url.path, nil) else {
       throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
     defer { free(temporary) }

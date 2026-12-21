@@ -5756,7 +5756,7 @@ extension SessionArtifactStorageContractTests {
   }
 
   fileprivate func temporaryDirectory() throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(
+    let url = TestTemporaryDirectory.url.appending(
       path: "arkdeck-session-storage-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url

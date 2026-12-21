@@ -178,7 +178,7 @@ final class HistoricalBugPropertyTests_CoreAndStorage: XCTestCase {
     let oct = String(format: "%06o\0 ", sum)
     for (i, b) in oct.utf8.enumerated() { header[148 + i] = b }
 
-    let tmpDir = FileManager.default.temporaryDirectory
+    let tmpDir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-tar-\(UUID().uuidString)", directoryHint: .isDirectory)
     try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: tmpDir) }
@@ -575,7 +575,7 @@ final class HistoricalBugPropertyTests_CoreAndStorage: XCTestCase {
 
     // M2 / C2.1b: Incremental append validator must track latestBindingRevision
     // across reconcileOutcome identically to cold replay (rejecting bindingRevision regression)!
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-bisim-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -626,7 +626,7 @@ final class HistoricalBugPropertyTests_CoreAndStorage: XCTestCase {
   // MARK: - BF-STOR-02: JournalEventPages pagination completeness & tampered cursor refusal
 
   func testBF_STOR_02_JournalEventPagesPaginationCompleteness() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-evpages-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -688,7 +688,7 @@ final class HistoricalBugPropertyTests_CoreAndStorage: XCTestCase {
         [.consume, .outcomeUnknown, .reopen, .consume],
       ]
     ) { commands in
-      let dir = FileManager.default.temporaryDirectory
+      let dir = TestTemporaryDirectory.url
         .appending(path: "arkdeck-pbt-cap-\(UUID().uuidString)", directoryHint: .isDirectory)
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
       defer { try? FileManager.default.removeItem(at: dir) }
@@ -814,7 +814,7 @@ final class HistoricalBugPropertyTests_CoreAndStorage: XCTestCase {
   // Covers commits: 3fe7a6b1b (#1747), 70f221702 (#1709), 12f3f2f6e (#1744), C2.5.
 
   func testBF_STOR_04_SQLiteJobRepositoryPaginationTiesAndNulKeySafety() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-sql-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -897,7 +897,7 @@ final class HistoricalBugPropertyTests_CoreAndStorage: XCTestCase {
   // Covers commits: 15697e854 (TASK-M1-009 / AF-008), 3da6e6560 (#1756 umask 077).
 
   func testBF_STOR_06_DurableFilesRejectsSymlinksAndSetsOwnerOnlyMode() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-df-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -930,7 +930,7 @@ final class HistoricalBugPropertyTests_CoreAndStorage: XCTestCase {
   // Covers commits: 16fe9617f (#1780), 188132b24 (#1805), c3a196310 (#1800).
 
   func testBF_STOR_07_SessionSettingsRejectsInvalidRetentionDays() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-settings-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }

@@ -601,7 +601,7 @@ final class CLIMachineContractTests: XCTestCase {
   // MARK: Export and check behaviour
 
   func testExportThenCheckIsCleanAndCheckReportsEveryKindOfDrift() throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: "cli-contracts-\(UUID().uuidString)")
+    let root = TestTemporaryDirectory.url.appending(path: "cli-contracts-\(UUID().uuidString)")
     let contracts = root.appending(path: "contracts")
     let fixtures = root.appending(path: "fixtures")
     defer { try? FileManager.default.removeItem(at: root) }

@@ -209,8 +209,8 @@ package struct SessionStore: Sendable {
     }
     let relativePath = String(lexicalRoot.path.dropFirst(sessionsPrefix.count))
     let expectedResolvedRoot = lexicalSessionsRoot.resolvingSymlinksInPath()
-      .appending(path: relativePath).standardizedFileURL
-    guard lexicalRoot.resolvingSymlinksInPath() == expectedResolvedRoot else {
+      .appending(path: relativePath, directoryHint: .isDirectory).standardizedFileURL
+    guard lexicalRoot.resolvingSymlinksInPath().path == expectedResolvedRoot.path else {
       throw SessionStorageError.invalidRecord("Session root traverses a symbolic link")
     }
     var metadata = stat()

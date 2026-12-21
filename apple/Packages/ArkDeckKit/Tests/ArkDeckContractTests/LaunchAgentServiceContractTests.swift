@@ -18,7 +18,7 @@ final class LaunchAgentServiceContractTests: XCTestCase {
   private var service: LaunchAgentService!
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory
+    root = TestTemporaryDirectory.url
       .appending(path: "arkdeck-launchagent-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

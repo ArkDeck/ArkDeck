@@ -10,12 +10,19 @@ and mounts an unsigned DMG with the real hdiutil when it is available.
 
 from __future__ import annotations
 
+import atexit
 import hashlib
+import io
 import json
 import os
 import plistlib
+import select
 import shutil
+import socket
+import socketserver
+import struct
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -40,9 +47,14 @@ NESTED_FAILURES = {
 }
 
 
-def log_call(name: str, arguments: list[str]) -> None:
-    with open(os.environ["FIXTURE_LOG"], "a") as log:
-        log.write(json.dumps([name, *arguments]) + "\n")
+_LOG_LOCK = threading.Lock()
+
+
+def log_call(name: str, arguments: list[str], env: dict[str, str] | None = None) -> None:
+    environ = os.environ if env is None else env
+    with _LOG_LOCK:
+        with open(environ["FIXTURE_LOG"], "a") as log:
+            log.write(json.dumps([name, *arguments]) + "\n")
 
 
 def option(arguments: list[str], flag: str) -> str:
@@ -92,19 +104,25 @@ def make_arkforge_bundle(bundle: Path, extra: bool = False) -> None:
         (bundle / "Contents/Resources/.DS_Store").write_text("finder\n")
 
 
-def display_signature(path: Path, failure: str, entitlements: bool) -> int:
+def display_signature(
+    path: Path,
+    failure: str,
+    entitlements: bool,
+    out_buf: io.BytesIO,
+    err_buf: io.BytesIO,
+) -> int:
     """`codesign --display` as the real one answers for a Developer ID
     signature; the App's nested trace_streamer is the one a failure spoils."""
     spoiled = failure if path.name == "trace_streamer" and failure in NESTED_FAILURES else ""
     if spoiled == "nested-unsigned":
-        print(f"{path}: code object is not signed at all", file=sys.stderr)
+        err_buf.write(f"{path}: code object is not signed at all\n".encode())
         return 1
     if entitlements:
         granted = {"com.apple.security.app-sandbox": True}
         if spoiled == "nested-get-task-allow":
             granted["com.apple.security.get-task-allow"] = True
-        print(f"Executable={path}", file=sys.stderr)
-        sys.stdout.buffer.write(plistlib.dumps(granted, fmt=plistlib.FMT_XML))
+        err_buf.write(f"Executable={path}\n".encode())
+        out_buf.write(plistlib.dumps(granted, fmt=plistlib.FMT_XML))
         return 0
     adhoc = spoiled == "nested-adhoc"
     flags = "0x2(adhoc)" if adhoc else ("0x0(none)" if spoiled == "nested-no-runtime" else "0x10000(runtime)")
@@ -122,93 +140,158 @@ def display_signature(path: Path, failure: str, entitlements: bool) -> int:
         lines.append("Signed Time=Sep 28, 2026 at 12:00:00" if spoiled == "nested-no-timestamp"
                      else "Timestamp=Sep 28, 2026 at 12:00:00")
         lines.append(f"TeamIdentifier={TEAM}")
-    print("\n".join(lines), file=sys.stderr)
+    err_buf.write(("\n".join(lines) + "\n").encode())
     return 0
 
 
-def rendezvous(state: Path, arrived: str, awaited: str) -> None:
+def _peer_disconnected(cancel_sock: socket.socket | None) -> bool:
+    if cancel_sock is None:
+        return False
+    try:
+        readable, _, _ = select.select([cancel_sock], [], [], 0)
+        return bool(readable)
+    except (OSError, ValueError):
+        return True
+
+
+def _sleep_interruptible(seconds: float, cancel_sock: socket.socket | None) -> bool:
+    """Sleep up to `seconds`, waking early if the peer client disconnected."""
+    if cancel_sock is None:
+        time.sleep(seconds)
+        return False
+    deadline = time.monotonic() + seconds
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        readable, _, _ = select.select([cancel_sock], [], [], min(remaining, 0.25))
+        if readable:
+            return True
+
+
+def rendezvous(
+    state: Path,
+    arrived: str,
+    awaited: str,
+    env: dict[str, str],
+    err_buf: io.BytesIO,
+    cancel_sock: socket.socket | None = None,
+) -> int:
     """With FIXTURE_RENDEZVOUS, the helper build and the App archive each wait
     for the other to have started: run one after the other, they never meet
     and the first one fails after the deadline."""
-    if not os.environ.get("FIXTURE_RENDEZVOUS"):
-        return
+    if not env.get("FIXTURE_RENDEZVOUS"):
+        return 0
     (state / f"{arrived}.started").touch()
     deadline = time.monotonic() + 30
     while not (state / f"{awaited}.started").exists():
         if time.monotonic() > deadline:
-            print(f"fixture rendezvous: {awaited} never started beside {arrived}", file=sys.stderr)
-            sys.exit(70)
-        time.sleep(0.05)
+            err_buf.write(f"fixture rendezvous: {awaited} never started beside {arrived}\n".encode())
+            return 70
+        if _sleep_interruptible(0.05, cancel_sock):
+            return 143
+    return 0
 
 
-def tool(name: str, arguments: list[str]) -> int:
-    log_call(name, arguments)
-    failure = os.environ.get("FIXTURE_FAIL", "")
-    state = Path(os.environ["FIXTURE_STATE"])
+def tool_exec(
+    name: str,
+    arguments: list[str],
+    env: dict[str, str],
+    cwd: str,
+    cancel_sock: socket.socket | None = None,
+) -> tuple[int, bytes, bytes]:
+    out_buf = io.BytesIO()
+    err_buf = io.BytesIO()
+    if _peer_disconnected(cancel_sock):
+        return 143, b"", b""
+    if name == "__package_arkforge__":
+        output = Path(env["ARKFORGE_PACKAGE_OUTPUT"])
+        if not output.parent.exists():
+            return 143, b"", b""
+        make_arkforge_bundle(output)
+        Path(env["FIXTURE_LOG"]).parent.joinpath("arkforge-package.json").write_text(
+            json.dumps({"identity": env["ARKFORGE_CODESIGN_IDENTITY"], "cwd": cwd}))
+        return 0, b"", b""
+
+    log_call(name, arguments, env)
+    failure = env.get("FIXTURE_FAIL", "")
+    state = Path(env["FIXTURE_STATE"])
     if name == "git":
         repository, command = arguments[1], arguments[2:]
-        forge = repository == os.environ.get("FIXTURE_ARKFORGE_CHECKOUT")
+        forge = repository == env.get("FIXTURE_ARKFORGE_CHECKOUT")
         if command == ["rev-parse", "HEAD"]:
-            print(os.environ["FIXTURE_ARKFORGE_HEAD"] if forge else SOURCE_HEAD)
-            return 0
+            out_buf.write((f"{env['FIXTURE_ARKFORGE_HEAD'] if forge else SOURCE_HEAD}\n").encode())
+            return 0, out_buf.getvalue(), err_buf.getvalue()
         if command[0] == "status":
             dirty = failure == ("forge-dirty" if forge else "source-dirty")
-            print(" M changed.swift" if dirty else "", end="")
-            return 0
+            if dirty:
+                out_buf.write(b" M changed.swift")
+            return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "security":
         if arguments[:4] == ["find-identity", "-v", "-p", "codesigning"] and len(arguments) <= 5:
-            print(f'  1) ABCDEF "{IDENTITY}"')
-            return 0
+            out_buf.write(f'  1) ABCDEF "{IDENTITY}"\n'.encode())
+            return 0, out_buf.getvalue(), err_buf.getvalue()
         if arguments == ["list-keychains", "-d", "user"]:
-            for keychain in os.environ.get("FIXTURE_SEARCH_LIST", "").split(":"):
+            for keychain in env.get("FIXTURE_SEARCH_LIST", "").split(":"):
                 if keychain:
-                    print(f'    "{keychain}"')
-            return 0
+                    out_buf.write(f'    "{keychain}"\n'.encode())
+            return 0, out_buf.getvalue(), err_buf.getvalue()
         if arguments[:3] == ["cms", "-D", "-i"]:
-            sys.stdout.buffer.write(Path(arguments[3]).read_bytes())
-            return 0
+            out_buf.write(Path(arguments[3]).read_bytes())
+            return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "swift":
         if arguments[0] == "build" and "--show-bin-path" in arguments:
-            print(os.environ["SWIFT_BIN_ROOT"])
-            return 0
+            out_buf.write(f"{env['SWIFT_BIN_ROOT']}\n".encode())
+            return 0, out_buf.getvalue(), err_buf.getvalue()
         if arguments[0] == "build":
             if "--product" in arguments and option(arguments, "--product") == "arkdeck":
-                rendezvous(state, "swift-build", "xcodebuild-archive")
+                rc = rendezvous(state, "swift-build", "xcodebuild-archive", env, err_buf, cancel_sock)
+                if rc:
+                    return rc, out_buf.getvalue(), err_buf.getvalue()
             if failure == "swift-build":
-                print("error: could not compile `ArkDeckCLI` (product \"arkdeck\")", file=sys.stderr)
-                return 1
-            if os.environ.get("FIXTURE_SLOW_SWIFT"):
-                time.sleep(float(os.environ["FIXTURE_SLOW_SWIFT"]))
-            return 0
+                err_buf.write(b'error: could not compile `ArkDeckCLI` (product "arkdeck")\n')
+                return 1, out_buf.getvalue(), err_buf.getvalue()
+            if env.get("FIXTURE_SLOW_SWIFT"):
+                if _sleep_interruptible(float(env["FIXTURE_SLOW_SWIFT"]), cancel_sock):
+                    return 143, out_buf.getvalue(), err_buf.getvalue()
+            return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "lipo":
         universal = failure == "app-universal" and "/ArkDeck.app/Contents/MacOS/" in arguments[-1]
-        print("x86_64 arm64" if universal else "arm64")
-        return 0
+        out_buf.write(b"x86_64 arm64\n" if universal else b"arm64\n")
+        return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "codesign":
         if "--display" in arguments:
-            return display_signature(Path(arguments[-1]), failure, "--entitlements" in arguments)
+            rc = display_signature(Path(arguments[-1]), failure, "--entitlements" in arguments, out_buf, err_buf)
+            return rc, out_buf.getvalue(), err_buf.getvalue()
         if failure == "dmg-sign" and "--force" in arguments and arguments[-1].endswith(".dmg"):
-            return 1
-        return 0
+            return 1, out_buf.getvalue(), err_buf.getvalue()
+        return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "spctl":
-        return 0
+        return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "ditto":
         if arguments[:2] == ["-c", "-k"]:
-            Path(arguments[-1]).write_text("fixture zip\n")
+            target = Path(arguments[-1])
+            if not target.parent.exists():
+                return 143, b"", b""
+            target.write_text("fixture zip\n")
         else:
             source, destination = arguments[-2], arguments[-1]
+            if not Path(source).exists() or not Path(destination).parent.exists():
+                return 143, b"", b""
             shutil.copytree(source, destination, symlinks=True)
-        return 0
+        return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "xcodebuild":
         if arguments[-1] == "archive":
-            rendezvous(state, "xcodebuild-archive", "swift-build")
+            rc = rendezvous(state, "xcodebuild-archive", "swift-build", env, err_buf, cancel_sock)
+            if rc:
+                return rc, out_buf.getvalue(), err_buf.getvalue()
             if failure == "app-archive":
-                print("error: fixture compile failure\n** ARCHIVE FAILED **")
-                return 65
+                out_buf.write(b"error: fixture compile failure\n** ARCHIVE FAILED **\n")
+                return 65, out_buf.getvalue(), err_buf.getvalue()
             app = Path(option(arguments, "-archivePath")) / "Products/Applications/ArkDeck.app"
-            version = os.environ["FIXTURE_VERSION"]
-            write_app(app, version, os.environ.get("FIXTURE_APP_BUILD", os.environ["FIXTURE_BUILD"]))
-            return 0
+            version = env["FIXTURE_VERSION"]
+            write_app(app, version, env.get("FIXTURE_APP_BUILD", env["FIXTURE_BUILD"]))
+            return 0, out_buf.getvalue(), err_buf.getvalue()
         if "-exportArchive" in arguments:
             source = Path(option(arguments, "-archivePath")) / "Products/Applications/ArkDeck.app"
             shutil.copytree(source, Path(option(arguments, "-exportPath")) / "ArkDeck.app", symlinks=True)
@@ -216,34 +299,34 @@ def tool(name: str, arguments: list[str]) -> int:
                 helper = Path(option(arguments, "-exportPath")) / "ArkDeck.app/Contents/Helpers/trace_streamer"
                 with helper.open("ab") as stream:
                     stream.write(b"re-signed")
-            return 0
+            return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "xcrun":
         if arguments[0] == "notarytool":
             if arguments[1] == "history":
-                print("{}")
-                return 0
+                out_buf.write(b"{}\n")
+                return 0, out_buf.getvalue(), err_buf.getvalue()
             if arguments[1] == "submit":
                 subject = Path(arguments[2]).name
                 status = "Invalid" if failure == "notary-dmg" and subject.endswith(".dmg") else "Accepted"
-                print(json.dumps({"id": f"fixture-{subject}", "status": status}))
-                return 0
+                out_buf.write((json.dumps({"id": f"fixture-{subject}", "status": status}) + "\n").encode())
+                return 0, out_buf.getvalue(), err_buf.getvalue()
             if arguments[1] == "log":
                 Path(arguments[3]).write_text(json.dumps({"jobId": arguments[2]}))
-                return 0
+                return 0, out_buf.getvalue(), err_buf.getvalue()
         if arguments[0] == "stapler":
-            return 0
+            return 0, out_buf.getvalue(), err_buf.getvalue()
     elif name == "hdiutil":
         if arguments[0] == "create":
             busy = state / "hdiutil-busy"
             if failure == "hdiutil-busy-always" or (failure == "hdiutil-busy-once" and not busy.exists()):
                 busy.touch()
-                print("hdiutil: create failed - Resource busy", file=sys.stderr)
-                return 1
+                err_buf.write(b"hdiutil: create failed - Resource busy\n")
+                return 1, out_buf.getvalue(), err_buf.getvalue()
             dmg = Path(arguments[-1])
             key = hashlib.sha256(str(dmg).encode()).hexdigest()
             shutil.copytree(option(arguments, "-srcfolder"), state / key, symlinks=True)
             dmg.write_text(f"fixture dmg {key}\n")
-            return 0
+            return 0, out_buf.getvalue(), err_buf.getvalue()
         if arguments[0] == "attach":
             key = Path(arguments[-1]).read_text().split()[-1]
             mountpoint = option(arguments, "-mountpoint")
@@ -251,22 +334,30 @@ def tool(name: str, arguments: list[str]) -> int:
             reported = os.path.realpath(mountpoint) if failure == "attach-resolved" else mountpoint
             if failure == "attach-elsewhere":
                 reported = "/Volumes/Somewhere Else"
-            sys.stdout.buffer.write(plistlib.dumps({"system-entities": [
+            out_buf.write(plistlib.dumps({"system-entities": [
                 {"dev-entry": "/dev/disk99s1", "mount-point": reported},
             ]}))
-            return 0
+            return 0, out_buf.getvalue(), err_buf.getvalue()
         if arguments[0] in ("detach", "verify"):
-            return 0
+            return 0, out_buf.getvalue(), err_buf.getvalue()
     raise RuntimeError(f"unexpected tool call: {name} {arguments}")
+
+
+def tool(name: str, arguments: list[str]) -> int:
+    rc, stdout_bytes, stderr_bytes = tool_exec(name, arguments, dict(os.environ), os.getcwd())
+    if stdout_bytes:
+        sys.stdout.buffer.write(stdout_bytes)
+        sys.stdout.buffer.flush()
+    if stderr_bytes:
+        sys.stderr.buffer.write(stderr_bytes)
+        sys.stderr.buffer.flush()
+    return rc
 
 
 def package_arkforge() -> int:
     """Stand-in for ArkForge's packaging/macos/package-arkforge.sh."""
-    output = Path(os.environ["ARKFORGE_PACKAGE_OUTPUT"])
-    make_arkforge_bundle(output)
-    Path(os.environ["FIXTURE_LOG"]).parent.joinpath("arkforge-package.json").write_text(
-        json.dumps({"identity": os.environ["ARKFORGE_CODESIGN_IDENTITY"], "cwd": os.getcwd()}))
-    return 0
+    rc, _, _ = tool_exec("__package_arkforge__", [], dict(os.environ), os.getcwd())
+    return rc
 
 
 # Fast-exit before importing unittest, build_macos_release, or reading repo files
@@ -296,6 +387,252 @@ PIN = re.search(
     (REPO / "apple/Packages/ArkDeckKit/Package.swift").read_text(),
 ).group(1)
 VERSIONS = release_version.load()
+
+
+_TOOL_PROXY_C = r"""
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+extern char **environ;
+
+static int write_all(int fd, const void *buf, size_t len) {
+    const unsigned char *p = (const unsigned char *)buf;
+    while (len > 0) {
+        ssize_t n = write(fd, p, len);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        p += (size_t)n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
+
+static int read_all(int fd, void *buf, size_t len) {
+    unsigned char *p = (unsigned char *)buf;
+    while (len > 0) {
+        ssize_t n = read(fd, p, len);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        p += (size_t)n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
+
+static int send_u32(int fd, uint32_t v) {
+    unsigned char b[4] = {
+        (unsigned char)((v >> 24) & 0xff),
+        (unsigned char)((v >> 16) & 0xff),
+        (unsigned char)((v >> 8) & 0xff),
+        (unsigned char)(v & 0xff),
+    };
+    return write_all(fd, b, 4);
+}
+
+static int recv_u32(int fd, uint32_t *out) {
+    unsigned char b[4];
+    if (read_all(fd, b, 4) != 0) return -1;
+    *out = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | (uint32_t)b[3];
+    return 0;
+}
+
+static int send_str(int fd, const char *s) {
+    uint32_t len = (uint32_t)strlen(s);
+    if (send_u32(fd, len) != 0) return -1;
+    return write_all(fd, s, len);
+}
+
+int main(int argc, char **argv) {
+    const char *sock_path = getenv("FIXTURE_PROXY_SOCK");
+    if (!sock_path || !*sock_path) return 97;
+
+    const char *tool = getenv("FIXTURE_PROXY_TOOL");
+    if (!tool || !*tool) {
+        const char *slash = strrchr(argv[0], '/');
+        tool = slash ? slash + 1 : argv[0];
+    }
+
+    char cwd[4096];
+    if (!getcwd(cwd, sizeof(cwd))) cwd[0] = '\0';
+
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return 98;
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (strlen(sock_path) >= sizeof(addr.sun_path)) return 98;
+    strcpy(addr.sun_path, sock_path);
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) return 99;
+
+    if (send_str(fd, tool) != 0) return 100;
+    if (send_str(fd, cwd) != 0) return 100;
+    if (send_u32(fd, (uint32_t)(argc - 1)) != 0) return 100;
+    for (int i = 1; i < argc; i++) {
+        if (send_str(fd, argv[i]) != 0) return 100;
+    }
+    uint32_t envc = 0;
+    for (char **e = environ; e && *e; e++) envc++;
+    if (send_u32(fd, envc) != 0) return 100;
+    for (char **e = environ; e && *e; e++) {
+        if (send_str(fd, *e) != 0) return 100;
+    }
+
+    uint32_t rc = 1, out_len = 0, err_len = 0;
+    if (recv_u32(fd, &rc) != 0 || recv_u32(fd, &out_len) != 0 || recv_u32(fd, &err_len) != 0) {
+        return 101;
+    }
+    if (out_len > 0) {
+        char *buf = (char *)malloc(out_len);
+        if (!buf || read_all(fd, buf, out_len) != 0) return 102;
+        if (write_all(STDOUT_FILENO, buf, out_len) != 0) return 102;
+        free(buf);
+    }
+    if (err_len > 0) {
+        char *buf = (char *)malloc(err_len);
+        if (!buf || read_all(fd, buf, err_len) != 0) return 102;
+        if (write_all(STDERR_FILENO, buf, err_len) != 0) return 102;
+        free(buf);
+    }
+    close(fd);
+    return (int)rc;
+}
+"""
+
+
+class _ToolProxyServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def _recv_exact(conn: socket.socket, n: int) -> bytes:
+    chunks = bytearray()
+    while len(chunks) < n:
+        chunk = conn.recv(n - len(chunks))
+        if not chunk:
+            raise EOFError("short read")
+        chunks.extend(chunk)
+    return bytes(chunks)
+
+
+def _recv_str(conn: socket.socket) -> str:
+    (length,) = struct.unpack("!I", _recv_exact(conn, 4))
+    return _recv_exact(conn, length).decode("utf-8", errors="surrogateescape")
+
+
+_INFLIGHT_COND = threading.Condition()
+_INFLIGHT_BY_LOG: dict[str, int] = {}
+
+
+def _wait_inflight_for_log(log_path: str) -> None:
+    deadline = time.monotonic() + 5.0
+    with _INFLIGHT_COND:
+        while _INFLIGHT_BY_LOG.get(log_path, 0) > 0:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            _INFLIGHT_COND.wait(timeout=remaining)
+
+
+class _ToolProxyHandler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        conn: socket.socket = self.request
+        log_key = ""
+        try:
+            name = _recv_str(conn)
+            cwd = _recv_str(conn)
+            (argc,) = struct.unpack("!I", _recv_exact(conn, 4))
+            arguments = [_recv_str(conn) for _ in range(argc)]
+            (envc,) = struct.unpack("!I", _recv_exact(conn, 4))
+            env: dict[str, str] = {}
+            for _ in range(envc):
+                entry = _recv_str(conn)
+                key, sep, value = entry.partition("=")
+                if sep:
+                    env[key] = value
+            log_key = env.get("FIXTURE_LOG", "")
+            if log_key:
+                with _INFLIGHT_COND:
+                    _INFLIGHT_BY_LOG[log_key] = _INFLIGHT_BY_LOG.get(log_key, 0) + 1
+            rc, stdout_bytes, stderr_bytes = tool_exec(name, arguments, env, cwd, cancel_sock=conn)
+            header = struct.pack("!III", rc & 0xFFFFFFFF, len(stdout_bytes), len(stderr_bytes))
+            conn.sendall(header + stdout_bytes + stderr_bytes)
+        except (BrokenPipeError, ConnectionResetError, EOFError):
+            pass
+        except Exception as exc:  # noqa: BLE001
+            err = f"tool_proxy server error: {exc}\n".encode()
+            try:
+                conn.sendall(struct.pack("!III", 1, 0, len(err)) + err)
+            except OSError:
+                pass
+        finally:
+            if log_key:
+                with _INFLIGHT_COND:
+                    remaining = _INFLIGHT_BY_LOG.get(log_key, 1) - 1
+                    if remaining <= 0:
+                        _INFLIGHT_BY_LOG.pop(log_key, None)
+                    else:
+                        _INFLIGHT_BY_LOG[log_key] = remaining
+                    _INFLIGHT_COND.notify_all()
+
+
+_PROXY_LOCK = threading.Lock()
+_PROXY_STATE: tuple[Path, Path, _ToolProxyServer, tempfile.TemporaryDirectory[str]] | None = None
+_PROXY_FAILED = False
+
+
+def _get_tool_proxy() -> tuple[Path, Path] | None:
+    """Compile a tiny native RPC client once per test run so ~1,300 fake tool
+    calls avoid spawning a fresh Python interpreter (~55ms each on 3-vCPU CI)."""
+    global _PROXY_STATE, _PROXY_FAILED
+    with _PROXY_LOCK:
+        if _PROXY_STATE is not None:
+            return _PROXY_STATE[0], _PROXY_STATE[1]
+        if _PROXY_FAILED:
+            return None
+        cc = shutil.which("cc") or "/usr/bin/cc"
+        if not os.path.isfile(cc) or not os.access(cc, os.X_OK):
+            _PROXY_FAILED = True
+            return None
+        tmp_dir = tempfile.TemporaryDirectory(
+            prefix="ad-tp-", dir="/private/tmp" if DARWIN else None
+        )
+        root = Path(tmp_dir.name)
+        src = root / "proxy.c"
+        binary = root / "proxy"
+        sock = root / "rpc.sock"
+        src.write_text(_TOOL_PROXY_C)
+        res = subprocess.run([cc, "-O2", str(src), "-o", str(binary)], capture_output=True)
+        if res.returncode != 0:
+            tmp_dir.cleanup()
+            _PROXY_FAILED = True
+            return None
+        binary.chmod(0o700)
+        server = _ToolProxyServer(str(sock), _ToolProxyHandler)
+        os.chmod(sock, 0o600)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def _cleanup() -> None:
+            try:
+                server.shutdown()
+                server.server_close()
+            finally:
+                tmp_dir.cleanup()
+
+        atexit.register(_cleanup)
+        _PROXY_STATE = (binary, sock, server, tmp_dir)
+        return binary, sock
 
 
 class Fixture(unittest.TestCase):
@@ -335,11 +672,20 @@ class Fixture(unittest.TestCase):
         self.forge = self.root / "ArkForge checkout"
         packaging = self.forge / "packaging/macos"
         packaging.mkdir(parents=True)
-        (packaging / "package-arkforge.sh").write_text(
-            "#!/bin/bash\nset -eu\nexec " + " ".join(map(shlex.quote, [
-                sys.executable, str(Path(__file__).resolve()), "--package-arkforge",
-            ])) + "\n"
-        )
+        self._proxy = _get_tool_proxy()
+        if self._proxy is not None:
+            proxy_bin, proxy_sock = self._proxy
+            (packaging / "package-arkforge.sh").write_text(
+                "#!/bin/bash\nset -eu\n"
+                f"FIXTURE_PROXY_TOOL=__package_arkforge__ exec {shlex.quote(str(proxy_bin))}\n"
+            )
+        else:
+            (packaging / "package-arkforge.sh").write_text(
+                "#!/bin/bash\nset -eu\nexec " + " ".join(map(shlex.quote, [
+                    sys.executable, str(Path(__file__).resolve()), "--package-arkforge",
+                ])) + "\n"
+            )
+        (packaging / "package-arkforge.sh").chmod(0o700)
         self.env = {
             "PATH": f"{self.bin}:/usr/bin:/bin",
             "TMPDIR": str(self.tmp),
@@ -353,6 +699,8 @@ class Fixture(unittest.TestCase):
             "ARKDECK_CODESIGN_IDENTITY": IDENTITY,
             "ARKDECK_NOTARY_KEYCHAIN_PROFILE": "fixture-notary",
         }
+        if self._proxy is not None:
+            self.env["FIXTURE_PROXY_SOCK"] = str(self._proxy[1])
         for kind in ("cli", "daemon"):
             identifier = "agentd" if kind == "daemon" else kind
             profile = self.root / f"{kind}.provisionprofile"
@@ -364,6 +712,11 @@ class Fixture(unittest.TestCase):
             self.env[f"ARKDECK_{kind.upper()}_PROVISIONING_PROFILE"] = str(profile)
 
     def install_tools(self, names: list[str]) -> None:
+        if self._proxy is not None:
+            proxy_bin, _ = self._proxy
+            for name in names:
+                os.symlink(proxy_bin, self.bin / name)
+            return
         for name in names:
             wrapper = self.bin / name
             wrapper.write_text("#!/bin/sh\nexec " + " ".join(map(shlex.quote, [
@@ -376,6 +729,7 @@ class Fixture(unittest.TestCase):
             [sys.executable, str(SCRIPT), *arguments],
             env=self.env, capture_output=True, text=True, timeout=120,
         )
+        _wait_inflight_for_log(str(self.log))
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         self.assertEqual(list(self.tmp.iterdir()), [], "temporary work roots leaked")
         if expected:

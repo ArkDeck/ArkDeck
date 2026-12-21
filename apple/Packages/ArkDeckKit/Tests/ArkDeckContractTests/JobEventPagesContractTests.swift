@@ -16,7 +16,7 @@ final class JobEventPagesContractTests: XCTestCase {
   private var server: AgentDaemonServer?
 
   override func setUpWithError() throws {
-    directory = FileManager.default.temporaryDirectory.appending(path: "je-\(UUID().uuidString.prefix(8))")
+    directory = TestTemporaryDirectory.url.appending(path: "je-\(UUID().uuidString.prefix(8))")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   }
   override func tearDownWithError() throws {

@@ -230,7 +230,7 @@ final class CLIProcessGoldenContractTests: XCTestCase {
   }
 
   func testACapturePresetRejectsAnotherRecipeBeforeConnecting() throws {
-    let inputs = FileManager.default.temporaryDirectory.appending(
+    let inputs = TestTemporaryDirectory.url.appending(
       path: "arkdeck-wrong-capture-preset-\(UUID().uuidString).json")
     try Data(#"{"traceCategories":["sched"]}"#.utf8).write(to: inputs)
     defer { try? FileManager.default.removeItem(at: inputs) }
