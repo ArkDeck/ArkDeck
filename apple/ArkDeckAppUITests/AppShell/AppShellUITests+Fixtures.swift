@@ -143,9 +143,12 @@ extension AppShellUITests {
       // straight bottom edge, as resizeHistoryWindow does for the right edge.
       let origin = window.coordinate(withNormalizedOffset: .zero)
       let middle = window.frame.width / 2
+      // Drag past the declared minimum to let AppKit clamp the frame.
+      // Releasing exactly at the limit can snap to a nearby edge instead.
+      let targetHeight = size.height == 600 ? size.height - 24 : size.height
       origin.withOffset(CGVector(dx: middle, dy: window.frame.height - 1))
         .click(forDuration: 0.1,
-          thenDragTo: origin.withOffset(CGVector(dx: middle, dy: size.height - 1)))
+          thenDragTo: origin.withOffset(CGVector(dx: middle, dy: targetHeight - 1)))
     }
     XCTAssertEqual(window.frame.width, size.width, accuracy: 2)
     XCTAssertEqual(window.frame.height, size.height, accuracy: 2)

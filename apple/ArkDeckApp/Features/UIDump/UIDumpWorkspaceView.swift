@@ -207,20 +207,34 @@ struct UIDumpInspectorPaneView: View {
   }
 
   private var tabStrip: some View {
-    ScrollView(.horizontal) {
+    ViewThatFits(in: .horizontal) {
       HStack(spacing: 2) {
-        inspectorTabButton(.properties)
-        inspectorTabButton(.layout)
-        inspectorTabButton(.accessibility)
-        inspectorTabButton(.rawDump)
-        inspectorTabButton(.advancedDump)
-        Spacer(minLength: 0)
+        nodeTabs
+        dumpTabs
       }
-      .padding(.horizontal, 6)
+      VStack(alignment: .leading, spacing: 0) {
+        nodeTabs
+        dumpTabs
+      }
     }
-    .scrollIndicators(.hidden)
-    .frame(height: 28)
+    .padding(.horizontal, 6)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .background(Color(nsColor: .windowBackgroundColor))
+  }
+
+  private var nodeTabs: some View {
+    HStack(spacing: 2) {
+      inspectorTabButton(.properties)
+      inspectorTabButton(.layout)
+      inspectorTabButton(.accessibility)
+    }
+  }
+
+  private var dumpTabs: some View {
+    HStack(spacing: 2) {
+      inspectorTabButton(.rawDump)
+      inspectorTabButton(.advancedDump)
+    }
   }
 
   private func inspectorTabButton(_ tab: ViewerInspectorTab) -> some View {

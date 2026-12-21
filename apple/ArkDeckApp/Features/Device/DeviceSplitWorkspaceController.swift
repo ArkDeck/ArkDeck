@@ -513,6 +513,12 @@ private final class DeviceInteractiveSurfaceView: NSView {
 
   required init?(coder: NSCoder) { nil }
 
+  // The image and crosshair are display layers. Send pointer events to
+  // the same surface that handles keyboard input and gesture coordinates.
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    super.hitTest(point) == nil ? nil : self
+  }
+
   override func becomeFirstResponder() -> Bool {
     let ok = super.becomeFirstResponder()
     if ok { onFocusChanged?(true) }
