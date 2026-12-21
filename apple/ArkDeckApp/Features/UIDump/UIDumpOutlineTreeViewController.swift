@@ -261,7 +261,8 @@ final class UIDumpOutlineTreeViewController: NSViewController,
     outlineView.indentationPerLevel = 14
     outlineView.indentationMarkerFollowsCell = true
     outlineView.allowsMultipleSelection = false
-    outlineView.allowsEmptySelection = false
+    // An inspected node can be hidden by a collapsed ancestor.
+    outlineView.allowsEmptySelection = true
     outlineView.autoresizesOutlineColumn = false
     outlineView.columnAutoresizingStyle = .noColumnAutoresizing
     outlineView.style = .plain
@@ -388,6 +389,7 @@ final class UIDumpOutlineTreeViewController: NSViewController,
           revealRowCentered(row: row, item: item)
         }
       } else {
+        outlineView.deselectAll(nil)
         refreshVisibleCellSelectionStates(selectedIdentity: selectedID)
       }
     } else {
@@ -708,6 +710,17 @@ final class UIDumpOutlineTreeViewController: NSViewController,
     isSyncingFromModel = false
     updateColumnWidth()
     refreshRowDisclosureAccessibility(for: item, expanded: true)
+  }
+
+  func outlineViewItemWillCollapse(_ notification: Notification) {
+    // AppKit otherwise selects the parent when removing the selected row.
+    // Clear only the native highlight. The inspector keeps the node identity
+    // and syncFromModel restores its highlight when it becomes visible again.
+    guard let item = notification.userInfo?["NSObject"] as? UIDumpOutlineItem,
+      let selectedID = model.selectedNodeIdentity,
+      model.capture?.ancestors(of: selectedID).contains(item.identity) == true
+    else { return }
+    outlineView.deselectAll(nil)
   }
 
   func outlineViewItemDidCollapse(_ notification: Notification) {
