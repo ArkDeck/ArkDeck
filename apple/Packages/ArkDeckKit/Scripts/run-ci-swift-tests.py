@@ -48,6 +48,16 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_RUN_SWIFTPM = REPO_ROOT / "apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh"
 DEFAULT_SERIAL_CLASSES = ("ViewerScalePerformanceTests",)
 SMALL_TARGET_THRESHOLD = 16
+# Long-running contract tests observed in CI are placed on distinct workers first
+# (LPT scheduling) so two slow tests never serialize on the same worker tail.
+HEAVY_XCTEST_SPECS = (
+    "ArkDeckContractTests.ManualUIFlashBridgeContractTests/testBridgeAOTCompilesBeforeConstructingTheClangBackedXPCInterface",
+    "ArkDeckContractTests.DurableImportContractTests/testInspectionAndReleaseRefusalsCarryTheImportOwnersCodeMessageAndEvidence",
+    "ArkDeckContractTests.ManualUIFlashBridgeContractTests/testAOTCompileRemovesStaleDigestDirectoriesAndNothingElse",
+    "ArkDeckContractTests.AgentDaemonContractTests/testWorkspacePresetAndProjectMutationControlFramesRecordTheirRefusals",
+    "ArkDeckContractTests.APIBaselineGateContractTests/testExternalConsumerBaselineBuildsAgainstThePublishedPublicAPI",
+    "ArkDeckContractTests.ManualUIFlashDriverContractTests/testCandidateProgramCannotNameTargetArchivePlanValueOrSubmit",
+)
 # macOS `/usr/bin/python3` is an `xcrun` shim that injects these variables into
 # its child environment (including CommandLineTools `SDKROOT`), which both
 # mismatches a pinned `DEVELOPER_DIR` and perturbs SwiftPM's `MANIFEST_CACHE`
@@ -224,8 +234,19 @@ def partition_tests(
                 )
         else:
             per_worker: list[list[str]] = [[] for _ in range(workers)]
-            for idx, spec in enumerate(specs):
+            heavy_rank = {spec: idx for idx, spec in enumerate(HEAVY_XCTEST_SPECS)}
+            heavy = sorted(
+                (s for s in specs if s in heavy_rank),
+                key=lambda s: heavy_rank[s],
+            )
+            regular = [s for s in specs if s not in heavy_rank]
+            # Place known heavy tests at index 0 of distinct workers first so
+            # slow tests execute concurrently instead of stacking on one tail.
+            for idx, spec in enumerate(heavy):
                 per_worker[idx % workers].append(spec)
+            offset = len(heavy) % workers
+            for idx, spec in enumerate(regular):
+                per_worker[(offset + idx) % workers].append(spec)
             for wid, wspecs in enumerate(per_worker):
                 if not wspecs:
                     continue
@@ -624,7 +645,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return build_res.returncode
         print(f"run-ci-swift-tests: build finished in {build_seconds:.2f}s", flush=True)
 
-    # Phase 2: Enumerate 100% of XCTest methods from the compiled bundles.
+    # Phase 2 & 3: Enumerate 100% of XCTest methods while concurrently mounting
+    # the ephemeral APFS RAM disk (after build completes so RAM never overlaps
+    # with swiftc).
     list_cmd = [
         "/bin/sh",
         str(run_swiftpm),
@@ -635,120 +658,93 @@ def main(argv: Sequence[str] | None = None) -> int:
         *debug_args,
         "list",
     ]
-    t0 = time.monotonic()
-    list_res = subprocess.run(
-        list_cmd,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        check=False,
-    )
-    list_seconds = time.monotonic() - t0
-    if list_res.returncode != 0:
-        print(list_res.stdout, file=sys.stderr, flush=True)
-        print(list_res.stderr, file=sys.stderr, flush=True)
-        raise RunnerError(f"XCTest enumeration failed (exit {list_res.returncode})")
-
-    discovered = parse_xctest_list(list_res.stdout)
-    worker_queues, serial_batches = partition_tests(
-        discovered,
-        workers=args.workers,
-        serial_classes=serial_classes,
-        max_arg_bytes=args.max_arg_bytes,
-    )
-
-    targets = sorted({target for target, _ in discovered})
-    bundles = {target: locate_xctest_bundle(scratch_path, target) for target in targets}
-    xctest_executable = resolve_xctest_executable(env, args.xctest_executable)
-
-    print(
-        f"run-ci-swift-tests: discovered {len(discovered)} XCTests across {len(targets)} "
-        f"target(s) in {list_seconds:.2f}s "
-        f"(parallel_workers={len(worker_queues)}, serial_batches={len(serial_batches)})",
-        flush=True,
-    )
-
-    # Phase 3: Mount ephemeral APFS RAM disk after build finishes (avoids RAM overlap with swiftc).
-    with EphemeralTestTmpDir(
+    tmp_volume = EphemeralTestTmpDir(
         ramdisk_mb=args.ramdisk_mb,
         require_ramdisk=args.require_ramdisk,
-    ) as tmp_volume:
-        def _handle_signal(signum: int, _frame) -> None:
-            tmp_volume.cleanup()
-            raise SystemExit(128 + signum)
+    )
 
-        prev_int = signal.signal(signal.SIGINT, _handle_signal)
-        prev_term = signal.signal(signal.SIGTERM, _handle_signal)
-        try:
-            assert tmp_volume.path is not None
-            print(
-                f"run-ci-swift-tests: ARKDECK_TEST_TMPDIR={tmp_volume.path} "
-                f"(ramdisk={tmp_volume.using_ramdisk})",
-                flush=True,
+    def _handle_signal(signum: int, _frame) -> None:
+        tmp_volume.cleanup()
+        raise SystemExit(128 + signum)
+
+    prev_int = signal.signal(signal.SIGINT, _handle_signal)
+    prev_term = signal.signal(signal.SIGTERM, _handle_signal)
+    try:
+        t0 = time.monotonic()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as prep_pool:
+            mount_fut = prep_pool.submit(tmp_volume.__enter__)
+            list_fut = prep_pool.submit(
+                subprocess.run,
+                list_cmd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
             )
-            test_env = env.copy()
-            test_env["ARKDECK_SWIFTPM_CACHE_ROOT"] = str(cache_root)
-            test_env["ARKDECK_TEST_TMPDIR"] = str(tmp_volume.path)
-            test_env["CLANG_MODULE_CACHE_PATH"] = str(module_cache)
-            test_env["SWIFTPM_MODULECACHE_OVERRIDE"] = str(module_cache)
-            sdkroot = resolve_sdkroot(env)
-            if sdkroot:
-                test_env["SDKROOT"] = sdkroot
+            list_res = list_fut.result()
+            mount_fut.result()
+        list_seconds = time.monotonic() - t0
+        if list_res.returncode != 0:
+            print(list_res.stdout, file=sys.stderr, flush=True)
+            print(list_res.stderr, file=sys.stderr, flush=True)
+            raise RunnerError(f"XCTest enumeration failed (exit {list_res.returncode})")
 
-            test_cwd = stable_package if stable_package.is_dir() else repo_root
+        discovered = parse_xctest_list(list_res.stdout)
+        worker_queues, serial_batches = partition_tests(
+            discovered,
+            workers=args.workers,
+            serial_classes=serial_classes,
+            max_arg_bytes=args.max_arg_bytes,
+        )
 
-            # Phase 4: Parallel batched XCTest execution.
-            t_par = time.monotonic()
-            parallel_results: list[BatchResult] = []
-            if worker_queues:
-                with concurrent.futures.ThreadPoolExecutor(
-                    max_workers=len(worker_queues)
-                ) as pool:
-                    futures = [
-                        pool.submit(
-                            _run_worker_queue,
-                            queue,
-                            xctest_executable=xctest_executable,
-                            bundles=bundles,
-                            cwd=test_cwd,
-                            env=test_env,
-                        )
-                        for queue in worker_queues
-                    ]
-                    for fut in concurrent.futures.as_completed(futures):
-                        parallel_results.extend(fut.result())
-            parallel_seconds = time.monotonic() - t_par
+        targets = sorted({target for target, _ in discovered})
+        bundles = {target: locate_xctest_bundle(scratch_path, target) for target in targets}
+        xctest_executable = resolve_xctest_executable(env, args.xctest_executable)
 
-            parallel_results.sort(key=lambda r: (r.batch.worker_id, r.batch.target))
-            for res in parallel_results:
-                s = res.summary
-                status = (
-                    f"executed={s.executed}, skipped={s.skipped}, failures={s.failures}"
-                    if s
-                    else "NO-SUMMARY"
-                )
-                print(
-                    f"  worker-{res.batch.worker_id} [{res.batch.target}]: "
-                    f"rc={res.returncode}, {status}, wall={res.duration_seconds:.2f}s",
-                    flush=True,
-                )
+        print(
+            f"run-ci-swift-tests: discovered {len(discovered)} XCTests across {len(targets)} "
+            f"target(s) in {list_seconds:.2f}s "
+            f"(parallel_workers={len(worker_queues)}, serial_batches={len(serial_batches)})",
+            flush=True,
+        )
 
-            # Phase 5: Swift Testing suite. Pass `env` (identical to Phase 1/2)
-            # so SwiftPM's MANIFEST_CACHE environment hash hits without
-            # recompiling Package.swift.
-            st_cmd = [
-                "/bin/sh",
-                str(run_swiftpm),
-                "test",
-                "--skip-build",
-                "--only-use-versions-from-resolved-file",
-                "--disable-xctest",
-                "--enable-swift-testing",
-                *debug_args,
-            ]
+        assert tmp_volume.path is not None
+        print(
+            f"run-ci-swift-tests: ARKDECK_TEST_TMPDIR={tmp_volume.path} "
+            f"(ramdisk={tmp_volume.using_ramdisk})",
+            flush=True,
+        )
+        test_env = env.copy()
+        test_env["ARKDECK_SWIFTPM_CACHE_ROOT"] = str(cache_root)
+        test_env["ARKDECK_TEST_TMPDIR"] = str(tmp_volume.path)
+        test_env["CLANG_MODULE_CACHE_PATH"] = str(module_cache)
+        test_env["SWIFTPM_MODULECACHE_OVERRIDE"] = str(module_cache)
+        sdkroot = resolve_sdkroot(env)
+        if sdkroot:
+            test_env["SDKROOT"] = sdkroot
+
+        test_cwd = stable_package if stable_package.is_dir() else repo_root
+
+        # Phase 4 & 5: Parallel batched XCTest execution + Swift Testing queued
+        # into the same worker pool so Swift Testing automatically takes the
+        # first freed worker slot without adding peak CPU contention or tail
+        # wall time. Pass `env` (identical to Phase 1/2) to Swift Testing so
+        # SwiftPM's MANIFEST_CACHE environment hash hits cleanly.
+        st_cmd = [
+            "/bin/sh",
+            str(run_swiftpm),
+            "test",
+            "--skip-build",
+            "--only-use-versions-from-resolved-file",
+            "--disable-xctest",
+            "--enable-swift-testing",
+            *debug_args,
+        ]
+
+        def _run_swift_testing() -> tuple[subprocess.CompletedProcess[str], float]:
             t_st = time.monotonic()
-            st_res = subprocess.run(
+            proc = subprocess.run(
                 st_cmd,
                 env=env,
                 stdout=subprocess.PIPE,
@@ -756,70 +752,107 @@ def main(argv: Sequence[str] | None = None) -> int:
                 text=True,
                 check=False,
             )
-            st_seconds = time.monotonic() - t_st
-            st_count = parse_swift_testing_count(st_res.stdout)
-            if st_res.returncode != 0 or st_count <= 0:
-                print("\n=== FAILED Swift Testing run ===", file=sys.stderr, flush=True)
-                print(st_res.stdout, file=sys.stderr, flush=True)
-            else:
-                print(
-                    f"  swift-testing: rc=0, executed={st_count}, wall={st_seconds:.2f}s",
-                    flush=True,
-                )
+            return proc, time.monotonic() - t_st
 
-            # Phase 6: Serial timing-sensitive classes (ViewerScalePerformanceTests).
-            t_ser = time.monotonic()
-            serial_results: list[BatchResult] = []
-            for batch in serial_batches:
-                res = _run_batch(
-                    batch,
+        t_par = time.monotonic()
+        parallel_results: list[BatchResult] = []
+        pool_workers = max(1, len(worker_queues))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=pool_workers) as pool:
+            xctest_futures = [
+                pool.submit(
+                    _run_worker_queue,
+                    queue,
                     xctest_executable=xctest_executable,
-                    bundle_path=bundles[batch.target],
+                    bundles=bundles,
                     cwd=test_cwd,
                     env=test_env,
                 )
-                serial_results.append(res)
-                s = res.summary
-                status = (
-                    f"executed={s.executed}, skipped={s.skipped}, failures={s.failures}"
-                    if s
-                    else "NO-SUMMARY"
-                )
-                print(
-                    f"  serial [{batch.target}]: rc={res.returncode}, {status}, "
-                    f"wall={res.duration_seconds:.2f}s",
-                    flush=True,
-                )
-            serial_seconds = time.monotonic() - t_ser
+                for queue in worker_queues
+            ]
+            st_future = pool.submit(_run_swift_testing)
+            for fut in concurrent.futures.as_completed(xctest_futures):
+                parallel_results.extend(fut.result())
+            st_res, st_seconds = st_future.result()
+        parallel_seconds = time.monotonic() - t_par
 
-            all_results = [*parallel_results, *serial_results]
-            executed_xctest, skipped_xctest, executed_st = _build_and_validate_summary(
-                len(discovered), all_results, st_res.returncode, st_count
+        parallel_results.sort(key=lambda r: (r.batch.worker_id, r.batch.target))
+        for res in parallel_results:
+            s = res.summary
+            status = (
+                f"executed={s.executed}, skipped={s.skipped}, failures={s.failures}"
+                if s
+                else "NO-SUMMARY"
             )
-
-            slowest_all = sorted(
-                (item for res in all_results for item in res.slowest_cases),
-                reverse=True,
-            )[:10]
-            if slowest_all:
-                print("run-ci-swift-tests: slowest XCTest cases:", flush=True)
-                for secs, name in slowest_all:
-                    print(f"  {secs:6.2f}s  {name}", flush=True)
-
-            total_seconds = time.monotonic() - overall_start
             print(
-                f"run-ci-swift-tests: PASS total={executed_xctest + executed_st} "
-                f"(xctest={executed_xctest}, skipped={skipped_xctest}, "
-                f"swift_testing={executed_st}) | "
-                f"build={build_seconds:.1f}s list={list_seconds:.1f}s "
-                f"parallel={parallel_seconds:.1f}s swift_testing={st_seconds:.1f}s "
-                f"serial={serial_seconds:.1f}s total={total_seconds:.1f}s",
+                f"  worker-{res.batch.worker_id} [{res.batch.target}]: "
+                f"rc={res.returncode}, {status}, wall={res.duration_seconds:.2f}s",
                 flush=True,
             )
-            return 0
-        finally:
-            signal.signal(signal.SIGINT, prev_int)
-            signal.signal(signal.SIGTERM, prev_term)
+
+        st_count = parse_swift_testing_count(st_res.stdout)
+        if st_res.returncode != 0 or st_count <= 0:
+            print("\n=== FAILED Swift Testing run ===", file=sys.stderr, flush=True)
+            print(st_res.stdout, file=sys.stderr, flush=True)
+        else:
+            print(
+                f"  swift-testing: rc=0, executed={st_count}, wall={st_seconds:.2f}s",
+                flush=True,
+            )
+
+        # Phase 6: Serial timing-sensitive classes (ViewerScalePerformanceTests).
+        t_ser = time.monotonic()
+        serial_results: list[BatchResult] = []
+        for batch in serial_batches:
+            res = _run_batch(
+                batch,
+                xctest_executable=xctest_executable,
+                bundle_path=bundles[batch.target],
+                cwd=test_cwd,
+                env=test_env,
+            )
+            serial_results.append(res)
+            s = res.summary
+            status = (
+                f"executed={s.executed}, skipped={s.skipped}, failures={s.failures}"
+                if s
+                else "NO-SUMMARY"
+            )
+            print(
+                f"  serial [{batch.target}]: rc={res.returncode}, {status}, "
+                f"wall={res.duration_seconds:.2f}s",
+                flush=True,
+            )
+        serial_seconds = time.monotonic() - t_ser
+
+        all_results = [*parallel_results, *serial_results]
+        executed_xctest, skipped_xctest, executed_st = _build_and_validate_summary(
+            len(discovered), all_results, st_res.returncode, st_count
+        )
+
+        slowest_all = sorted(
+            (item for res in all_results for item in res.slowest_cases),
+            reverse=True,
+        )[:10]
+        if slowest_all:
+            print("run-ci-swift-tests: slowest XCTest cases:", flush=True)
+            for secs, name in slowest_all:
+                print(f"  {secs:6.2f}s  {name}", flush=True)
+
+        total_seconds = time.monotonic() - overall_start
+        print(
+            f"run-ci-swift-tests: PASS total={executed_xctest + executed_st} "
+            f"(xctest={executed_xctest}, skipped={skipped_xctest}, "
+            f"swift_testing={executed_st}) | "
+            f"build={build_seconds:.1f}s list={list_seconds:.1f}s "
+            f"parallel={parallel_seconds:.1f}s swift_testing={st_seconds:.1f}s "
+            f"serial={serial_seconds:.1f}s total={total_seconds:.1f}s",
+            flush=True,
+        )
+        return 0
+    finally:
+        tmp_volume.cleanup()
+        signal.signal(signal.SIGINT, prev_int)
+        signal.signal(signal.SIGTERM, prev_term)
 
 
 if __name__ == "__main__":

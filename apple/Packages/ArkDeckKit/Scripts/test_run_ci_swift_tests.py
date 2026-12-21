@@ -105,6 +105,17 @@ class RunCISwiftTestsUnitTests(unittest.TestCase):
         ] + [spec for b in serial_batches for spec in b.specs]
         self.assertEqual(sorted(all_assigned), sorted(s for _, s in discovered))
 
+    def test_partition_spreads_heavy_tests_across_distinct_workers(self) -> None:
+        heavy = list(RUNNER.HEAVY_XCTEST_SPECS[:4])
+        discovered = [("ArkDeckContractTests", s) for s in heavy] + [
+            ("ArkDeckContractTests", f"ArkDeckContractTests.FastSuite/test{i}")
+            for i in range(40)
+        ]
+        worker_queues, _ = RUNNER.partition_tests(discovered, workers=4, serial_classes=())
+        self.assertEqual(len(worker_queues), 4)
+        worker_firsts = [q[0].specs[0] for q in worker_queues]
+        self.assertEqual(worker_firsts, heavy)
+
     def test_partition_chunks_oversized_argument_lists(self) -> None:
         discovered = [
             ("ArkDeckContractTests", f"ArkDeckContractTests.VeryLongClassName/testMethod{i:03d}")
