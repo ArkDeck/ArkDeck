@@ -318,7 +318,7 @@ final class CompleteOverwriteRecoveryContractTests: XCTestCase {
   }
 
   override func setUpWithError() throws {
-    stateDirectory = FileManager.default.temporaryDirectory
+    stateDirectory = TestTemporaryDirectory.url
       .appending(path: "arkdeck-complete-overwrite-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(
@@ -1746,7 +1746,7 @@ final class CompleteOverwriteRecoveryContractTests: XCTestCase {
   }
 
   private func isolatedStateDirectory(_ name: String) throws -> URL {
-    let url = FileManager.default.temporaryDirectory
+    let url = TestTemporaryDirectory.url
       .appending(path: "arkdeck-complete-overwrite-\(name)", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(

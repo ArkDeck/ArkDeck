@@ -94,7 +94,7 @@ final class RuntimeAgentExecutionContractTests: XCTestCase {
   private var server: AgentDaemonServer?
 
   override func setUpWithError() throws {
-    directory = FileManager.default.temporaryDirectory.appending(path: "ae-\(UUID().uuidString.prefix(8))")
+    directory = TestTemporaryDirectory.url.appending(path: "ae-\(UUID().uuidString.prefix(8))")
     clock = Clock()
     port = TargetObservationCoordinatorContractTests.Port()
     targets = try RuntimeTargetStore(directoryURL: directory.appending(path: "targets"))

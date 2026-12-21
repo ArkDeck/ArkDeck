@@ -965,7 +965,7 @@ private final class PeakResidentSetSampler: @unchecked Sendable {
 }
 
 private func makeTemporaryDirectory() throws -> URL {
-  let directory = FileManager.default.temporaryDirectory
+  let directory = TestTemporaryDirectory.url
     .appending(path: "arkdeck-process-contract-\(UUID().uuidString)", directoryHint: .isDirectory)
   try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
   return directory

@@ -185,12 +185,100 @@ class RunXcodebuildTests(unittest.TestCase):
         self.assertIn("COMPILER_INDEX_STORE_ENABLE=NO", arguments)
         self.assertFalse((cache_root / "DerivedData/Index.noindex").exists())
         self.assertIn("CODE_SIGNING_ALLOWED=NO", arguments)
+        self.assertIn("-onlyUsePackageVersionsFromResolvedFile", arguments)
+        self.assertNotIn("-skipPackageUpdates", arguments)
         self.assertNotIn("-jobs", arguments)
         self.assertIn("SWIFT_OPTIMIZATION_LEVEL=-Onone", arguments)
         self.assertIn("SWIFT_COMPILATION_MODE=singlefile", arguments)
         self.assertEqual(arguments[-1], "build-for-testing")
         self.assertIn(f"ArkDeck Xcode cache: {canonical_cache}", result.stderr)
         self.assertTrue((cache_root / "build.lock").is_file())
+
+    def test_debug_skips_package_updates_only_when_resolved_pins_match_checkouts(self) -> None:
+        temporary = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repo = temporary / "repo"
+        script, _ = self.make_runner_repo(repo, "let value = 1\n", 1_700_000_000)
+        resolved = repo / "apple/Packages/ArkDeckKit/Package.resolved"
+        resolved.parent.mkdir(parents=True, exist_ok=True)
+        resolved.write_text(
+            json.dumps(
+                {
+                    "pins": [
+                        {
+                            "identity": "arkforge",
+                            "kind": "remoteSourceControl",
+                            "state": {"revision": "a" * 40},
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        subprocess.run(
+            ["git", "-C", str(repo), "add", "apple/Packages/ArkDeckKit/Package.resolved"],
+            check=True,
+        )
+        cache_root = temporary / "cache"
+        source_packages = cache_root / "SourcePackages"
+        (source_packages / "checkouts/ArkForge").mkdir(parents=True)
+        (source_packages / "workspace-state.json").write_text(
+            json.dumps(
+                {
+                    "object": {
+                        "dependencies": [
+                            {
+                                "packageRef": {
+                                    "identity": "arkforge",
+                                    "kind": "remoteSourceControl",
+                                },
+                                "state": {
+                                    "name": "sourceControlCheckout",
+                                    "checkoutState": {"revision": "a" * 40},
+                                },
+                                "subpath": "ArkForge",
+                            }
+                        ]
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        fake_xc = self.make_fake_xcodebuild(temporary)
+        result = self.invoke(script, cache_root, fake_xc)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        arguments = [
+            line.removeprefix("ARG:")
+            for line in result.stdout.splitlines()
+            if line.startswith("ARG:")
+        ]
+        self.assertIn("-onlyUsePackageVersionsFromResolvedFile", arguments)
+        self.assertIn("-skipPackageUpdates", arguments)
+
+        # Bumping a pin in Package.resolved must omit -skipPackageUpdates so
+        # xcodebuild fetches the new pinned revision instead of failing.
+        resolved.write_text(
+            json.dumps(
+                {
+                    "pins": [
+                        {
+                            "identity": "arkforge",
+                            "kind": "remoteSourceControl",
+                            "state": {"revision": "b" * 40},
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        bumped = self.invoke(script, cache_root, fake_xc)
+        self.assertEqual(bumped.returncode, 0, bumped.stderr)
+        bumped_args = [
+            line.removeprefix("ARG:")
+            for line in bumped.stdout.splitlines()
+            if line.startswith("ARG:")
+        ]
+        self.assertIn("-onlyUsePackageVersionsFromResolvedFile", bumped_args)
+        self.assertNotIn("-skipPackageUpdates", bumped_args)
 
     def test_build_job_limit_survives_lock_reentry_for_both_configurations(self) -> None:
         temporary = Path(self.enterContext(tempfile.TemporaryDirectory()))

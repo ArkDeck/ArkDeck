@@ -27,7 +27,7 @@ final class DurableImportContractTests: XCTestCase {
   private enum FixtureError: Error { case missing, injected }
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory.appending(path: "di-\(UUID().uuidString.prefix(8))")
+    root = TestTemporaryDirectory.url.appending(path: "di-\(UUID().uuidString.prefix(8))")
     artifacts = try RuntimeArtifactStore(rootURL: root.appending(path: "artifacts"), nowUTC: { "2026-09-01T00:00:00Z" })
     targets = try RuntimeTargetStore(directoryURL: root.appending(path: "targets"))
     let key = "150100424a544e4600"

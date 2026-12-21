@@ -15,7 +15,7 @@ final class DebugTemplateOperationContractTests: XCTestCase {
   private var artifactStore: RuntimeArtifactStore!
 
   override func setUpWithError() throws {
-    stateDirectory = FileManager.default.temporaryDirectory
+    stateDirectory = TestTemporaryDirectory.url
       .appending(path: "arkdeck-debug-template-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
   }

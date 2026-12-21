@@ -730,7 +730,7 @@ final class RuntimeOwnedWorkspaceContractTests: XCTestCase {
   private var timestamp: String { Self.fixedTimestamp }
 
   private func temporaryDirectory(_ prefix: String) throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(
+    let url = TestTemporaryDirectory.url.appending(
       path: "arkdeck-runtime-isolation-\(prefix)-\(UUID().uuidString)",
       directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

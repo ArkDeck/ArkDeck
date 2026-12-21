@@ -15,7 +15,7 @@ final class OpenHarmonyLocalSigningContractTests: XCTestCase {
   private var root: URL!
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory.appending(
+    root = TestTemporaryDirectory.url.appending(
       path:
         "arkdeck-local-signing-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

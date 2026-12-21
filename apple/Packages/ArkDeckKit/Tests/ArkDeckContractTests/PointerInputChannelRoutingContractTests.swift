@@ -21,7 +21,7 @@ final class PointerInputChannelRoutingContractTests: XCTestCase {
   private var shellStub: URL!
 
   override func setUpWithError() throws {
-    shellStub = FileManager.default.temporaryDirectory
+    shellStub = TestTemporaryDirectory.url
       .appending(path: "arkdeck-channel-stub-\(UUID().uuidString)")
     try "#!/bin/sh\nexec /bin/sh\n".write(to: shellStub, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes(

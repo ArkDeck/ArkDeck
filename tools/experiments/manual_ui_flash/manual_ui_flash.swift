@@ -255,6 +255,23 @@ private func validateManualUIAOTExecutable(_ url: URL) throws {
   }
 }
 
+private func preferredManualUIAOTModuleCache(default defaultCache: URL) -> URL {
+  if let configured = ProcessInfo.processInfo.environment["CLANG_MODULE_CACHE_PATH"]?
+    .trimmingCharacters(in: .whitespacesAndNewlines),
+    !configured.isEmpty
+  {
+    let candidate = URL(fileURLWithPath: configured, isDirectory: true).standardizedFileURL
+    if let status = try? manualUIFileStatus(candidate),
+      status.st_mode & S_IFMT == S_IFDIR,
+      status.st_uid == geteuid(),
+      status.st_mode & (S_IRWXG | S_IRWXO) == 0
+    {
+      return candidate
+    }
+  }
+  return defaultCache
+}
+
 private func compileManualUIAOT() throws -> URL {
   let paths = try manualUIAOTPaths()
   let root = paths.digestDirectory.deletingLastPathComponent()
@@ -262,23 +279,53 @@ private func compileManualUIAOT() throws -> URL {
   try ensureOwnerPrivateDirectory(paths.digestDirectory)
   try ensureOwnerPrivateDirectory(paths.moduleCache)
 
+  let lockPath = paths.digestDirectory.appendingPathComponent(".compile.lock").path
+  let lockFD = lockPath.withCString { open($0, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600) }
+  guard lockFD >= 0 else {
+    throw DriverFailure.message(
+      "could not open AOT compile lock: \(String(cString: strerror(errno)))")
+  }
+  defer {
+    _ = flock(lockFD, LOCK_UN)
+    _ = close(lockFD)
+  }
+  guard flock(lockFD, LOCK_EX) == 0 else {
+    throw DriverFailure.message(
+      "could not acquire AOT compile lock: \(String(cString: strerror(errno)))")
+  }
+
+  if (try? validateManualUIAOTExecutable(paths.executable)) != nil {
+    removeStaleManualUIAOTDigests(in: root, keeping: paths.digestDirectory)
+    return paths.executable
+  }
+
   let staging = paths.digestDirectory.appendingPathComponent(
     ".manual_ui_flash.\(UUID().uuidString).tmp", isDirectory: false)
   defer { try? FileManager.default.removeItem(at: staging) }
 
+  let moduleCache = preferredManualUIAOTModuleCache(default: paths.moduleCache)
   let errors = Pipe()
   let compiler = Process()
   compiler.executableURL = URL(fileURLWithPath: manualUIAOTCompilerPath)
   compiler.arguments = [
-    "-module-cache-path", paths.moduleCache.path,
+    "-module-cache-path", moduleCache.path,
     paths.source.path,
     "-o", staging.path,
   ]
-  compiler.environment = [
+  var compilerEnvironment = [
     "PATH": "/usr/bin:/bin",
     "LC_ALL": "C",
     "TMPDIR": FileManager.default.temporaryDirectory.path,
   ]
+  for key in ["DEVELOPER_DIR", "SDKROOT"] {
+    if let value = ProcessInfo.processInfo.environment[key]?
+      .trimmingCharacters(in: .whitespacesAndNewlines),
+      !value.isEmpty
+    {
+      compilerEnvironment[key] = value
+    }
+  }
+  compiler.environment = compilerEnvironment
   compiler.standardOutput = FileHandle.nullDevice
   compiler.standardError = errors
   try compiler.run()

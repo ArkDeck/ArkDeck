@@ -442,32 +442,9 @@ def validate_automatic_check_contract(
         "python3 apple/Packages/ArkDeckKit/Scripts/generate-clientkit-models.py --check",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_generate_clientkit_models.py",
         "python3 apple/Packages/ArkDeckKit/Scripts/test_run_swiftpm.py",
-        "        if: matrix.run-release-tests == 'true' && needs.plan.outputs.release == 'true' && needs.plan.outputs.app != 'true'\n"
+        "python3 apple/Packages/ArkDeckKit/Scripts/test_run_ci_swift_tests.py",
+        "        if: needs.plan.outputs.release == 'true' && needs.plan.outputs.app != 'true'\n"
         "        run: python3 hack/release/test_build_macos_release.py\n",
-        "          - shard: a-b\n"
-        "            mode: --skip\n"
-        "            pattern: ArkDeckContractTests\\.[C-Z]\n"
-        "            swift-testing-flag: --enable-swift-testing\n"
-        '            primary: "true"\n'
-        '            run-release-tests: "false"\n'
-        "          - shard: c-d\n"
-        "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[C-D]\n"
-        "            swift-testing-flag: --disable-swift-testing\n"
-        '            primary: "false"\n'
-        '            run-release-tests: "false"\n'
-        "          - shard: e-o\n"
-        "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[E-O]\n"
-        "            swift-testing-flag: --disable-swift-testing\n"
-        '            primary: "false"\n'
-        '            run-release-tests: "false"\n'
-        "          - shard: p-z\n"
-        "            mode: --filter\n"
-        "            pattern: ArkDeckContractTests\\.[P-Z]\n"
-        "            swift-testing-flag: --disable-swift-testing\n"
-        '            primary: "false"\n'
-        '            run-release-tests: "true"\n',
         # The SwiftPM cache is keyed by runner image build: a C compile is
         # invalidated by SDK inputs that differ between image builds, so a
         # cross-image restore recompiles every C unit. Restore order is exact
@@ -494,11 +471,9 @@ def validate_automatic_check_contract(
         "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-"
         "image-${{ steps.runner-image.outputs.version }}-\n"
         "            arkdeck-swiftpm-v2-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-\n",
-        "sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh",
-        "--only-use-versions-from-resolved-file",
-        '"$swift_testing_flag"',
-        "--num-workers 4",
-        '"$mode" "$pattern"',
+        "GIT_LFS_SKIP_SMUDGE=1",
+        "python3 apple/Packages/ArkDeckKit/Scripts/run-ci-swift-tests.py",
+        "--workers 4",
         "        if: >-\n"
         "          success() &&\n"
         "          steps.cache-scope.outputs.can-save == 'true' &&\n"
@@ -566,6 +541,10 @@ def validate_automatic_check_contract(
             raise WorkflowContractError(
                 f"Swift test job missing contract token: {token}"
             )
+    if "    strategy:\n" in swift_tests_job or "      matrix:\n" in swift_tests_job:
+        raise WorkflowContractError(
+            "Swift test job must run as one consolidated job instead of matrix shards"
+        )
     for kind, block in (("swiftpm", swift_tests_job), ("xcode", app_build_job)):
         expected = f'run: python3 hack/ci/cache_scope.py --kind {kind} --github-output "$GITHUB_OUTPUT"'
         if expected not in block or block.index(expected) > block.index("actions/cache/restore@"):
@@ -1195,7 +1174,7 @@ class AgentPrWorkflowContractTests(unittest.TestCase):
                 agent,
                 sdd,
                 swift.replace(
-                    "sh apple/Packages/ArkDeckKit/Scripts/run-swiftpm.sh",
+                    "python3 apple/Packages/ArkDeckKit/Scripts/run-ci-swift-tests.py",
                     "swift --package-path apple/Packages/ArkDeckKit",
                 ),
             ),

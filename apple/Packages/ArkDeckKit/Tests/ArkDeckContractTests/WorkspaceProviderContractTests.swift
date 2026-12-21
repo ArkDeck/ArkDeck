@@ -15,10 +15,10 @@ final class WorkspaceProviderContractTests: XCTestCase {
   private var dispatcher: DescriptorBoundProcessDispatcher!
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory.appending(
+    root = TestTemporaryDirectory.url.appending(
       path:
         "arkdeck-workspace-\(UUID().uuidString)", directoryHint: .isDirectory)
-    state = FileManager.default.temporaryDirectory.appending(
+    state = TestTemporaryDirectory.url.appending(
       path:
         "arkdeck-workspace-state-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(

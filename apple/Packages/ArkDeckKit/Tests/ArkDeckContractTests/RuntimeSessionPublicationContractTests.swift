@@ -17,7 +17,7 @@ final class RuntimeSessionPublicationContractTests: XCTestCase {
   private var root: URL!
 
   override func setUpWithError() throws {
-    guard let physical = realpath(FileManager.default.temporaryDirectory.path, nil) else {
+    guard let physical = realpath(TestTemporaryDirectory.url.path, nil) else {
       throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
     defer { free(physical) }

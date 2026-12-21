@@ -748,7 +748,7 @@ final class EvolutionWorkspaceContractTests: XCTestCase {
     ]
   }
   private func temporaryDirectory(_ prefix: String) throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(
+    let url = TestTemporaryDirectory.url.appending(
       path:
         "arkdeck-\(prefix)-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

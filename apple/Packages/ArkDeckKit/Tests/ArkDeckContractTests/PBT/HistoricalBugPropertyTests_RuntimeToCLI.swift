@@ -220,7 +220,7 @@ final class HistoricalBugPropertyTests_RuntimeToCLI: XCTestCase {
   // Covers commits: 0afda1acf, ea7ee0f77, 108272385, C3.1a, C3.8, C3.9.
 
   func testBF_WF_01_SnapshotPagerQueryDriftAndIsolation() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-snap-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -264,7 +264,7 @@ final class HistoricalBugPropertyTests_RuntimeToCLI: XCTestCase {
 
   func testBF_WF_05_RockchipRecommissionEnforcesNormalIdentityTwoAllocationCap() throws {
     // Formal Model M4 / Counterexample C3.1a: POL-AGENT-002 cumulative cap across distinct sourceJobIds!
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-recomm-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -373,7 +373,7 @@ final class HistoricalBugPropertyTests_RuntimeToCLI: XCTestCase {
 
   func testBF_WF_06_ArtifactStoreGCRespectsActiveLeases() async throws {
     // Formal Model M6 / Counterexample C3.9: GC must NEVER delete an expired artifact actively leased by Job B!
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-gc-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }

@@ -7,7 +7,7 @@ final class DeviceBootstrapContractTests: XCTestCase {
   private var directory: URL!
 
   override func setUpWithError() throws {
-    directory = FileManager.default.temporaryDirectory
+    directory = TestTemporaryDirectory.url
       .appending(path: "arkdeck-bootstrap-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
   }

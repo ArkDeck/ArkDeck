@@ -7,7 +7,7 @@ final class RuntimeCapabilityStoreContractTests: XCTestCase {
   private var directoryURL: URL!
 
   override func setUpWithError() throws {
-    directoryURL = FileManager.default.temporaryDirectory
+    directoryURL = TestTemporaryDirectory.url
       .appending(path: "arkdeck-capability-store-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
   }

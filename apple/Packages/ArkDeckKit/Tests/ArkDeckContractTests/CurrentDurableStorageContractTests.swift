@@ -9,7 +9,7 @@ final class CurrentDurableStorageContractTests: XCTestCase {
   private var root: URL!
 
   override func setUpWithError() throws {
-    root = FileManager.default.temporaryDirectory.appending(path: "svc002-\(UUID().uuidString)")
+    root = TestTemporaryDirectory.url.appending(path: "svc002-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
   }
 

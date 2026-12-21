@@ -170,7 +170,7 @@ final class HistoricalBugPropertyTests_CompleteCoverage: XCTestCase {
   // MARK: - BF-BOOT-01: BootstrapToolMachO fuzzing crash-freedom
 
   func testBF_BOOT_01_BootstrapToolMachONeverCrashesOnFuzzedBytes() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-macho-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -197,7 +197,7 @@ final class HistoricalBugPropertyTests_CompleteCoverage: XCTestCase {
   // MARK: - BF-WF-02: WorkspaceProjectStore tombstone survival across reopen
 
   func testBF_WF_02_WorkspaceProjectStoreTombstoneRemovalStaysReadable() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-wsstore-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -296,7 +296,7 @@ final class HistoricalBugPropertyTests_CompleteCoverage: XCTestCase {
   // MARK: - BF-WF-09: AgentExecutionStore invalid / corrupt owner fails closed
 
   func testBF_WF_09_AgentExecutionStoreFailsClosedOnCorruptBytes() throws {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = TestTemporaryDirectory.url
       .appending(path: "arkdeck-pbt-agexec-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }

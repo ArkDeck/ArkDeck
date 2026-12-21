@@ -88,7 +88,7 @@ final class AgentDaemonContractTests: XCTestCase {
   var server: AgentDaemonServer?
 
   override func setUpWithError() throws {
-    stateDirectory = FileManager.default.temporaryDirectory
+    stateDirectory = TestTemporaryDirectory.url
       .appending(path: "arkdeck-daemon-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString.prefix(8).lowercased(), directoryHint: .isDirectory)
   }

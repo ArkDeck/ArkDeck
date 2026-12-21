@@ -80,7 +80,7 @@ final class RuntimeJobEngineContractTests: XCTestCase {
   private var artifactStore: RuntimeArtifactStore!
 
   override func setUpWithError() throws {
-    stateDirectory = FileManager.default.temporaryDirectory
+    stateDirectory = TestTemporaryDirectory.url
       .appending(path: "arkdeck-engine-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
   }
@@ -2154,7 +2154,7 @@ final class RuntimeJobEngineContractTests: XCTestCase {
       ),
     ]
     for window in windows {
-      stateDirectory = FileManager.default.temporaryDirectory
+      stateDirectory = TestTemporaryDirectory.url
         .appending(path: "arkdeck-engine-tests", directoryHint: .isDirectory)
         .appending(path: UUID().uuidString, directoryHint: .isDirectory)
       defer { try? FileManager.default.removeItem(at: stateDirectory) }

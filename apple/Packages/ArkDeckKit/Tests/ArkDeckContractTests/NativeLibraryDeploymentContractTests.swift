@@ -103,7 +103,7 @@ final class NativeLibraryDeploymentContractTests: XCTestCase {
   private var stateDirectory: URL!
 
   override func setUpWithError() throws {
-    stateDirectory = FileManager.default.temporaryDirectory
+    stateDirectory = TestTemporaryDirectory.url
       .appending(path: "arkdeck-native-deployment-tests", directoryHint: .isDirectory)
       .appending(path: UUID().uuidString, directoryHint: .isDirectory)
   }

@@ -97,7 +97,7 @@ final class HDCSupervisorContractTests: XCTestCase {
   func testRegisteredServerIdentityPreconditionRejectsFakeExecutableBeforeAnyChildLaunch()
     async throws
   {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-registered-identity-\(UUID().uuidString)",
       directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -120,7 +120,7 @@ final class HDCSupervisorContractTests: XCTestCase {
   }
 
   func testProductionSemanticProfileRejectsFakePinnedBytesBeforeAnyChildLaunch() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-production-semantic-profile-\(UUID().uuidString)",
       directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -153,7 +153,7 @@ final class HDCSupervisorContractTests: XCTestCase {
   }
 
   func testCommandlessUnavailableIdentityPreconditionRunsBeforeCheckserver() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-commandless-preflight-\(UUID().uuidString)",
       directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -228,7 +228,7 @@ final class HDCSupervisorContractTests: XCTestCase {
   }
 
   func testExplicitNonLoopbackEndpointIsPassedToTheRegisteredCheckserverCommand() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-explicit-host-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -253,7 +253,7 @@ final class HDCSupervisorContractTests: XCTestCase {
 
   // TEST-AC-HDC-001-01 / toolchainLaunchIdentityRecheck
   func testReplacedCandidatePathIsRejectedBeforeAnyChildLaunch() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-toolchain-identity-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -295,7 +295,7 @@ final class HDCSupervisorContractTests: XCTestCase {
     let suiteName = "ArkDeck.HDC.BookmarkTests.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-bookmark-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -495,7 +495,7 @@ final class HDCSupervisorContractTests: XCTestCase {
 
   // TEST-AC-HDC-003-01 / diagnosticArgvIsClosed
   func testDiagnosticsProcessSupervisorCanExpressOnlyCheckserver() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-diagnostic-argv-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -1639,7 +1639,7 @@ final class HDCSupervisorContractTests: XCTestCase {
 
   // Registered unsupported disposition only; this is not subserver capability evidence.
   func testRegisteredUnsupportedSubserverFamilyDispatchesNoCommand() throws {
-    let root = FileManager.default.temporaryDirectory.appending(
+    let root = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-subserver-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -2290,7 +2290,7 @@ final class HDCSupervisorContractTests: XCTestCase {
   }
 
   private func temporarySessionRoot() throws -> URL {
-    let base = FileManager.default.temporaryDirectory.appending(
+    let base = TestTemporaryDirectory.url.appending(
       path: "arkdeck-m1-006-\(UUID().uuidString)")
     let root = base.appending(path: "session", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(
