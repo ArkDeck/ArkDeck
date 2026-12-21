@@ -506,6 +506,7 @@ private final class DeviceInteractiveSurfaceView: NSView {
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
+    setAccessibilityElement(true)
     setAccessibilityIdentifier("device.screen.surface")
     setAccessibilityRole(.group)
   }

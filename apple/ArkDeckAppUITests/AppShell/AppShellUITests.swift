@@ -697,6 +697,17 @@ final class AppShellUITests: XCTestCase {
     }
   }
 
+  // The native table can be wider than the master pane. Target the state
+  // text inside the first column so XCTest never scrolls the detail pane.
+  func clickHistoryState(_ jobID: String, in app: XCUIApplication) {
+    let state = app.staticTexts["history.row.state.\(jobID)"]
+    let window = app.windows.firstMatch
+    let frame = state.frame
+    XCTAssertTrue(app.scrollViews["history.viewport"].frame.contains(frame))
+    window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+      dx: frame.midX - window.frame.minX, dy: frame.midY - window.frame.minY)).click()
+  }
+
   func checkRecoveryBannerOpensExactJob(in app: XCUIApplication, language: String) {
     Self.resizeHistoryWindow(in: app, to: 1180)
     select("app.navigation.history", in: app)
@@ -715,9 +726,8 @@ final class AppShellUITests: XCTestCase {
       review.click()
       assertDisplayed(app.staticTexts["history.detail.job"], equals: "job-fixture-0002")
       XCTAssertEqual(search.value as? String, "", "the exact Job must escape the previous filter")
-      XCTAssertTrue(
-        element("history.row.state.job-fixture-0002", in: app).isHittable,
-        "the requested Job row must be visible, not left above the old scroll position")
+      clickHistoryState("job-fixture-0002", in: app)
+      assertDisplayed(app.staticTexts["history.detail.job"], equals: "job-fixture-0002")
     }
     for forbidden in ["history.submit", "history.cancel", "history.retry", "history.run"] {
       XCTAssertFalse(app.buttons[forbidden].exists)
@@ -747,7 +757,7 @@ final class AppShellUITests: XCTestCase {
       evidence.lifetime = .keepAlways
       add(evidence)
       XCTAssertTrue(search.isHittable, "recovery records must not displace the workspace controls")
-      let table = element("history.table", in: app)
+      let table = app.scrollViews["history.viewport"]
       XCTAssertGreaterThan(table.frame.height, 180, "History must retain usable vertical space")
       XCTAssertLessThanOrEqual(table.frame.maxY, app.windows.firstMatch.frame.maxY)
       if size.width == 900 {
@@ -801,20 +811,21 @@ final class AppShellUITests: XCTestCase {
           review.click()
           assertDisplayed(app.staticTexts["history.detail.job"], equals: jobID)
           XCTAssertEqual(search.value as? String, "")
-          let row = element("history.row.state.\(jobID)", in: app)
+          let stateID = "history.row.state.\(jobID)"
+          let row = app.staticTexts[stateID]
+          let tableRow = table.tableRows.containing(.staticText, identifier: stateID).firstMatch
           // The click scrolls History to the requested row. The detail pane
           // updates before that reveal settles, and in the 190pt-tall narrow
           // viewport the lazy row may not even be realised yet — so wait for
           // the settled state instead of sampling the animation. This
           // tolerates only timing: a reveal that never fits still fails.
           let rowSettled = NSPredicate { _, _ in
-            table.frame.contains(row.frame) && row.isHittable
+            row.exists && table.frame.contains(row.frame) && tableRow.exists && tableRow.isSelected
           }
           let revealResult = XCTWaiter.wait(
             for: [XCTNSPredicateExpectation(predicate: rowSettled, object: nil)], timeout: 5)
           // Use the observation that fulfilled the expectation. Re-querying
-          // AX after a successful wait races subsequent List layout passes
-          // and can turn an observed, hittable reveal into a false failure.
+          // AX after a successful wait races subsequent table layout passes.
           let rowIsVisible = revealResult == .completed
           if !rowIsVisible {
             let failure = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())

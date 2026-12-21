@@ -176,6 +176,7 @@ final class WorkspaceContainerViewController: NSViewController {
   private let shell: ArkDeckShellController
   private var routeObservation: MainActorObservation?
 
+  private let bannerSize = BannerSize()
   private let bannerHostController: NSHostingController<WorkspaceTopBannersView>
   private let workspaceSlotView = NSView()
   private var activeRouteKey: String?
@@ -183,7 +184,7 @@ final class WorkspaceContainerViewController: NSViewController {
 
   init(shell: ArkDeckShellController) {
     self.shell = shell
-    self.bannerHostController = NSHostingController(rootView: WorkspaceTopBannersView(shell: shell))
+    self.bannerHostController = NSHostingController(rootView: WorkspaceTopBannersView(shell: shell, size: bannerSize))
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -227,6 +228,14 @@ final class WorkspaceContainerViewController: NSViewController {
     super.viewDidLoad()
     routeObservation = MainActorObservation { [weak self] in
       self?.syncActiveWorkspace()
+    }
+  }
+
+  override func viewDidLayout() {
+    super.viewDidLayout()
+    let size = view.safeAreaRect.size
+    if size.width > 0, size.height > 0, bannerSize.available != size {
+      bannerSize.available = size
     }
   }
 
@@ -339,16 +348,21 @@ private struct GlobalJobInspectorBridgeView: View {
   }
 }
 
+@MainActor @Observable
+private final class BannerSize {
+  var available = CGSize(width: 900, height: 680)
+}
+
 private struct WorkspaceTopBannersView: View {
   let shell: ArkDeckShellController
-  @State private var measuredSize = CGSize(width: 900, height: 680)
+  let size: BannerSize
 
   var body: some View {
     VStack(spacing: 0) {
       GlobalRecoveryBannerView(
         presentation: shell.models.runtimeHistory.presentation,
         onOpenJob: shell.openHistoryJob,
-        availableSize: measuredSize)
+        availableSize: size.available)
       if let draft = shell.preparedContinuation,
         shell.navigationItem(for: draft.workspaceKind) == shell.selectedNavigationItem
       {
@@ -367,12 +381,6 @@ private struct WorkspaceTopBannersView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
-    .onGeometryChange(for: CGFloat.self) { proxy in
-      proxy.size.width
-    } action: { width in
-      let height = NSApp.mainWindow?.contentLayoutRect.height ?? 680
-      measuredSize = CGSize(width: max(320, width), height: max(400, height))
-    }
   }
 }
 

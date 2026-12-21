@@ -389,6 +389,7 @@ private final class HistoryJobTableViewController<
     }
 
     scrollView.translatesAutoresizingMaskIntoConstraints = false
+    scrollView.setAccessibilityIdentifier("history.viewport")
     scrollView.documentView = tableView
     scrollView.hasVerticalScroller = true
     scrollView.hasHorizontalScroller = true
