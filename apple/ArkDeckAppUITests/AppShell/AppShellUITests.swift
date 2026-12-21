@@ -918,9 +918,16 @@ final class AppShellUITests: XCTestCase {
     waitForExpectations(timeout: 10)
     scrollIntoView(focus, in: app)
     focus.click()
-    XCTAssertTrue(element("device.screen.surface", in: app).isHittable)
+    // The AX group contains the image, which occupies its entire hit area.
+    // Verify the visible picture and exercise focus with the arrow key below.
+    let surface = element("device.screen.surface", in: app)
+    let picture = element("device.screen.image", in: app)
+    XCTAssertTrue(surface.waitForExistenceFast(timeout: 5))
+    XCTAssertFalse(surface.frame.isEmpty)
+    XCTAssertTrue(app.windows.firstMatch.frame.contains(surface.frame))
+    XCTAssertEqual(surface.frame, picture.frame)
     XCTAssertLessThanOrEqual(
-      element("device.screen.surface", in: app).frame.maxY,
+      surface.frame.maxY,
       element("device.frame.age", in: app).frame.minY,
       "The whole picture must fit above the footer when keyboard focus returns to it")
     app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
