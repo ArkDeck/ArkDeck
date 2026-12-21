@@ -272,6 +272,30 @@ private func preferredManualUIAOTModuleCache(default defaultCache: URL) -> URL {
   return defaultCache
 }
 
+private func sharedManualUIAOTSeedURL(sourceData: Data) -> (directory: URL, binary: URL)? {
+  guard let configured = ProcessInfo.processInfo.environment["ARKDECK_SWIFTPM_CACHE_ROOT"]?
+    .trimmingCharacters(in: .whitespacesAndNewlines),
+    !configured.isEmpty
+  else {
+    return nil
+  }
+  let cacheRoot = URL(fileURLWithPath: configured, isDirectory: true).standardizedFileURL
+  guard let rootStatus = try? manualUIFileStatus(cacheRoot),
+    rootStatus.st_mode & S_IFMT == S_IFDIR,
+    rootStatus.st_uid == geteuid(),
+    rootStatus.st_mode & (S_IRWXG | S_IRWXO) == 0
+  else {
+    return nil
+  }
+  let aotRoot = cacheRoot.appendingPathComponent(
+    "arkdeck-manual-ui-test-validator-aot", isDirectory: true)
+  var hasher = SHA256()
+  hasher.update(data: sourceData)
+  hasher.update(data: Data((ProcessInfo.processInfo.environment["DEVELOPER_DIR"] ?? "").utf8))
+  let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  return (aotRoot, aotRoot.appendingPathComponent("manual-ui-flash-\(digest)", isDirectory: false))
+}
+
 private func compileManualUIAOT() throws -> URL {
   let paths = try manualUIAOTPaths()
   let root = paths.digestDirectory.deletingLastPathComponent()
@@ -303,37 +327,50 @@ private func compileManualUIAOT() throws -> URL {
     ".manual_ui_flash.\(UUID().uuidString).tmp", isDirectory: false)
   defer { try? FileManager.default.removeItem(at: staging) }
 
-  let moduleCache = preferredManualUIAOTModuleCache(default: paths.moduleCache)
-  let errors = Pipe()
-  let compiler = Process()
-  compiler.executableURL = URL(fileURLWithPath: manualUIAOTCompilerPath)
-  compiler.arguments = [
-    "-module-cache-path", moduleCache.path,
-    paths.source.path,
-    "-o", staging.path,
-  ]
-  var compilerEnvironment = [
-    "PATH": "/usr/bin:/bin",
-    "LC_ALL": "C",
-    "TMPDIR": FileManager.default.temporaryDirectory.path,
-  ]
-  for key in ["DEVELOPER_DIR", "SDKROOT"] {
-    if let value = ProcessInfo.processInfo.environment[key]?
-      .trimmingCharacters(in: .whitespacesAndNewlines),
-      !value.isEmpty
-    {
-      compilerEnvironment[key] = value
-    }
+  let sourceData = try Data(contentsOf: paths.source)
+  let sharedSeed = sharedManualUIAOTSeedURL(sourceData: sourceData)
+  var reusedSharedSeed = false
+  if let sharedSeed,
+    (try? ensureOwnerPrivateDirectory(sharedSeed.directory)) != nil,
+    (try? validateManualUIAOTExecutable(sharedSeed.binary)) != nil,
+    (try? FileManager.default.copyItem(at: sharedSeed.binary, to: staging)) != nil
+  {
+    reusedSharedSeed = true
   }
-  compiler.environment = compilerEnvironment
-  compiler.standardOutput = FileHandle.nullDevice
-  compiler.standardError = errors
-  try compiler.run()
-  let errorData = errors.fileHandleForReading.readDataToEndOfFile()
-  compiler.waitUntilExit()
-  guard compiler.terminationStatus == 0 else {
-    let detail = String(decoding: errorData.prefix(4_096), as: UTF8.self)
-    throw DriverFailure.message("could not AOT-compile XPC bridge: \(detail)")
+
+  if !reusedSharedSeed {
+    let moduleCache = preferredManualUIAOTModuleCache(default: paths.moduleCache)
+    let errors = Pipe()
+    let compiler = Process()
+    compiler.executableURL = URL(fileURLWithPath: manualUIAOTCompilerPath)
+    compiler.arguments = [
+      "-module-cache-path", moduleCache.path,
+      paths.source.path,
+      "-o", staging.path,
+    ]
+    var compilerEnvironment = [
+      "PATH": "/usr/bin:/bin",
+      "LC_ALL": "C",
+      "TMPDIR": FileManager.default.temporaryDirectory.path,
+    ]
+    for key in ["DEVELOPER_DIR", "SDKROOT"] {
+      if let value = ProcessInfo.processInfo.environment[key]?
+        .trimmingCharacters(in: .whitespacesAndNewlines),
+        !value.isEmpty
+      {
+        compilerEnvironment[key] = value
+      }
+    }
+    compiler.environment = compilerEnvironment
+    compiler.standardOutput = FileHandle.nullDevice
+    compiler.standardError = errors
+    try compiler.run()
+    let errorData = errors.fileHandleForReading.readDataToEndOfFile()
+    compiler.waitUntilExit()
+    guard compiler.terminationStatus == 0 else {
+      let detail = String(decoding: errorData.prefix(4_096), as: UTF8.self)
+      throw DriverFailure.message("could not AOT-compile XPC bridge: \(detail)")
+    }
   }
   guard staging.path.withCString({ chmod($0, S_IRWXU) }) == 0 else {
     throw DriverFailure.message(
@@ -349,6 +386,20 @@ private func compileManualUIAOT() throws -> URL {
       "could not publish AOT actuator: \(String(cString: strerror(errno)))")
   }
   try validateManualUIAOTExecutable(paths.executable)
+  if !reusedSharedSeed, let sharedSeed,
+    (try? ensureOwnerPrivateDirectory(sharedSeed.directory)) != nil,
+    (try? validateManualUIAOTExecutable(sharedSeed.binary)) == nil
+  {
+    let seedStaging = sharedSeed.directory.appendingPathComponent(
+      ".seed-\(UUID().uuidString)", isDirectory: false)
+    if (try? FileManager.default.copyItem(at: paths.executable, to: seedStaging)) != nil {
+      _ = seedStaging.path.withCString { chmod($0, S_IRWXU) }
+      _ = seedStaging.path.withCString { src in
+        sharedSeed.binary.path.withCString { dst in rename(src, dst) }
+      }
+      try? FileManager.default.removeItem(at: seedStaging)
+    }
+  }
   removeStaleManualUIAOTDigests(in: root, keeping: paths.digestDirectory)
   return paths.executable
 }
