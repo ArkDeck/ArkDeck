@@ -925,7 +925,13 @@ final class AppShellUITests: XCTestCase {
     XCTAssertTrue(surface.waitForExistenceFast(timeout: 5))
     XCTAssertFalse(surface.frame.isEmpty)
     XCTAssertTrue(app.windows.firstMatch.frame.contains(surface.frame))
-    XCTAssertEqual(surface.frame, picture.frame)
+    // NSImageView includes a one-point border in its accessibility frame.
+    let imageFrame = picture.frame
+    let surfaceFrame = surface.frame
+    XCTAssertEqual(imageFrame.minX, surfaceFrame.minX, accuracy: 1)
+    XCTAssertEqual(imageFrame.minY, surfaceFrame.minY, accuracy: 1)
+    XCTAssertEqual(imageFrame.maxX, surfaceFrame.maxX, accuracy: 1)
+    XCTAssertEqual(imageFrame.maxY, surfaceFrame.maxY, accuracy: 1)
     XCTAssertLessThanOrEqual(
       surface.frame.maxY,
       element("device.frame.age", in: app).frame.minY,

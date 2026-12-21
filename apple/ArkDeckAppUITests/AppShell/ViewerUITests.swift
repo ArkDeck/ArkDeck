@@ -438,10 +438,10 @@ final class ViewerUITests: XCTestCase {
     // the split divider is the one workspace change Recapture does not undo.
     runViewerPhase("Separator resize keeps the selection", in: app, processID: processID) {
       freshCapture(in: app)
-      clickTreeNode("42", in: app)
-      // The proof of an unmoved selection is its inspectorId on the
-      // Properties tab; the dump phases left another tab selected.
+      // Switch away from the dump's local search before searching the tree.
       app.buttons["viewer.inspector.tab.properties"].click()
+      clickTreeNode("42", in: app)
+      XCTAssertTrue(app.staticTexts["wifi_switch"].waitForExistenceFast(timeout: 5))
 
       let splitGroup = app.splitGroups["viewer.split"]
       XCTAssertTrue(
