@@ -110,8 +110,11 @@ final class ViewerUITests: XCTestCase {
       XCTAssertGreaterThanOrEqual(childDisclosure.frame.width, 24)
       XCTAssertGreaterThanOrEqual(childDisclosure.frame.height, 24)
       let tree = app.descendants(matching: .any)["viewer.tree.scroll"]
-      let rootRow = app.descendants(matching: .any)["viewer.tree.row.1"]
-      XCTAssertTrue(rootRow.frame.contains(root.frame))
+      // AppKit publishes the disclosure and selection controls directly.
+      // Both must be on screen even when the outline column extends past the clip.
+      XCTAssertLessThanOrEqual(rootDisclosure.frame.maxX, root.frame.minX)
+      XCTAssertTrue(tree.frame.contains(CGPoint(x: root.frame.minX, y: root.frame.midY)))
+      XCTAssertTrue(tree.frame.contains(CGPoint(x: child.frame.minX, y: child.frame.midY)))
       XCTAssertTrue(tree.frame.contains(rootDisclosure.frame))
       XCTAssertTrue(tree.frame.contains(childDisclosure.frame))
 
@@ -122,10 +125,10 @@ final class ViewerUITests: XCTestCase {
       XCTAssertEqual(XCTWaiter.wait(
         for: [XCTNSPredicateExpectation(predicate: selected, object: nil)], timeout: 5), .completed)
       XCTAssertEqual(root.value as? String, unselectedValue)
-      rootDisclosure.click()
+      clickVisibleControl(rootDisclosure, in: app)
       XCTAssertTrue(child.waitForNonExistenceFast(timeout: 5))
       XCTAssertEqual(root.value as? String, unselectedValue, "disclosure must not select its row")
-      rootDisclosure.click()
+      clickVisibleControl(rootDisclosure, in: app)
       XCTAssertTrue(child.waitForExistenceFast(timeout: 5))
       freshCapture(in: app)
     }
@@ -522,8 +525,7 @@ final class ViewerUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistenceFast(timeout: 5))
     let treeScroll = app.descendants(matching: .any)["viewer.tree.scroll"]
     XCTAssertTrue(treeScroll.waitForExistenceFast(timeout: 5))
-    let scrollTarget = app.descendants(matching: .any)["viewer.tree.row.367"]
-    XCTAssertTrue(scrollTarget.waitForExistenceFast(timeout: 5))
+    XCTAssertTrue(treeScroll.buttons["viewer.tree.node.367"].waitForExistenceFast(timeout: 5))
     let centered = NSPredicate { _, _ in
       abs(row.frame.midY - treeScroll.frame.midY) <= 32
         && row.frame.minX >= treeScroll.frame.minX - 16
@@ -753,10 +755,17 @@ final class ViewerUITests: XCTestCase {
       XCTFail("Node #\(id) is outside the outline: \(node.frame), viewport \(tree.frame)")
       return
     }
+    clickVisibleControl(node, in: app, clip: visible, fraction: fraction)
+  }
+
+  private func clickVisibleControl(
+    _ control: XCUIElement, in app: XCUIApplication, clip: CGRect? = nil, fraction: CGFloat = 0.5
+  ) {
+    let frame = clip ?? control.frame
     let window = app.windows.firstMatch
     window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
-      dx: visible.minX + visible.width * fraction - window.frame.minX,
-      dy: visible.midY - window.frame.minY)).click()
+      dx: frame.minX + frame.width * fraction - window.frame.minX,
+      dy: frame.midY - window.frame.minY)).click()
   }
 
   /// Search expands ancestors and scrolls matching nodes into view.
