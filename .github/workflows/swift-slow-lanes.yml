@@ -115,6 +115,8 @@ jobs:
           test "$resolution" = "1920x1080"
       - name: Run the App UI tests
         env:
+          # ArkDeck LFS files are already present. SwiftPM doesn't need ArkTrace's LFS fixtures.
+          GIT_LFS_SKIP_SMUDGE: "1"
           ARKDECK_UI_TEST_DERIVED_DATA: ${{ runner.temp }}/arkdeck-ui-tests
           UI_TEST_SCOPE: ${{ inputs.scope || 'all' }}
         run: |

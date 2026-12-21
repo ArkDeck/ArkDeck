@@ -280,7 +280,9 @@ jobs:
           # Running under a deterministic environment across commits, runners, and
           # shards preserves manifest.db hits and eliminates ~43s of cold
           # Package.swift recompilation per shard.
+          # ArkDeck LFS files are already present. SwiftPM doesn't need ArkTrace's LFS fixtures.
           env -i \
+            GIT_LFS_SKIP_SMUDGE=1 \
             HOME="$HOME" \
             USER="${USER:-runner}" \
             LOGNAME="${LOGNAME:-runner}" \
@@ -418,6 +420,7 @@ jobs:
 
       - name: Build ArkDeck app and UI-test bundle
         env:
+          GIT_LFS_SKIP_SMUDGE: "1"
           ARKDECK_XCODE_CACHE_ROOT: ${{ runner.temp }}/arkdeck-xcode
         run: sh hack/ci/run-xcodebuild.sh
 
