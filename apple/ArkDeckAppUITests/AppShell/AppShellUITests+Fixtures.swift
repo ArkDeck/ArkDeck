@@ -146,18 +146,22 @@ extension AppShellUITests {
       // Drag past the declared minimum to let AppKit clamp the frame.
       // Releasing exactly at the limit can snap to a nearby edge instead.
       let targetHeight = size.height == 600 ? size.height - 24 : size.height
+      // Hold at the destination so AppKit can process the last drag event
+      // before mouse-up, even when the hosted window server is busy.
       origin.withOffset(CGVector(dx: middle, dy: window.frame.height - 1))
         .click(forDuration: 0.1,
-          thenDragTo: origin.withOffset(CGVector(dx: middle, dy: targetHeight - 1)))
+          thenDragTo: origin.withOffset(CGVector(dx: middle, dy: targetHeight - 1)),
+          withVelocity: .default, thenHoldForDuration: 0.3)
     }
-    XCTAssertEqual(window.frame.width, size.width, accuracy: 2)
     if size.height == 600 {
+      XCTAssertEqual(window.frame.width, size.width, accuracy: 2)
       // The unified compact toolbar can add 8pt to AppKit's interactive
       // minimum. Keep testing the clamped frame at both sidebar widths.
       XCTAssertTrue([CGFloat(600), 608].contains { abs(window.frame.height - $0) <= 2 },
         "Unexpected minimum window height: \(window.frame.height)")
     } else {
-      XCTAssertEqual(window.frame.height, size.height, accuracy: 2)
+      XCTAssertTrue(window.waitForFrameSize(size, timeout: 3),
+        "Expected window size \(size), got \(window.frame.size)")
     }
   }
 
