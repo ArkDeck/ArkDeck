@@ -16,7 +16,7 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.path == '.github/workflows/swift-slow-lanes.yml' &&
       github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.run_attempt == 1
+      (github.event.workflow_run.run_attempt == 1 || github.event.workflow_run.run_attempt == 2)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -24,35 +24,40 @@ jobs:
       checks: read
     steps:
       # No checkout or artifacts. Only inspect GitHub's metadata for this run.
-      - name: Retry once if GitHub never assigned the hosted runner
+      - name: Retry only if every attempt failed to acquire a hosted runner
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
           run="$repo/actions/runs/$RUN_ID"
-          jobs=$(gh api "$run/attempts/1/jobs")
-          check_id=$(jq -r '
-            select(.total_count == 1) | .jobs[0] |
-            select(.name == "ui-tests" and .conclusion == "cancelled" and
-                   .runner_id == 0 and .steps == []) |
-            .check_run_url | capture("/check-runs/(?<id>[0-9]+)$").id
-          ' <<< "$jobs")
-          if [ -z "$check_id" ]; then
-            echo "No unassigned UI job to retry"
-            exit 0
-          fi
+          # At most three attempts including the original. A manual rerun
+          # after an actual test failure must not start automatic retries.
+          for ((i = 1; i <= ATTEMPT; i++)); do
+            jobs=$(gh api "$run/attempts/$i/jobs")
+            check_id=$(jq -r '
+              select(.total_count == 1) | .jobs[0] |
+              select(.name == "ui-tests" and .conclusion == "cancelled" and
+                     .runner_id == 0 and .steps == []) |
+              .check_run_url | capture("/check-runs/(?<id>[0-9]+)$").id
+            ' <<< "$jobs")
+            if [ -z "$check_id" ]; then
+              echo "No unassigned UI job to retry"
+              exit 0
+            fi
 
-          annotations=$(gh api "$repo/check-runs/$check_id/annotations")
-          reason="The job was not acquired by Runner of type hosted even after multiple attempts"
-          if ! jq -e --arg reason "$reason" 'any(.[]; .message == $reason)' <<< "$annotations"; then
-            echo "No hosted runner acquisition error"
-            exit 0
-          fi
+            annotations=$(gh api "$repo/check-runs/$check_id/annotations")
+            reason="The job was not acquired by Runner of type hosted even after multiple attempts"
+            if ! jq -e --arg reason "$reason" 'any(.[]; .message == $reason)' <<< "$annotations"; then
+              echo "No hosted runner acquisition error"
+              exit 0
+            fi
+          done
 
           # A maintainer may already have requested a rerun.
           current=$(gh api "$run")
-          if jq -e '.run_attempt == 1 and .status == "completed" and .conclusion == "failure"' <<< "$current"; then
+          if jq -e --argjson attempt "$ATTEMPT" '.run_attempt == $attempt and .status == "completed" and .conclusion == "failure"' <<< "$current"; then
             gh api --method POST "$run/rerun-failed-jobs"
           fi
